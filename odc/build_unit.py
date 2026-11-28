@@ -1850,7 +1850,7 @@ def main():
             step('Bathymetric model beyond the charts')
             charted = chart_cover(areas)
             rest = multipolygon([p for p, _, _ in unsare]).UnaryUnion()
-            quality, _, _, model_layers, _ = computed_depths(
+            quality, entries, used, model_layers, _ = computed_depths(
                 args, box, unit, land, inland, rest, land_mask(charted, args.bbox) if charted is not None else None
             )
             for objl, items in model_layers.items():
