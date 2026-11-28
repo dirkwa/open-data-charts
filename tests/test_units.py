@@ -469,3 +469,23 @@ def test_the_catalan_model_lies_on_top_of_emodnet_in_the_mosaic(tmp_path):
         (tmp_path / 'dem' / name).write_text('')
     found = [p.rsplit('/', 1)[1] for p in sources.dem_grids(str(tmp_path))]
     assert found == ['emodnet_+40_+002.tif', 'icgc_+41_+002.tif']
+
+
+def test_a_safety_zone_beside_a_build_box_corner_versions_only_the_units_it_meets(tmp_path):
+    from odc import human_activities
+
+    west, _, _, north = A.build_box.bbox
+    dlat = human_activities.SAFETY_ZONE_M / 111320
+    dlon = dlat / math.cos(math.radians(north))
+    path = tmp_path / 'platforms.json'
+
+    def versions(offset, name):
+        platform = point(west - offset * dlon, north + offset * dlat, name=name, category='Fixed steel')
+        path.write_text(json.dumps({'type': 'FeatureCollection', 'features': [platform]}))
+        digests = units.Digests([A])
+        units.add_feature_collection(digests, 'human-activities', str(path), human_activities.grown_for(str(path)))
+        return digests.versions()[A.id]
+
+    # 0.9 zone radii off on each axis: the zone's bbox meets the box's corner, the zone does not.
+    assert versions(0.9, 'x') == versions(0.9, 'y')
+    assert versions(0.5, 'x') != versions(0.5, 'y')

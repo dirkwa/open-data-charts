@@ -338,16 +338,13 @@ def layer_files(directory):
 
 def grown_for(path):
     """grow(feature, bbox): the area a layer file's feature reaches in a
-    unit's build, a platform's safety zone included."""
+    unit's build, as a bbox, or a platform's safety zone as a geometry."""
     if os.path.basename(path) != 'platforms.json':
         return None
 
     def grow(feature, bbox):
         zone = safety_zone(feature.get('properties') or {}, ogr.CreateGeometryFromJson(json.dumps(feature['geometry'])))
-        if zone is None:
-            return bbox
-        minx, maxx, miny, maxy = zone[0].GetEnvelope()
-        return [min(bbox[0], minx), min(bbox[1], miny), max(bbox[2], maxx), max(bbox[3], maxy)]
+        return bbox if zone is None else zone[0]
 
     return grow
 

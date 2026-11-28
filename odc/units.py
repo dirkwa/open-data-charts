@@ -116,9 +116,17 @@ class Digests:
             if box is not None and shom.intersects(box, bbox):
                 yield unit.id
 
-    def add(self, bbox, text):
-        for unit_id in self.units_meeting(bbox):
-            self.parts[unit_id].append(text)
+    def add(self, reach, text):
+        """reach is a bbox, or a geometry a unit's build box must meet: a
+        circle's bbox corners lie outside it."""
+        if not isinstance(reach, ogr.Geometry):
+            for unit_id in self.units_meeting(reach):
+                self.parts[unit_id].append(text)
+            return
+        minx, maxx, miny, maxy = reach.GetEnvelope()
+        for unit_id in self.units_meeting([minx, miny, maxx, maxy]):
+            if reach.Intersects(build_unit.bbox_polygon(*self.boxes[unit_id])):
+                self.parts[unit_id].append(text)
 
     def add_all(self, text):
         for parts in self.parts.values():
