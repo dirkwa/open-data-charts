@@ -78,10 +78,10 @@ remarks in `INFORM`.
 - **List attributes are comma-separated strings**: `COLOUR: "2,6,2"`
   (black, yellow, black), `CATSPM: "16"`. Their order is meaningful, as in
   S-57: bands from top to bottom.
-- **Enumerated attributes may be numbers or strings**, depending on the
-  source: `BOYSHP: 2` next to `WATLEV: "3"`, and even `WATLEV: 3` and
-  `WATLEV: "3"` in the same layer. Compare them after a conversion, for
-  example `["==", ["to-number", ["get", "WATLEV"]], 3]`.
+- **Enumerated attributes are numbers**: `BOYSHP: 2`, `WATLEV: 3`,
+  `CATLAM: 1`, as GDAL exports them from an ENC, whatever the source gave.
+  Units built before this rule may still hold some as strings (`"3"`) until
+  their next build; `["to-number", ["get", "WATLEV"]]` reads both.
 - **No `SCAMIN`.** A feature that would only show from a scale on is left
   out of the tiles below that zoom instead: soundings are thinned per zoom
   from z10 (rocks from z9), piers from z14, structures from z13, buildings

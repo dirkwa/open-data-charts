@@ -111,7 +111,7 @@ def test_written_features_carry_both_zooms(tmp_path):
     unit = Unit(504, 316)
     minx, miny, maxx, maxy = unit.bounds
     area = bbox_polygon(minx, miny, maxx, maxy)
-    write_layers(str(tmp_path), {'DEPARE': [(area, {'_minzoom': 11, '_maxzoom': 12}, 'x')]}, {'DEPARE': 42}, unit)
+    write_layers(str(tmp_path), {'DEPARE': [(area, {'_minzoom': 11, '_maxzoom': 12}, 'x')]}, {'DEPARE': 42}, {}, unit)
     [feat] = json.loads((tmp_path / 'DEPARE.geojson').read_text())['features']
     assert feat['tippecanoe'] == {'minzoom': 11, 'maxzoom': 12}
     assert '_maxzoom' not in feat['properties']

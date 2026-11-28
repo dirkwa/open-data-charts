@@ -78,7 +78,7 @@ def test_write_layers_replaces_only_its_own_layers(tmp_path):
 
     (tmp_path / 'SOUNDG.geojson').write_text('{}')
     (tmp_path / 'structures.geojson').write_text('{}')
-    write_layers(str(tmp_path), {}, {'SOUNDG': 129}, Unit(492, 288))
+    write_layers(str(tmp_path), {}, {'SOUNDG': 129}, {}, Unit(492, 288))
     assert not (tmp_path / 'SOUNDG.geojson').exists()
     assert (tmp_path / 'structures.geojson').exists()
 
@@ -583,3 +583,24 @@ def test_a_reef_flat_is_charted_under_water_where_the_depths_show_water():
         ('4', 0.5),
         ('4', 200.0),
     ]
+
+
+def test_enumerated_attributes_are_numbers_and_lists_strings_whatever_the_source_gave(tmp_path):
+    from odc.build_unit import load_s57_tables, write_layers
+
+    classes, attributes = load_s57_tables()
+    unit = Unit(492, 288)
+    lon0, lat0, lon1, lat1 = unit.bounds
+    lon = (lon0 + lon1) / 2
+
+    def point(f):
+        return ogr.CreateGeometryFromWkt(f'POINT ({lon} {lat0 + (lat1 - lat0) * f})')
+
+    items = [
+        (point(0.4), {'WATLEV': '3', 'COLOUR': 3, 'OBJNAM': '4'}, 'a'),
+        (point(0.6), {'WATLEV': 4, 'COLOUR': '2,6,2', 'CATSPM': ['16', '41']}, 'b'),
+    ]
+    write_layers(str(tmp_path), {'OBSTRN': items}, classes, attributes, unit)
+    a, b = (f['properties'] for f in json.loads((tmp_path / 'OBSTRN.geojson').read_text())['features'])
+    assert (a['WATLEV'], a['COLOUR'], a['OBJNAM']) == (3, '3', '4')
+    assert (b['WATLEV'], b['COLOUR'], b['CATSPM']) == (4, '2,6,2', '16,41')

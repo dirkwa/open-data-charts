@@ -5,8 +5,8 @@ Runs in the builder image (GDAL Python bindings). Everything is computed on
 the unit's build box (the unit plus a margin, on the global grid, see
 odc.grid) and written as one GeoJSON FeatureCollection per S-57 object
 class, shaped the way signalk-charts-provider-simple's S-57 pipeline shapes
-GDAL's S-57 export: upper-case attribute acronyms, list attributes as
-comma-separated strings, plus OBJL / RCID / LNAM / PRIM. That is the schema
+GDAL's S-57 export: upper-case attribute acronyms, enumerated attributes
+as numbers, list attributes as comma-separated strings, plus OBJL / RCID / LNAM / PRIM. That is the schema
 Freeboard-SK's S-52 renderer reads. odc.tile then cuts the tiles to the
 unit's own bounds, so neighbouring units meet without overlap.
 
@@ -173,14 +173,33 @@ def step(msg):
 
 
 def load_s57_tables():
-    classes, attributes = {}, set()
+    """Object class codes, and each attribute's S-57 type (E enumerated, L list, F float, ...)."""
+    classes, attributes = {}, {}
     with open(os.path.join(S57_CSV_DIR, 's57objectclasses.csv'), newline='') as fh:
         for row in csv.DictReader(fh):
             classes[row['Acronym']] = int(row['Code'])
     with open(os.path.join(S57_CSV_DIR, 's57attributes.csv'), newline='') as fh:
         for row in csv.DictReader(fh):
-            attributes.add(row['Acronym'])
+            attributes[row['Acronym']] = row['Attributetype']
     return classes, attributes
+
+
+def s57_value(kind, value):
+    """One encoding per attribute type whatever the source gave, the one GDAL's
+    S-57 export gives an ENC: enumerated values as numbers, lists as
+    comma-separated strings (Freeboard-SK splits them on commas)."""
+    if kind == 'E':
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return value
+        return int(number) if number.is_integer() else value
+    if kind == 'L':
+        if isinstance(value, (list, tuple)):
+            return ','.join(str(v) for v in value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return str(int(value)) if float(value).is_integer() else str(value)
+    return value
 
 
 def bbox_polygon(minx, miny, maxx, maxy):
@@ -1551,7 +1570,7 @@ def explode(geom):
 PRIM = {ogr.wkbPoint: 1, ogr.wkbLineString: 2, ogr.wkbPolygon: 3}
 
 
-def write_layers(out_dir, layers, classes, unit):
+def write_layers(out_dir, layers, classes, attributes, unit):
     os.makedirs(out_dir, exist_ok=True)
     for objl in classes:  # a layer of an earlier build would be tiled again
         stale = os.path.join(out_dir, f'{objl}.geojson')
@@ -1575,7 +1594,7 @@ def write_layers(out_dir, layers, classes, unit):
                     'PRIM': PRIM.get(ogr.GT_Flatten(part.GetGeometryType()), 255),
                     'LNAM': str(lnam or f'SHOM{rcid:08d}'),
                 }
-                props.update(attrs)
+                props.update({key: s57_value(attributes.get(key), value) for key, value in attrs.items()})
                 feat = {
                     'type': 'Feature',
                     'properties': props,
@@ -1896,7 +1915,7 @@ def main():
         )
 
     step('Write GeoJSON')
-    summary = write_layers(args.out, layers, classes, unit)
+    summary = write_layers(args.out, layers, classes, attributes, unit)
     write_unit_info(args.out, unit, quality, [entries[r] for r in used])
     step('done')
     for objl, n in summary.items():
