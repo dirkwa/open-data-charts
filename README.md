@@ -142,6 +142,8 @@ Each area is an MBTiles file with S-57 vector tiles. The index lists every
 area's coverage, data quality, version and checksum; its format and
 compatibility policy are in [docs/index-format.md](docs/index-format.md),
 with a JSON Schema in [schema/](schema/open-data-index.schema.json).
+The layers and attributes inside the tiles, for writing a style of your
+own, are in [docs/tile-schema.md](docs/tile-schema.md).
 
 ### How it is built
 

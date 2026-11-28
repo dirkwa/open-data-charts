@@ -38,7 +38,8 @@ would be cut in half.
 
 The unit MBTiles is a normal vector MBTiles (`format=pbf`, `type=S-57`,
 TMS row order in `tiles`), one MVT layer per S-57 object class. Its
-metadata also carries `x-odc-unit` (the unit id) and `x-odc-version`.
+metadata also carries `x-odc-unit` (the unit id) and `x-odc-version`. The
+layers and their attributes are in [tile-schema.md](tile-schema.md).
 
 ## File
 
