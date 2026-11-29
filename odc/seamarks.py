@@ -628,11 +628,11 @@ def as_seamark(tags):
         return tags
     in_water = tags.get('location') in WATER_LOCATIONS
     if tags.get('power') == 'cable' and in_water:
-        return {**tags, 'seamark:type': 'cable_submarine', 'seamark:cable_submarine:category': 'power'}
+        return {'seamark:cable_submarine:category': 'power', **tags, 'seamark:type': 'cable_submarine'}
     if tags.get('man_made') == 'pipeline' and in_water:
         return {**tags, 'seamark:type': 'pipeline_submarine'}
     if tags.get('generator:source') == 'wind':
-        return {**tags, 'seamark:type': 'landmark', 'seamark:landmark:category': 'windmotor', TURBINE: True}
+        return {'seamark:landmark:category': 'windmotor', **tags, 'seamark:type': 'landmark', TURBINE: True}
     return None
 
 

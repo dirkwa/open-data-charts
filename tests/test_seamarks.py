@@ -348,3 +348,7 @@ def test_seamark_tags_win_over_the_plain_tags():
     tags = {'seamark:type': 'landmark', 'seamark:landmark:category': 'tower', 'generator:source': 'wind'}
     assert seamarks.as_seamark(tags) is tags
     assert seamarks.as_seamark({'power': 'line'}) is None
+    cable = {'power': 'cable', 'location': 'underwater', 'seamark:cable_submarine:category': 'transmission'}
+    assert seamarks.as_seamark(cable)['seamark:cable_submarine:category'] == 'transmission'
+    turbine = {'generator:source': 'wind', 'seamark:landmark:category': 'chimney'}
+    assert seamarks.as_seamark(turbine)['seamark:landmark:category'] == 'chimney'
