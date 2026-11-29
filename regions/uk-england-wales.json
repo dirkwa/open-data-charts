@@ -43,7 +43,8 @@
       "https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf"
     ],
     [
-      "https://github.com/dirkwa/open-data-charts/releases/download/osm-offshore/north-sea.osm.pbf"
+      "https://github.com/dirkwa/open-data-charts/releases/download/osm-offshore/north-sea.osm.pbf",
+      "https://github.com/dirkwa/open-data-charts/releases/download/osm-offshore/old-north-sea.osm.pbf"
     ]
   ],
   "attribution": [

@@ -2,8 +2,8 @@
 # Replaces the asset $1 in the release $RELEASE with the uploaded
 # next-$1. Asset names are unique in a release, so the old asset steps aside
 # as old-$1, the new one takes its name and only then is the old one
-# deleted: the name is missing only between two renames, never for a
-# delete. A run cut off midway leaves old-$1, which the next run puts back
+# deleted, so at every step $1 or old-$1 is there to download (regions list
+# both). A run cut off midway leaves old-$1, which the next run puts back
 # or drops. With "recover" as $2, a staged upload that never completed is
 # dropped and the old asset kept.
 set -eu
