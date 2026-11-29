@@ -122,9 +122,18 @@ def test_a_shared_region_is_drawn_only_inside_its_box():
     inside = {'id': UNIT.id, 'region': 'c'}
     outside = {'id': Unit(UNIT.x + 2, UNIT.y).id, 'region': 'c'}
     own_far = {'id': Unit(UNIT.x + 5, UNIT.y).id, 'region': 'a'}
-    other = {'id': UNIT.id, 'region': 'd'}
+    other = {'id': Unit(UNIT.x, UNIT.y + 1).id, 'region': 'd'}
     found = overview.units_of(sea, {'units': [inside, outside, own_far, other]})
     assert found == sorted([inside, own_far], key=lambda u: u['id'])
+
+
+def test_a_shared_unit_taken_over_by_a_region_the_overview_does_not_draw_is_dropped():
+    sea = {**BALTIC, 'shared': {'c': list(UNIT.bounds)}}
+    units = [
+        {'id': UNIT.id, 'region': 'c', 'version': 'old', 'built': '2026-11-26'},
+        {'id': UNIT.id, 'region': 'd', 'version': 'new', 'built': '2026-11-28'},
+    ]
+    assert overview.units_of(sea, {'units': units}) == []
 
 
 def test_a_shared_region_is_credited_but_keeps_its_own_overview():

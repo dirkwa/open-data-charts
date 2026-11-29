@@ -39,7 +39,10 @@ simplified a little differently. Every overview feature carries the
 property `x-odc-unit`, the unit it comes from, so a merged tile keeps all
 features of the first overview and only those of the second whose
 `x-odc-unit` none of the first one's features in that tile has: each unit's
-objects are drawn once. Serve a set as that one chart, not as
+objects are drawn once. An overview built before the property has none, so
+its features are all joined and a shared unit's objects can show twice until
+that overview is rebuilt; the overview's version covers its builder, so the
+next run of each sea rebuilds it. Serve a set as that one chart, not as
 one chart per unit: a renderer draws a label from the tile that holds its
 point and clips each chart to its own bounds, so labels next to a unit edge
 would be cut in half.

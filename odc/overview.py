@@ -97,9 +97,8 @@ def units_of(overview, index):
     region took a unit over from another lists it twice."""
     latest = {}
     for unit in sorted(index['units'], key=lambda u: (u.get('built', ''), u['region'])):
-        if drawn(overview, unit):
-            latest[unit['id']] = unit
-    return [latest[unit_id] for unit_id in sorted(latest)]
+        latest[unit['id']] = unit
+    return [latest[unit_id] for unit_id in sorted(latest) if drawn(overview, latest[unit_id])]
 
 
 def version(overview, units):
