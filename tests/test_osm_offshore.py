@@ -1,3 +1,5 @@
+import http.client
+
 import pytest
 
 from odc import osm_offshore
@@ -56,4 +58,25 @@ def test_a_failing_instance_is_followed_by_the_next(tmp_path, monkeypatch):
     path = tmp_path / 'square.osm'
     osm_offshore.fetch_square((0, 0, 1, 1), str(path), endpoints=('https://a', 'https://b'), wait=0)
     assert asked == ['https://a', 'https://b']
+    assert path.read_bytes().endswith(b'</osm>')
+
+
+def test_an_answer_cut_off_mid_read_tries_the_next_instance(tmp_path, monkeypatch):
+    class Cut:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            raise http.client.IncompleteRead(b'<osm')
+
+    class Whole(Cut):
+        def read(self):
+            return b'<osm version="0.6"></osm>'
+
+    monkeypatch.setattr(osm_offshore.shom, 'get', lambda url, **_: Cut() if url.startswith('https://a') else Whole())
+    path = tmp_path / 'square.osm'
+    osm_offshore.fetch_square((0, 0, 1, 1), str(path), endpoints=('https://a', 'https://b'), wait=0)
     assert path.read_bytes().endswith(b'</osm>')

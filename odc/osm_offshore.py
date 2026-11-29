@@ -12,6 +12,7 @@ Usage:
   python3 -m odc.osm_offshore <offshore/<id>.json> <out.osm.pbf>
 """
 
+import http.client
 import json
 import math
 import os
@@ -87,7 +88,8 @@ def fetch_square(square, path, endpoints=ENDPOINTS, rounds=ROUNDS, wait=ROUND_WA
                 with shom.get(f'{endpoint}?{data}', timeout=QUERY_TIMEOUT_S + 60, tries=1) as response:
                     with open(path, 'wb') as fh:
                         fh.write(response.read())
-            except OSError as error:
+            # A connection cut mid-answer raises IncompleteRead, no OSError.
+            except (OSError, http.client.HTTPException) as error:
                 print(f'osm-offshore: {endpoint} {square} failed ({error})', flush=True)
                 continue
             if complete(path):

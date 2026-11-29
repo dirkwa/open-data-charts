@@ -44,6 +44,15 @@ jobs:
             sea=$(basename "$config" .json)
             docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src odc-builder \
               python3 -m odc.osm_offshore "$config" "out/$sea.osm.pbf"
+            # An unchanged extract stays as it is: no upload, and the units
+            # that read it keep their version.
+            digest="sha256:$(sha256sum "out/$sea.osm.pbf" | cut -d' ' -f1)"
+            published=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE" \
+              --jq ".assets[] | select(.name == \"$sea.osm.pbf\") | .digest")
+            if [ "$digest" = "$published" ]; then
+              echo "$sea.osm.pbf unchanged"
+              continue
+            fi
             cp "out/$sea.osm.pbf" "next-$sea.osm.pbf"
             gh release upload "$RELEASE" "next-$sea.osm.pbf" --clobber
             sh .github/scripts/replace-release-asset.sh "$sea.osm.pbf"
