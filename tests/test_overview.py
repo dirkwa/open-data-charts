@@ -83,6 +83,7 @@ def test_a_unit_s_tile_is_cut_back_to_the_unit_and_keeps_only_overview_classes(t
     xmin, xmax, _, _ = ogr.CreateGeometryFromJson(json.dumps(depare['geometry'])).GetEnvelope()
     assert xmax <= e + 1e-9 and xmin < e
     assert depare['tippecanoe'] == {'minzoom': overview.MINZOOM['DEPARE']}
+    assert {f['properties']['x-odc-unit'] for _, f in found} == {UNIT.id}
 
 
 def test_the_entry_reads_the_version_and_zooms_the_file_carries(tmp_path):

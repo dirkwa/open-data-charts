@@ -33,6 +33,7 @@ from odc.build_unit import bbox_polygon
 from odc.grid import UNIT_ZOOM, Unit
 
 OVERVIEW_MINZOOM = 4
+UNIT_PROPERTY = 'x-odc-unit'
 OVERVIEW_MAXZOOM = UNIT_ZOOM - 1
 # Class -> the first overview zoom that shows it. Areas a passage must keep
 # clear of show from the smallest zoom; point dangers once a tile is a few
@@ -120,8 +121,9 @@ def release_tag(overview_id):
     return f'overview-{overview_id}'
 
 
-def kept(layer, feature, unit_box):
-    """The feature cut to its unit, with its overview zoom, or None."""
+def kept(layer, feature, unit_box, unit_id):
+    """The feature cut to its unit, with its overview zoom and the unit it
+    came from, or None."""
     geometry = ogr.CreateGeometryFromJson(json.dumps(feature['geometry']))
     if geometry is None or geometry.IsEmpty():
         return None
@@ -131,7 +133,9 @@ def kept(layer, feature, unit_box):
             return None
     return {
         'type': 'Feature',
-        'properties': feature.get('properties') or {},
+        # Two seas' overviews can both hold a shared unit: a consumer merging
+        # them takes each unit's features from one (docs/index-format.md).
+        'properties': {**(feature.get('properties') or {}), UNIT_PROPERTY: unit_id},
         'geometry': json.loads(geometry.ExportToJson(['COORDINATE_PRECISION=6'])),
         'tippecanoe': {'minzoom': MINZOOM[layer]},
     }
@@ -155,7 +159,7 @@ def unit_features(mbtiles, unit):
             if name not in MINZOOM:
                 continue
             for feature in layer['features']:
-                found = kept(name, feature, box)
+                found = kept(name, feature, box, unit.id)
                 if found is not None:
                     yield name, found
 

@@ -33,7 +33,13 @@ overview's rows for z < 9 when the index has one. An overview covers a whole
 sea (`overviews/<id>.json`), so the regions of one sea list the same file:
 a set takes it once. A set with regions of two seas takes both overviews;
 near the seas' edge both hold the same z4 to z8 tiles, so a tile in both is
-merged, its layers' features joined, rather than one replacing the other. Serve a set as that one chart, not as
+merged, its layers' features joined, rather than one replacing the other.
+A unit of a region both seas share can be in both overviews, each time
+simplified a little differently. Every overview feature carries the
+property `x-odc-unit`, the unit it comes from, so a merged tile keeps all
+features of the first overview and only those of the second whose
+`x-odc-unit` none of the first one's features in that tile has: each unit's
+objects are drawn once. Serve a set as that one chart, not as
 one chart per unit: a renderer draws a label from the tile that holds its
 point and clips each chart to its own bounds, so labels next to a unit edge
 would be cut in half.
