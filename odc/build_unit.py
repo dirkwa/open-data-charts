@@ -1638,7 +1638,9 @@ def depth_quality(
             reached = np.where(measured, mask[rows, cols], dilate_disk(mask, INTERP_CELLS)[rows, cols])
             covered = reached & from_survey[rows, cols] & water & ~taken
             taken |= covered
-            share[category] = int(covered.sum())
+            # 'chart' is also a survey category (HIS soundings): add to the
+            # chart's own cells, never replace them.
+            share[category] = share.get(category, 0) + int(covered.sum())
     for category, cells in (('model', from_model), ('model-coarse', from_deep), ('satellite', from_satellite)):
         if cells is not None:
             covered = cells[rows, cols] & water & ~taken

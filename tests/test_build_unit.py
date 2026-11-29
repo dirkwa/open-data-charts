@@ -115,6 +115,21 @@ def test_charted_water_is_the_chart_s_and_the_model_has_only_the_rest():
     assert quality == {'best': 'chart', 'share': {'chart': 0.6, 'model': 0.4}}
 
 
+def test_his_soundings_add_to_the_chart_s_share():
+    unit = Unit(492, 288)
+    box = unit.build_box
+    r, c = unit.cells.iy0 - box.iy0 + 100, unit.cells.ix0 - box.ix0 + 100
+    land = np.ones((box.nrows, box.ncols), bool)
+    land[r : r + 100, c : c + 100] = False
+    charted = np.zeros_like(land)
+    charted[r : r + 100, c : c + 60] = True
+    rank = np.full(land.shape, -1, np.int16)
+    rank[r : r + 100, c + 60 : c + 100] = 0
+    entries = [(None, None, 'H', None, {'provider': 'vta-his-depth', 'end': '20261127', 'tecsou': ''})]
+    quality, _ = depth_quality(entries, rank, rank >= 0, None, land, box, unit, charted=charted)
+    assert quality == {'best': 'chart', 'share': {'chart': 1.0}}
+
+
 def test_water_without_a_survey_or_model_depth_is_not_model():
     unit = Unit(492, 288)
     box = unit.build_box
