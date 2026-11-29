@@ -568,7 +568,9 @@ def fetch_human_activities(region, out):
     if 'emodnet-human-activities' not in region.get('sources', []):
         shutil.rmtree(target, ignore_errors=True)
         return
-    human_activities.fetch(fetch_bounds(region), target, lambda url: shom.get_json(url, timeout=600))
+    # A platform just beyond the region still draws its zone into a unit.
+    bounds = human_activities.give_way_window(fetch_bounds(region), human_activities.SAFETY_ZONE_M)
+    human_activities.fetch(bounds, target, lambda url: shom.get_json(url, timeout=600))
 
 
 def east_of_greenwich(coords):

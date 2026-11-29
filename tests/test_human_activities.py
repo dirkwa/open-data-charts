@@ -361,3 +361,31 @@ def test_a_safety_zone_another_source_charts_is_not_drawn_twice(tmp_path):
     charted = ogr.CreateGeometryFromJson(json.dumps(square(0.49, 0.49, 0.51, 0.51)))
     found = human_activities.layers(tmp_path, BBOX, {'RESARE': [(charted, {'CATREA': '1'}, 'OSM')]})
     assert 'RESARE' not in found
+
+
+def test_a_mooring_buoy_among_other_surface_structures_gets_no_zone(tmp_path):
+    write(
+        tmp_path,
+        'platforms',
+        (point(0.5, 0.5), {'name': 'SURFACE MOORING BUOY 2', 'category': 'OTHER SURFACE', 'function': 'MOORING'}),
+        (point(0.6, 0.6), {'name': 'MB 1', 'category': 'OTHER SURFACE', 'function': 'MOORING BUOY 1'}),
+        (point(0.7, 0.7), {'name': 'SOUTHWARK JACKET', 'category': 'OTHER SURFACE', 'function': 'SOUTHWARK JACKET'}),
+    )
+    zones = human_activities.layers(tmp_path, BBOX, {})['RESARE']
+    assert [attrs['OBJNAM'] for _, attrs, _ in zones] == ['SOUTHWARK JACKET']
+
+
+def test_a_drawn_zone_yields_to_an_osm_restriction_round_it(tmp_path):
+    write(tmp_path, 'platforms', (point(0.5, 0.5), {'category': 'Fixed steel', 'current_status': 'Operational'}))
+    layers = human_activities.layers(tmp_path, BBOX, {})
+    # The OSM pass does not cut its own restriction against the drawn zone.
+    assert human_activities.without_safety_zones(layers)['RESARE'] == []
+    wider = ogr.CreateGeometryFromJson(json.dumps(square(0.49, 0.49, 0.51, 0.51)))
+    osm = [(wider, {'CATREA': '1'}, None)]
+    human_activities.yield_safety_zones(layers, osm)
+    assert layers['RESARE'] == []
+    half = ogr.CreateGeometryFromJson(json.dumps(square(0.49, 0.49, 0.5, 0.51)))
+    layers = human_activities.layers(tmp_path, BBOX, {})
+    human_activities.yield_safety_zones(layers, [(half, {'CATREA': '1'}, None)])
+    [(zone, _, _)] = layers['RESARE']
+    assert zone.GetEnvelope()[0] > 0.5

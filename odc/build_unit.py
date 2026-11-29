@@ -1860,7 +1860,11 @@ def main():
         step('OSM seamarks')
         charted = shom_aids_near(args.wfs, attributes, classes, args.bbox)
         # Shom's, a chart's or EMODnet's own traffic schemes, areas and wrecks stand where they chart them.
-        elsewhere = seamarks.outlined_in({objl: list(layers.get(objl, ())) for objl in seamarks.OUTLINED_CLASSES})
+        elsewhere = seamarks.outlined_in(
+            human_activities.without_safety_zones(
+                {objl: list(layers.get(objl, ())) for objl in seamarks.OUTLINED_CLASSES}
+            )
+        )
         marks = seamarks.seamark_layers(
             osm.read_features(args.seamarks, args.bbox), bbox_geom, OSM_SRC, charted, elsewhere
         )
@@ -1876,6 +1880,7 @@ def main():
             elsewhere,
         )
         human_activities.give_way(layers, near)
+        human_activities.yield_safety_zones(layers, marks.get('RESARE'))
         for objl, items in marks.items():
             layers.setdefault(objl, []).extend(items)
     if args.nc_structures:

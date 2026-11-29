@@ -17,6 +17,7 @@ import glob
 import json
 import math
 import os
+import re
 import urllib.parse
 
 from osgeo import ogr
@@ -122,6 +123,10 @@ SAFETY_ZONE_VERTICES = 36
 CATREA_SAFETY_ZONE = 1
 RESTRN_ENTRY_PROHIBITED = 7
 NO_SURFACE_STRUCTURE = {'Subsea steel', 'BUOY', 'MONITOR BUOY'}
+# OTHER SURFACE holds jackets and mooring buoys alike; only the name or the
+# function tells a buoy.
+BUOY_WORD = re.compile(r'\bBUOY\b', re.IGNORECASE)
+SAFETY_ZONE_IDENT = ' safety zone'
 SAFETY_ZONE_INFORM = '500 m safety zone drawn round the installation; not from a chart'
 
 
@@ -163,6 +168,10 @@ def safety_zone(p, point):
     still there, or None. Decommissioned and closed down ones keep it: the
     zone lasts as long as the structure stands."""
     if p.get('category') in NO_SURFACE_STRUCTURE or p.get('function') == 'Subsea':
+        return None
+    if p.get('category') == 'OTHER SURFACE' and any(
+        BUOY_WORD.search(text(p.get(k)) or '') for k in ('name', 'function')
+    ):
         return None
     if p.get('current_status') == 'Removed' or point.GetDimension() != 0:
         return None
@@ -392,7 +401,7 @@ def layers(directory, bbox_geom, charted):
                     if clipped is not None:
                         clipped = elsewhere('RESARE', clipped)
                     if clipped is not None:
-                        ident = f'EMODNET-HA {feature.get("id")} safety zone'
+                        ident = f'{SOURCE} {feature.get("id")}{SAFETY_ZONE_IDENT}'
                         by_class.setdefault('RESARE', []).append((clipped, zone[1], ident))
             geom = seamarks.clip(source, bbox_geom)
             if geom is None:
@@ -414,6 +423,33 @@ def layers(directory, bbox_geom, charted):
                 seen.add(key)
             by_class.setdefault(objl, []).append((geom, attrs, f'{SOURCE} {feature.get("id")}'))
     return by_class
+
+
+def is_safety_zone(item):
+    return (item[2] or '').startswith(SOURCE) and item[2].endswith(SAFETY_ZONE_IDENT)
+
+
+def without_safety_zones(layers):
+    """layers less the zones drawn round platforms: those are this build's own
+    guess, and an OSM restriction must not give way to them."""
+    return {objl: [item for item in items if not is_safety_zone(item)] for objl, items in layers.items()}
+
+
+def yield_safety_zones(layers, osm_areas):
+    """Cut the drawn zones in layers['RESARE'] to the water no OSM restricted
+    area among osm_areas covers, so a charted restriction stands as charted."""
+    if not osm_areas or 'RESARE' not in layers:
+        return
+    uncovered = seamarks.outlined_in({'RESARE': osm_areas})
+    kept = []
+    for item in layers['RESARE']:
+        if is_safety_zone(item):
+            geom = uncovered('RESARE', item[0])
+            if geom is None:
+                continue
+            item = (geom, *item[1:])
+        kept.append(item)
+    layers['RESARE'] = kept
 
 
 def charted_near(charted, classes, radius_m):
