@@ -255,8 +255,8 @@ unknown depth are kept.
 ## Traficom (Finland)
 
 The Finnish Transport and Communications Agency's (Traficom) chart depths
-of Finnish waters, sea and lakes: depth areas, depth contours, soundings
-and unsurveyed areas, through its WFS
+of Finnish waters, sea and lakes: depth areas, dredged areas, depth
+contours, soundings and unsurveyed areas, through its WFS
 (`https://julkinen.traficom.fi/inspirepalvelu/rajoitettu/wfs`). Creative
 Commons Attribution 4.0 International (CC BY 4.0), Traficom's open data
 licence, as Traficom's copyright team confirmed for these charts (November
@@ -265,6 +265,17 @@ Agency (Traficom). Not for navigational purposes. Does not meet the
 requirements set for official nautical charts". This project publishes the
 charts derived from them under the ODbL with that attribution. Used for the
 depths of the regions that list `traficom-depths`.
+
+## Finnish Transport Infrastructure Agency (Finland)
+
+The Finnish Transport Infrastructure Agency's (Väylävirasto) fairway areas
+and the depth each is swept clear to, through its open WFS
+(`https://avoinapi.vaylapilvi.fi/vaylatiedot/ows`, layer
+`vesivaylatiedot:vaylaalueet_uusi`). Creative Commons Attribution 4.0
+International (CC BY 4.0). Attribution: "Source: Finnish Transport
+Infrastructure Agency (Väylävirasto)". Charted as dredged areas (`DRGARE`)
+at their swept depth, in place of Traficom's depth areas, in the regions
+that list `ftia-fairways`.
 
 ## EMODnet high-resolution DTMs (Portugal)
 

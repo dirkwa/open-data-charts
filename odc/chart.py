@@ -1,6 +1,6 @@
 """Chart objects published as vector layers, one layer per S-57 class,
-geometry and scale band: LINZ's New Zealand charts and Traficom's Finnish
-depths (odc.sources.fetch_chart).
+geometry and scale band: LINZ's New Zealand charts, Traficom's Finnish
+depths and the FTIA's swept fairway areas (odc.sources.fetch_chart).
 
 A band's objects show from its zoom (BAND_MINZOOM) up. Where a larger-scale
 band has coverage (its M_COVR areas), they give way to it at that band's
@@ -26,6 +26,7 @@ LAYERS_FILE = os.path.join(os.path.dirname(__file__), 'linz_hydro_layers.json')
 # 1:90k-350k, 1:22k-90k, 1:4k-22k (LINZ's usage bands).
 BAND_MINZOOM = (9, 9, 11, 13, 15)
 COVERAGE = 'M_COVR'
+DREDGED = 'DRGARE'
 CATCOV_AVAILABLE = 1
 # The band from which a unit counts as charted: coastal charts and larger.
 DISCOVERY_MIN_BAND = 2
@@ -153,9 +154,37 @@ def zoom_parts(geom, band, areas):
     yield remaining, None
 
 
+def dredged_areas(chart_dir, bbox_geom):
+    """Per band, the union of its dredged areas within bbox_geom (None if none)."""
+    parts = {}
+    for path in chart_files(chart_dir, geometry_bounds(bbox_geom)):
+        band, objl, _ = parse_file_name(path)
+        if objl != DREDGED:
+            continue
+        for geom, _, _ in read_features(path, bbox_geom):
+            for part in polygons(geom):
+                parts.setdefault(band, ogr.Geometry(ogr.wkbMultiPolygon)).AddGeometry(part)
+    return {band: multi.UnionCascaded() for band, multi in parts.items()}
+
+
+def outside(geom, area):
+    """The polygons of geom outside area, or None when nothing is left."""
+    if area is None or not geom.Intersects(area):
+        return geom
+    rest = ogr.Geometry(ogr.wkbMultiPolygon)
+    for part in polygons(geom.Difference(area)):
+        if part.GetArea() > 0:
+            rest.AddGeometry(part)
+    return rest if rest.GetGeometryCount() else None
+
+
 def chart_layers(chart_dir, to_attributes, classes, bbox_geom, areas):
     """S-57 objects of the chart layers, keyed by class, each with the zooms
-    it shows at; areas is coverage() over bbox_geom."""
+    it shows at; areas is coverage() over bbox_geom. A band's depth areas
+    give way to its dredged areas, as S-57 has them never overlap: a
+    fairway authority's swept areas come over the depth areas that chart
+    the channel with its banks."""
+    dredged = dredged_areas(chart_dir, bbox_geom) if DREDGED in classes else {}
     layers = {}
     for path in chart_files(chart_dir, geometry_bounds(bbox_geom)):
         band, objl, layer_id = parse_file_name(path)
@@ -163,6 +192,10 @@ def chart_layers(chart_dir, to_attributes, classes, bbox_geom, areas):
             continue
         thinned = objl == 'SOUNDG' and SQUARE.sub('', layer_id) in THINNED_LAYERS
         for geom, props, lnam in read_features(path, bbox_geom):
+            if objl == 'DEPARE':
+                geom = outside(geom, dredged.get(band))
+                if geom is None:
+                    continue
             attrs = to_attributes(props)
             if objl == 'SOUNDG' and props.get('depth') is not None:
                 attrs['DEPTH'] = props['depth']  # not an S-57 attribute: GDAL's name for the sounding's value

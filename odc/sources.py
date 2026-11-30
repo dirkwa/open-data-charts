@@ -26,7 +26,8 @@
                                   water (odc.lat_model), if asked for
   chart/<band>__<CLASS>__<layer>.json   LINZ's New Zealand chart objects (CC BY 4.0), one file
                                   per LDS layer, band 0 the smallest scale (odc.chart), and
-                                  Traficom's Finnish depths, one file per layer and square, if asked for
+                                  Traficom's Finnish depths and the FTIA's swept fairway areas
+                                  (DRGARE), one file per layer and square, if asked for
   dataset-dates.json              when datasets whose attribution names that date were obtained
   his.geojsonseq                  the Estonian Transport Administration's rocks, wrecks and
                                   obstructions as S-57 points (odc.vta_his), if asked for
@@ -47,6 +48,7 @@ Usage: python3 -m odc.sources <region.json> <out dir> [source ...]
 """
 
 import datetime
+import functools
 import glob
 import hashlib
 import http.client
@@ -92,17 +94,26 @@ LINZ_REASON_BYTES = 2000
 LINZ_KEY_ENV = 'LINZ_API_KEY'
 # Traficom's chart depths of Finnish waters, sea and lakes, used with
 # Traficom's permission (attribution in the region files).
-CHART_SOURCES = {'linz-hydro', 'traficom-depths'}
+CHART_SOURCES = {'linz-hydro', 'traficom-depths', 'ftia-fairways'}
 TRAFICOM_WFS = 'https://julkinen.traficom.fi/inspirepalvelu/rajoitettu/wfs'
 TRAFICOM_LAYERS = (
     ('DepthArea_A', 'DEPARE'),
+    ('DredgedArea_A', 'DRGARE'),
     ('DepthContour_L', 'DEPCNT'),
     ('Sounding_P', 'SOUNDG'),
     ('UnsurveyedArea_A', 'UNSARE'),
 )
 # One scale for all of it, shown from the first zoom like LINZ's smallest bands.
-TRAFICOM_BAND = 1
+CHART_SQUARE_BAND = 1
 TRAFICOM_PAGE = 5000
+# The Finnish Transport Infrastructure Agency's fairway areas (CC BY 4.0),
+# each swept clear to a depth: dredged areas at that depth, which Traficom's
+# depth areas give way to (odc.chart), so every S-57 reader takes the
+# guaranteed depth rather than the band around the channel.
+FTIA_WFS = 'https://avoinapi.vaylapilvi.fi/vaylatiedot/ows'
+FTIA_FAIRWAY_AREAS = 'vesivaylatiedot:vaylaalueet_uusi'
+FTIA_PAGE = 5000
+FTIA_FAIRWAY_NAME = re.compile(r'^\[\s*\d+\s*:\s*(.*?)\]')
 # The attributes the charts use: the layers also carry update times that
 # change with every republication and would rebuild every unit.
 TRAFICOM_ATTRIBUTES = {'DRVAL1': float, 'DRVAL2': float, 'VALDCO': float, 'QUASOU': str, 'TECSOU': str, 'SORDAT': str}
@@ -652,18 +663,20 @@ def same_dimension(geom, dimension):
     return multi
 
 
-def traficom_square(layer, west, south):
-    """A layer's objects in one square, cut to it, in WGS84."""
+def wfs_square(url, type_name, sort_by, page_size, west, south, to_feature):
+    """A WFS layer's objects in one square, cut to it, in WGS84; to_feature
+    makes the kept feature from the cut geometry and the source's
+    properties, or None to leave it out."""
     params = {
         'service': 'WFS',
         'version': '2.0.0',
         'request': 'GetFeature',
-        'typeNames': f'rajoitettu:{layer}',
+        'typeNames': type_name,
         'outputFormat': 'application/json',
         'srsName': 'urn:ogc:def:crs:EPSG::4326',
         'bbox': f'{south},{west},{south + chart.SQUARE_DEG},{west + chart.SQUARE_DEG},urn:ogc:def:crs:EPSG::4326',
-        'sortBy': 'IDENTIFIER',
-        'count': TRAFICOM_PAGE,
+        'sortBy': sort_by,
+        'count': page_size,
     }
     square = ogr.CreateGeometryFromWkt(
         f'POLYGON(({west} {south},{west + chart.SQUARE_DEG} {south},{west + chart.SQUARE_DEG} '
@@ -671,7 +684,7 @@ def traficom_square(layer, west, south):
     )
     features, start = [], 0
     while True:
-        page = shom.get_json(f'{TRAFICOM_WFS}?{urllib.parse.urlencode({**params, "startIndex": start})}', timeout=600)
+        page = shom.get_json(f'{url}?{urllib.parse.urlencode({**params, "startIndex": start})}', timeout=600)
         for feature in page.get('features') or []:
             if not feature.get('geometry'):
                 continue
@@ -686,47 +699,100 @@ def traficom_square(layer, west, south):
                 geom = same_dimension(geom.MakeValid().Intersection(square), geom.GetDimension())
                 if geom is None:
                     continue
-            props = feature.get('properties') or {}
-            kept = {
-                k.lower(): cast(props[k]) for k, cast in TRAFICOM_ATTRIBUTES.items() if props.get(k) not in (None, '')
-            }
-            if props.get('DEPTH') is not None:
-                kept['depth'] = float(props['DEPTH'])
-            identifier = props.get('IDENTIFIER', feature.get('id'))
-            features.append(
-                {
-                    'type': 'Feature',
-                    'id': f'traficom-{layer}.{identifier}{chart.square_name(west, south)}',
-                    'geometry': json.loads(geom.ExportToJson()),
-                    'properties': kept,
-                }
-            )
+            kept = to_feature(feature, json.loads(geom.ExportToJson()))
+            if kept is not None:
+                features.append(kept)
         returned = len(page.get('features') or [])
         start += returned
-        if returned < TRAFICOM_PAGE:
+        if returned < page_size:
             return features
 
 
-def fetch_traficom(region, target):
+def traficom_square(layer, west, south):
+    def to_feature(feature, geometry):
+        props = feature.get('properties') or {}
+        kept = {k.lower(): cast(props[k]) for k, cast in TRAFICOM_ATTRIBUTES.items() if props.get(k) not in (None, '')}
+        if props.get('DEPTH') is not None:
+            kept['depth'] = float(props['DEPTH'])
+        identifier = props.get('IDENTIFIER', feature.get('id'))
+        return {
+            'type': 'Feature',
+            'id': f'traficom-{layer}.{identifier}{chart.square_name(west, south)}',
+            'geometry': geometry,
+            'properties': kept,
+        }
+
+    return wfs_square(TRAFICOM_WFS, f'rajoitettu:{layer}', 'IDENTIFIER', TRAFICOM_PAGE, west, south, to_feature)
+
+
+def ftia_fairway_name(value):
+    """A fairway's name from the FTIA's link text `[3550: Name](vaylat:jnro=3550)`."""
+    match = FTIA_FAIRWAY_NAME.match(value or '')
+    return match[1].strip() if match else None
+
+
+def ftia_square(west, south):
+    """The FTIA's fairway areas in one square as DRGARE at the depth they
+    are swept clear to (`haraussyvyys`), below the reference level
+    `vertaustaso`."""
+
+    def to_feature(feature, geometry):
+        props = feature.get('properties') or {}
+        depth = props.get('haraussyvyys')
+        if depth in (None, '') or float(depth) <= 0:
+            return None
+        kept = {'drval1': float(depth)}
+        name = ftia_fairway_name(props.get('vaylan_nimi'))
+        if name:
+            kept['objnam'] = name
+        reference = (props.get('vertaustaso') or '').strip()
+        if reference:
+            kept['inform'] = f'Fairway area swept to {float(depth):g} m below {reference}'
+        return {
+            'type': 'Feature',
+            'id': f'ftia-fairway.{props.get("id", feature.get("id"))}{chart.square_name(west, south)}',
+            'geometry': geometry,
+            'properties': kept,
+        }
+
+    return wfs_square(FTIA_WFS, FTIA_FAIRWAY_AREAS, 'id', FTIA_PAGE, west, south, to_feature)
+
+
+def chart_squares(region):
     minlon, minlat, maxlon, maxlat = fetch_bounds(region)
-    squares = [
+    return [
         (west, south)
         for south in range(math.floor(minlat), math.ceil(maxlat), chart.SQUARE_DEG)
         for west in range(math.floor(minlon), math.ceil(maxlon), chart.SQUARE_DEG)
     ]
+
+
+def save_chart_squares(target, objl, layer, squares, fetch):
+    total = 0
+    for west, south in squares:
+        features = fetch(west, south)
+        if not features:
+            continue
+        save_json(
+            os.path.join(target, chart.file_name(CHART_SQUARE_BAND, objl, f'{layer}{chart.square_name(west, south)}')),
+            {'type': 'FeatureCollection', 'features': features},
+        )
+        total += len(features)
+    return total
+
+
+def fetch_traficom(region, target):
+    squares = chart_squares(region)
     for layer, objl in TRAFICOM_LAYERS:
-        total = 0
-        for west, south in squares:
-            features = traficom_square(layer, west, south)
-            if not features:
-                continue
-            layer_id = f'traficom-{layer}{chart.square_name(west, south)}'
-            save_json(
-                os.path.join(target, chart.file_name(TRAFICOM_BAND, objl, layer_id)),
-                {'type': 'FeatureCollection', 'features': features},
-            )
-            total += len(features)
+        total = save_chart_squares(
+            target, objl, f'traficom-{layer}', squares, functools.partial(traficom_square, layer)
+        )
         print(f'{total:7d}  {objl} (Traficom {layer})', flush=True)
+
+
+def fetch_ftia_fairways(region, target):
+    total = save_chart_squares(target, 'DRGARE', 'ftia-fairway-areas', chart_squares(region), ftia_square)
+    print(f'{total:7d}  DRGARE (FTIA fairway areas)', flush=True)
 
 
 def fetch_his(region, out):
@@ -744,6 +810,8 @@ def fetch_chart(region, out):
         os.remove(stale)
     if 'traficom-depths' in region.get('sources', []):
         fetch_traficom(region, target)
+    if 'ftia-fairways' in region.get('sources', []):
+        fetch_ftia_fairways(region, target)
     if 'linz-hydro' not in region.get('sources', []):
         return
     key = os.environ.get(LINZ_KEY_ENV)

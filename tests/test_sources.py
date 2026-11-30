@@ -9,7 +9,7 @@ import zipfile
 import numpy as np
 import pytest
 
-from odc import shom, sources
+from odc import chart, shom, sources
 
 
 def test_wfs_layers_are_paged_by_their_key_and_keep_stable_ids(monkeypatch):
@@ -963,6 +963,57 @@ def test_traficom_squares_are_paged_cut_and_keep_the_chart_attributes(monkeypatc
     cut = ogr.CreateGeometryFromJson(json.dumps(features[0]['geometry']))
     assert cut.GetEnvelope() == pytest.approx((24.5, 25.0, 60.5, 60.8))
     assert cut.GetCoordinateDimension() == 2
+
+
+def test_ftia_fairway_areas_are_dredged_areas_at_their_swept_depth(monkeypatch):
+    def area(x0, y0, x1, y1):
+        return {'type': 'MultiPolygon', 'coordinates': [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]]}
+
+    features = [
+        {
+            'geometry': area(22.2, 60.24, 22.25, 60.26),
+            'properties': {
+                'id': 73980,
+                'haraussyvyys': 2.7,
+                'vertaustaso': 'MW2005',
+                'vaylan_nimi': '[3550: Lillmälö-Askgrund väylä](vaylat:jnro=3550)',
+                'mitoitussyvays': 2.4,
+            },
+        },
+        {'geometry': area(22.3, 60.3, 22.4, 60.4), 'properties': {'id': 2, 'haraussyvyys': None}},
+        {'geometry': area(22.3, 60.3, 22.4, 60.4), 'properties': {'id': 3, 'haraussyvyys': 0}},
+    ]
+    urls = []
+
+    def get_json(url, timeout=None):
+        urls.append(url)
+        return {'features': features}
+
+    monkeypatch.setattr(sources.shom, 'get_json', get_json)
+    [swept] = sources.ftia_square(22, 60)
+    assert 'typeNames=vesivaylatiedot%3Avaylaalueet_uusi' in urls[0]
+    assert swept['id'] == 'ftia-fairway.73980-e22n60'
+    assert swept['properties'] == {
+        'drval1': 2.7,
+        'objnam': 'Lillmälö-Askgrund väylä',
+        'inform': 'Fairway area swept to 2.7 m below MW2005',
+    }
+
+
+def test_the_ftia_fairway_areas_go_beside_traficom_depths_as_drgare(monkeypatch, tmp_path):
+    monkeypatch.setattr(sources, 'traficom_square', lambda layer, west, south: [])
+    monkeypatch.setattr(
+        sources,
+        'ftia_square',
+        lambda west, south: [{'type': 'Feature', 'id': 'a', 'geometry': None, 'properties': {'drval1': 2.7}}],
+    )
+    region = {'bbox': [22.1, 60.1, 22.9, 60.9], 'sources': ['traficom-depths', 'ftia-fairways']}
+    sources.fetch_chart(region, str(tmp_path))
+    names = sorted(os.listdir(tmp_path / 'chart'))
+    assert names == sorted(
+        chart.file_name(1, 'DRGARE', f'ftia-fairway-areas{chart.square_name(west, south)}')
+        for west, south in sources.chart_squares(region)
+    )
 
 
 def test_a_traficom_sounding_on_a_square_edge_belongs_to_one_square(monkeypatch):

@@ -175,3 +175,22 @@ def test_single_scale_soundings_are_thinned_per_zoom(tmp_path):
     assert '_thin' not in by_depth[12.0]
     assert by_depth[12.0]['_minzoom'] < by_depth[49.0]['_minzoom']  # the shoaler first
     assert by_depth[49.0]['QUASOU'] == '1'
+
+
+def test_a_bands_depth_areas_give_way_to_its_dredged_areas(tmp_path):
+    channel = square(22.22, 60.25, 22.24, 60.26)
+    save(tmp_path, 1, 'DEPARE', 'traficom-DepthArea_A-e22n60', [feature(square(22.2, 60.24, 22.26, 60.27), drval1=0.0)])
+    save(tmp_path, 1, 'DRGARE', 'ftia-fairway-areas-e22n60', [feature(channel, drval1=2.7)])
+    save(tmp_path, 2, 'DEPARE', '2', [feature(square(22.21, 60.24, 22.25, 60.27), drval1=0.0)])
+    box = bbox_polygon(22.0, 60.0, 23.0, 61.0)
+    areas = [None] * len(chart.BAND_MINZOOM)
+    layers = chart.chart_layers(
+        str(tmp_path), lambda p: {k.upper(): v for k, v in p.items()}, {'DEPARE': 42, 'DRGARE': 46}, box, areas
+    )
+    [(dredged, attrs, _)] = layers['DRGARE']
+    assert attrs['DRVAL1'] == 2.7
+    band_1, band_2 = sorted(layers['DEPARE'], key=lambda item: item[1].get('_minzoom', 0))
+    assert not band_1[0].Intersection(dredged).GetArea() > 1e-12
+    assert band_1[0].GetArea() + dredged.GetArea() == pytest.approx(0.06 * 0.03)
+    # Another band's depth areas show at other zooms and keep their place.
+    assert band_2[0].GetArea() == pytest.approx(0.04 * 0.03)

@@ -43,6 +43,7 @@ classes with their standard attributes.
 | `COALNE` | line | coastline | |
 | `DEPARE` | polygon | depth band | `DRVAL1`, `DRVAL2` |
 | `DEPCNT` | line | depth contour | `VALDCO` |
+| `DRGARE` | polygon | dredged or swept fairway area, in place of a depth band | `DRVAL1`, `DRVAL2` |
 | `SOUNDG` | point | sounding, one point each | `DEPTH` |
 | `UNSARE` | polygon | water without any depth data | |
 | `UWTROC`, `WRECKS`, `OBSTRN` | point, polygon | dangers | `VALSOU`, `WATLEV`, `CATWRK`, `CATOBS` |
@@ -71,6 +72,11 @@ remarks in `INFORM`.
   500, 1000, 2000, 3000 and 5000 m, so `DRVAL1` is the band's top and
   `DRVAL2` its bottom. Drying areas have `DRVAL1` = -5 and `DRVAL2` = 0.
   Chart data from a hydrographic office keeps that office's bands.
+- **`DRGARE` takes the place of the depth areas** (S-57 group 1): no
+  `DEPARE` lies under it, and its `DRVAL1` is the depth the whole area is
+  kept to. Finnish fairway areas swept to a depth come as `DRGARE` at that
+  depth, with the sweep's reference level in `INFORM`. Dredged areas come only from a hydrographic or fairway
+  authority's chart data (LINZ, Traficom, the FTIA).
 - **`SOUNDG` depth is in `DEPTH`**, one feature per sounding (GDAL's
   `SPLIT_MULTIPOINT` with `ADD_SOUNDG_DEPTH`), in metres with one decimal.
   `INFORM` says where it comes from; a depth read from a model says so

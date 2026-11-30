@@ -17,6 +17,7 @@ CHS_NOTICE = (
 )
 # The Estonian Transport Administration's conditions for its HIS data (November 2026).
 VTA_NOTICE = 'Not for navigation. Not for sale; not to be used in derived products intended for sale.'
+FTIA_NOTICE = 'Source: Finnish Transport Infrastructure Agency (Väylävirasto)'
 REGIONS = sorted(glob.glob(os.path.join(os.path.dirname(__file__), '..', 'regions', '*.json')))
 
 
@@ -62,6 +63,9 @@ def test_every_region_names_its_extracts_and_dems():
         nonna = any(dem.get('source') == 'nonna' for dem in region.get('dem', []))
         assert ('nonna' in region['sources']) == nonna
         assert not nonna or CHS_NOTICE in region['attribution']
+        assert ('ftia-fairways' in region['sources']) == any(
+            text.startswith(FTIA_NOTICE) for text in region.get('attribution', [])
+        )
         assert ('vta-his' in region['sources']) == any(VTA_NOTICE in text for text in region.get('attribution', []))
         # The soundings come under the same notice, which then names the WMS they are read from.
         assert ('vta-his-depth' in region['sources']) == any(
