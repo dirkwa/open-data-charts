@@ -604,6 +604,7 @@ def test_a_source_that_is_down_fails_the_fetch_with_a_clear_error(monkeypatch, t
     def down(region, out):
         raise sources.ServiceDown("CHS's NONNA service is down")
 
+    monkeypatch.delenv('GITHUB_TOKEN', raising=False)
     monkeypatch.setattr(sources, 'FETCHERS', {'dem': down})
     monkeypatch.setattr(sources.sys, 'argv', ['sources', str(region), str(tmp_path / 'inputs'), 'dem'])
     with pytest.raises(SystemExit) as stop:

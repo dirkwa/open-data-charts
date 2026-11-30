@@ -35,6 +35,20 @@ survey (S202000400: 97 s before, 39 s after). On GitHub's 4-CPU runners the
 whole region fits in one job; the shard limit (12 GiB of source per job)
 only matters for the large metropolitan regions.
 
+## Inputs mirror
+
+`odc.sources` keeps the last good copy of what each of its fetchers wrote
+for a region (`odc/input_mirror.py`), in the draft release
+`inputs-<fetcher>`: a manifest `<region>.json` with the files' hash and
+date, and the files packed in parts under 2 GiB. A copy is uploaded again
+only when the files changed. When a fetch fails, whatever the cause, the
+fetch's partial files are dropped and the copy is restored, with a warning
+in the run that names its date and age: a source that is down, or has
+stopped serving for good, keeps its regions built and published from the
+inputs it last gave. The unit versions hash the inputs, so a restored copy
+rebuilds nothing, and a source that answers again with new data rebuilds
+the units it reaches. A fetch with no copy yet fails as before.
+
 ## Units
 
 `build-units.yml` builds one region a day, taking the files in `regions/` in

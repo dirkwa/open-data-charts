@@ -85,6 +85,10 @@ the index and the docs say so.
   region's bathymetric models from Shom or EMODnet, OpenStreetMap, New Caledonia's reefs and
   structures, the Allen Coral Atlas's reefs and satellite depths, Copernicus DEM, ETOPO 2022
   for deep water).
+- `odc/input_mirror.py`: the last good copy of each region's inputs, one
+  per fetcher of `odc.sources`, in the draft releases `inputs-<fetcher>`.
+  A fetch that fails restores that copy with a warning, so a source that is
+  down or gone keeps its regions built from what it last gave.
 - `odc/lat_model.py`: a national model moved from its datum (mean sea
   level, NAP) to LAT with the national surfaces of both above the
   ellipsoid (Denmark's DKMSL and DKLAT, NSGI's NLGEO2018 and NLLAT2018, BKG's GCG2016);

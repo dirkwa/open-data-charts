@@ -1,0 +1,150 @@
+import json
+import os
+import shutil
+
+import pytest
+
+from odc import input_mirror, sources
+
+
+class FakeStore:
+    def __init__(self, directory):
+        self.directory = directory
+        self.files = {}
+        self.uploads = []
+
+    def manifest(self, fetcher, region):
+        path = self.files.get((fetcher, f'{region}.json'))
+        if path is None:
+            return None
+        with open(path, encoding='utf-8') as fh:
+            return json.load(fh)
+
+    def fetch_part(self, fetcher, name, directory):
+        path = os.path.join(directory, name)
+        shutil.copy(self.files[(fetcher, name)], path)
+        return path
+
+    def upload(self, fetcher, path, name=None):
+        name = name or os.path.basename(path)
+        kept = os.path.join(self.directory, f'{fetcher}--{name}')
+        shutil.copy(path, kept)
+        self.files[(fetcher, name)] = kept
+        self.uploads.append(name)
+
+    def replace(self, fetcher, region, manifest_path, parts):
+        self.upload(fetcher, manifest_path, f'{region}.json')
+        keep = set(parts) | {f'{region}.json'}
+        for key in [k for k in self.files if k[0] == fetcher and k[1].startswith(f'{region}.') and k[1] not in keep]:
+            del self.files[key]
+
+
+def write(out, path, text):
+    os.makedirs(os.path.dirname(os.path.join(out, path)) or out, exist_ok=True)
+    with open(os.path.join(out, path), 'w', encoding='utf-8') as fh:
+        fh.write(text)
+
+
+def test_the_same_files_pack_to_the_same_parts_and_unpack_whole(tmp_path):
+    out = tmp_path / 'out'
+    write(out, 'dem/a.tif', 'a' * 5000)
+    write(out, 'dem/b.tif', os.urandom(3000).hex())
+    packed = []
+    for run in ('one', 'two'):
+        directory = tmp_path / run
+        directory.mkdir()
+        parts = []
+        input_mirror.pack(str(out), ['dem/a.tif', 'dem/b.tif'], str(directory), 'r', parts.append, part_bytes=1000)
+        packed.append([open(p, 'rb').read() for p in parts])
+    assert len(packed[0]) > 1
+    assert packed[0] == packed[1]
+
+    restored = tmp_path / 'restored'
+    directory = tmp_path / 'one'
+    names = sorted(os.listdir(directory))
+
+    def fetch(name):
+        copy = tmp_path / f'copy-{name}'
+        shutil.copy(directory / name, copy)
+        return str(copy)
+
+    input_mirror.unpack(names, fetch, str(restored))
+    assert (restored / 'dem/a.tif').read_text() == (out / 'dem/a.tif').read_text()
+    assert (restored / 'dem/b.tif').read_text() == (out / 'dem/b.tif').read_text()
+
+
+def test_a_fetch_is_mirrored_once_and_again_only_when_it_changes(tmp_path):
+    out = str(tmp_path / 'out')
+    os.makedirs(out)
+    write(out, 'land.gpkg', 'land')
+    store = FakeStore(str(tmp_path / 'store'))
+    os.makedirs(store.directory)
+    mirror = input_mirror.Mirror(store, 'denmark', out)
+
+    mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'one'))
+    assert store.manifest('dem', 'denmark')['files'] == 1
+    assert len(store.uploads) == 2
+
+    mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'one'))
+    assert len(store.uploads) == 2
+
+    mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'two'))
+    assert len(store.uploads) == 4
+    assert [k for k in store.files if k[0] == 'dem' and k[1].endswith('.000')] == [
+        ('dem', f'denmark.{store.manifest("dem", "denmark")["content"][:12]}.tgz.000')
+    ]
+
+
+def test_a_failed_fetch_is_built_from_the_mirrored_copy(tmp_path, capsys):
+    out = str(tmp_path / 'out')
+    os.makedirs(out)
+    store = FakeStore(str(tmp_path / 'store'))
+    os.makedirs(store.directory)
+    mirror = input_mirror.Mirror(store, 'denmark', out)
+    mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'last good'))
+    os.remove(os.path.join(out, 'dem/bsh.tif'))
+
+    def down():
+        write(out, 'dem/half.tif', 'half')
+        raise RuntimeError('Service Raster is disabled')
+
+    mirror.run('dem', down)
+    assert sorted(os.listdir(os.path.join(out, 'dem'))) == ['bsh.tif']
+    assert open(os.path.join(out, 'dem/bsh.tif')).read() == 'last good'
+    warning = capsys.readouterr().out
+    assert '::warning::denmark: dem failed (Service Raster is disabled)' in warning
+    assert '0 days old' in warning
+
+
+def test_a_failed_fetch_without_a_mirrored_copy_still_fails(tmp_path):
+    store = FakeStore(str(tmp_path))
+
+    def down():
+        raise RuntimeError('down')
+
+    with pytest.raises(RuntimeError, match='down'):
+        input_mirror.Mirror(store, 'denmark', str(tmp_path)).run('dem', down)
+    with pytest.raises(RuntimeError, match='down'):
+        input_mirror.Mirror(None, 'denmark', str(tmp_path)).run('dem', down)
+
+
+def test_the_fetch_runs_without_a_mirror_where_no_token_is_given(monkeypatch, tmp_path):
+    monkeypatch.delenv('GITHUB_TOKEN', raising=False)
+    assert input_mirror.Mirror.from_env('denmark', str(tmp_path)).store is None
+
+
+def test_the_sources_name_the_region_by_its_file(monkeypatch, tmp_path):
+    region = tmp_path / 'denmark.json'
+    region.write_text('{}')
+    seen = []
+
+    class Recording(input_mirror.Mirror):
+        def run(self, fetcher, fetch):
+            seen.append((self.region, fetcher))
+            fetch()
+
+    monkeypatch.setattr(input_mirror, 'Mirror', Recording)
+    monkeypatch.setattr(sources, 'FETCHERS', {'dem': lambda region, out: None})
+    monkeypatch.setattr(sources.sys, 'argv', ['sources', str(region), str(tmp_path / 'inputs'), 'dem'])
+    sources.main()
+    assert seen == [('denmark', 'dem')]

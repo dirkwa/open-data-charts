@@ -71,7 +71,19 @@ import zlib
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import aca_depth, attribution, build_unit, chart, human_activities, lat_model, osm, seamarks, shom, vta_his
+from odc import (
+    aca_depth,
+    attribution,
+    build_unit,
+    chart,
+    human_activities,
+    input_mirror,
+    lat_model,
+    osm,
+    seamarks,
+    shom,
+    vta_his,
+)
 from odc.grid import GRID_STEP, units_in
 
 gdal.UseExceptions()
@@ -2144,10 +2156,11 @@ def main():
         if 'land' in names:
             names.remove('land')
         names.insert(names.index('osm'), 'land')  # near_sea reads it
+    mirror = input_mirror.Mirror.from_env(os.path.splitext(os.path.basename(region_path))[0], out)
     for name in names:
         print(f'== {name}', flush=True)
         try:
-            FETCHERS[name](region, out)
+            mirror.run(name, lambda name=name: FETCHERS[name](region, out))
         except ServiceDown as error:
             print(f'::error::{error}', flush=True)
             sys.exit(1)
