@@ -163,6 +163,24 @@ def test_a_layer_the_service_answers_in_part_fails_the_fetch(tmp_path):
         human_activities.fetch((0, 0, 1, 1), str(tmp_path), get_json)
 
 
+def test_a_short_shellfish_layer_is_left_out_and_the_others_still_fail(tmp_path):
+    farm = {'type': 'Feature', 'id': 'shellfish.1', 'geometry': {'type': 'Point', 'coordinates': [0.5, 0.5]}}
+
+    def get_json(url):
+        if 'emodnet%3Ashellfish' in url:
+            return {'features': [farm], 'numberMatched': 3}
+        return {'features': [], 'numberMatched': 0}
+
+    human_activities.fetch((0, 0, 1, 1), str(tmp_path), get_json)
+    assert json.loads((tmp_path / 'shellfish.json').read_text())['features'] == []
+
+    def short_wrecks(url):
+        return {'features': [], 'numberMatched': 1 if 'wwshipwrecks' in url else 0}
+
+    with pytest.raises(RuntimeError, match='0 of 1 wwshipwrecks'):
+        human_activities.fetch((0, 0, 1, 1), str(tmp_path), short_wrecks)
+
+
 def test_a_layer_answered_without_a_total_fails_the_fetch(tmp_path):
     for page in ({'features': []}, {'features': [], 'numberMatched': 'unknown'}):
         with pytest.raises(RuntimeError):

@@ -154,7 +154,10 @@ a light or landmark another source charts within 500 m, or a farm within
 devices are not charted: the list holds finished test projects. For the
 southern Baltic (`baltic-south`) this adds 78 lighthouses, about 800 spoil
 grounds and munitions dumps, 14 extraction areas and 33 standing wells; on
-the Norwegian coast (`norway-south`) 1,225 fish and mussel farms.
+the Norwegian coast (`norway-south`) 1,225 fish and mussel farms. A layer
+EMODnet answers only in part stops the build, except the shellfish farms:
+the service counts farms it does not return, so a short answer leaves them
+out, and the units are built again once the layer is whole.
 
 An installation that stands above the water and is still there gets the
 500 m safety zone that UK, Norwegian, Dutch and Danish law put round it,

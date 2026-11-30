@@ -52,6 +52,12 @@ LAYERS = (
     *POWER_CABLES,
     *TELECOM_CABLES,
 )
+# Layers a short answer leaves out of the build instead of failing it. The
+# shellfish layer counts farms it does not return (2,275 of 2,573 in
+# November 2026), and it would otherwise hold back every region. A unit's
+# version covers the layer files, so its units are built again once the
+# layer is whole.
+LEFT_OUT_WHEN_SHORT = frozenset({'shellfish'})
 WIND_FARM_BUILT = {'Production': None, 'Construction': 1}  # -> CONDTN, 1 = under construction
 # Statuses of a cable or pipeline not on the seabed. One abandoned, out
 # of use or not in use still lies there and is charted: it fouls anchors.
@@ -332,7 +338,10 @@ def fetch(bbox, target, get_json):
         matched = page.get('numberMatched')
         # A total the service cannot give is no proof the answer is whole.
         if not isinstance(matched, int) or matched != len(features):
-            raise RuntimeError(f'EMODnet Human Activities answered {len(features)} of {matched} {layer}')
+            if layer not in LEFT_OUT_WHEN_SHORT:
+                raise RuntimeError(f'EMODnet Human Activities answered {len(features)} of {matched} {layer}')
+            print(f'EMODnet Human Activities answered {len(features)} of {matched} {layer}, left out', flush=True)
+            features = []
         features.sort(key=lambda f: str(f.get('id')))
         path = os.path.join(target, f'{layer}.json')
         with open(path + '.part', 'w', encoding='utf-8') as fh:
