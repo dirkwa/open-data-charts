@@ -206,3 +206,29 @@ def test_a_copy_that_fails_to_upload_leaves_the_last_one_restorable(tmp_path, ca
 
     mirror.run('dem', down)
     assert open(os.path.join(out, 'dem/bsh.tif')).read() == 'last good'
+
+
+def test_the_content_hash_tells_files_apart_from_their_bytes(tmp_path):
+    two, one = tmp_path / 'two', tmp_path / 'one'
+    write(str(two), 'dem/a.tif', 'x')
+    write(str(two), 'dem/b.tif', 'y')
+    write(str(one), 'dem/a.tif', 'x\0dem/b.tif\0y')
+    assert input_mirror.content_hash(str(two), ['dem/a.tif', 'dem/b.tif']) != input_mirror.content_hash(
+        str(one), ['dem/a.tif']
+    )
+
+
+def test_a_restore_drops_what_the_failed_fetch_wrote_beyond_the_copy(tmp_path):
+    store, out = make_store(tmp_path)
+    mirror = input_mirror.Mirror(store, 'denmark', out)
+    mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'last good'))
+    write(out, 'dem/half.tif', 'from an earlier run')
+
+    def down():
+        write(out, 'dem/half.tif', 'half')
+        write(out, 'dem/bsh.tif', 'half')
+        raise RuntimeError('down')
+
+    mirror.run('dem', down)
+    assert os.listdir(os.path.join(out, 'dem')) == ['bsh.tif']
+    assert open(os.path.join(out, 'dem/bsh.tif')).read() == 'last good'

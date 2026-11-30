@@ -50,15 +50,17 @@ def written(before, after):
     return sorted(path for path, stat in after.items() if before.get(path) != stat and not path.endswith('.part'))
 
 
-def content_hash(out, paths):
+def file_hash(path):
     digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.encode('utf-8') + b'\0')
-        with open(os.path.join(out, path), 'rb') as fh:
-            while chunk := fh.read(CHUNK):
-                digest.update(chunk)
-        digest.update(b'\0')
+    with open(path, 'rb') as fh:
+        while chunk := fh.read(CHUNK):
+            digest.update(chunk)
     return digest.hexdigest()
+
+
+def content_hash(out, paths):
+    records = sorted([path, file_hash(os.path.join(out, path))] for path in paths)
+    return hashlib.sha256(json.dumps(records).encode('utf-8')).hexdigest()
 
 
 class PartWriter(io.RawIOBase):
@@ -314,8 +316,9 @@ class Mirror:
             return False
         if manifest is None:
             return False
+        saved = set(manifest['paths'])
         for path in written(before, tree(self.out)):
-            if path not in before:
+            if path not in saved:
                 os.remove(os.path.join(self.out, path))
         if manifest['parts']:
             with tempfile.TemporaryDirectory() as tmp:
