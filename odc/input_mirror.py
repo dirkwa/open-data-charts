@@ -225,7 +225,9 @@ class ReleaseStore:
             shutil.copyfileobj(response, fh, CHUNK)
 
     def manifest(self, fetcher, region):
-        asset = self.assets(fetcher).get(f'{region}.json')
+        assets = self.assets(fetcher)
+        # A manifest staged by a run that stopped before renaming it is the newer copy.
+        asset = assets.get(f'{region}.json') or assets.get(f'{region}.json.new')
         if asset is None:
             return None
         with tempfile.TemporaryDirectory() as tmp:
@@ -252,12 +254,17 @@ class ReleaseStore:
         with open(path, 'rb') as fh:
             headers = {'Content-Type': 'application/octet-stream', 'Content-Length': str(os.path.getsize(path))}
             with self._request(url, 'POST', fh, headers) as response:
-                response.read()
+                return json.load(response)
 
     def replace(self, fetcher, region, manifest_path, parts):
-        """The manifest goes up after its parts and the parts it replaces go
-        after it, so a run that stops halfway leaves a whole copy listed."""
-        self.upload(fetcher, manifest_path, f'{region}.json')
+        """The manifest goes up after its parts, beside the one it replaces
+        until it takes that one's name, and the parts it replaces go last:
+        whichever step fails, a whole copy stays listed."""
+        staged = self.upload(fetcher, manifest_path, f'{region}.json.new')
+        old = self.assets(fetcher).get(f'{region}.json')
+        if old is not None:
+            self.delete(old)
+        self._json(f'{API}/repos/{self.repo}/releases/assets/{staged["id"]}', 'PATCH', {'name': f'{region}.json'})
         keep = set(parts) | {f'{region}.json'}
         for name, asset in self.assets(fetcher).items():
             if name.startswith(f'{region}.') and name not in keep:
@@ -290,10 +297,9 @@ class Mirror:
             if not self._restore(fetcher, before, error):
                 raise
             return
-        paths = written(before, tree(self.out))
-        if paths and self.store is not None:
+        if self.store is not None:
             try:
-                self._keep(fetcher, paths)
+                self._keep(fetcher, written(before, tree(self.out)))
             except Exception as error:
                 # A copy that could not be kept costs only the next fallback.
                 warn(f'{self.region}: the {fetcher} inputs could not be mirrored ({error})')
@@ -311,17 +317,25 @@ class Mirror:
         for path in written(before, tree(self.out)):
             if path not in before:
                 os.remove(os.path.join(self.out, path))
-        with tempfile.TemporaryDirectory() as tmp:
-            unpack(manifest['parts'], lambda name: self.store.fetch_part(fetcher, name, tmp), self.out)
+        if manifest['parts']:
+            with tempfile.TemporaryDirectory() as tmp:
+                unpack(manifest['parts'], lambda name: self.store.fetch_part(fetcher, name, tmp), self.out)
         warn(
             f'{self.region}: {fetcher} failed ({error}); built from its mirrored inputs of '
             f'{manifest["packed"][:10]}, {age_days(manifest)} days old'
         )
         return True
 
-    def _keep(self, fetcher, paths):
-        digest = content_hash(self.out, paths)
+    def _keep(self, fetcher, written_paths):
         mirrored = self.store.manifest(fetcher, self.region)
+        # A fetcher can leave a file it finds already whole untouched; it is
+        # still part of its output.
+        present = tree(self.out)
+        kept = [path for path in (mirrored or {}).get('paths', []) if path in present]
+        paths = sorted(set(written_paths) | set(kept))
+        if not paths and not (mirrored and mirrored['paths']):
+            return
+        digest = content_hash(self.out, paths)
         if mirrored is not None and mirrored['content'] == digest:
             return
         stem = f'{self.region}.{digest[:12]}'
@@ -333,12 +347,13 @@ class Mirror:
             os.remove(path)
 
         with tempfile.TemporaryDirectory() as tmp:
-            pack(self.out, paths, tmp, stem, upload)
+            if paths:
+                pack(self.out, paths, tmp, stem, upload)
             manifest = {
                 'content': digest,
                 'parts': parts,
                 'packed': datetime.datetime.now(datetime.UTC).isoformat(timespec='seconds'),
-                'files': len(paths),
+                'paths': paths,
             }
             path = os.path.join(tmp, 'manifest.json')
             with open(path, 'w', encoding='utf-8') as fh:

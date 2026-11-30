@@ -12,9 +12,10 @@ class FakeStore:
         self.directory = directory
         self.files = {}
         self.uploads = []
+        self.failing = set()
 
     def manifest(self, fetcher, region):
-        path = self.files.get((fetcher, f'{region}.json'))
+        path = self.files.get((fetcher, f'{region}.json')) or self.files.get((fetcher, f'{region}.json.new'))
         if path is None:
             return None
         with open(path, encoding='utf-8') as fh:
@@ -27,13 +28,16 @@ class FakeStore:
 
     def upload(self, fetcher, path, name=None):
         name = name or os.path.basename(path)
+        if name in self.failing:
+            raise OSError(f'upload of {name} failed')
         kept = os.path.join(self.directory, f'{fetcher}--{name}')
         shutil.copy(path, kept)
         self.files[(fetcher, name)] = kept
         self.uploads.append(name)
 
     def replace(self, fetcher, region, manifest_path, parts):
-        self.upload(fetcher, manifest_path, f'{region}.json')
+        self.upload(fetcher, manifest_path, f'{region}.json.new')
+        self.files[(fetcher, f'{region}.json')] = self.files.pop((fetcher, f'{region}.json.new'))
         keep = set(parts) | {f'{region}.json'}
         for key in [k for k in self.files if k[0] == fetcher and k[1].startswith(f'{region}.') and k[1] not in keep]:
             del self.files[key]
@@ -82,7 +86,7 @@ def test_a_fetch_is_mirrored_once_and_again_only_when_it_changes(tmp_path):
     mirror = input_mirror.Mirror(store, 'denmark', out)
 
     mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'one'))
-    assert store.manifest('dem', 'denmark')['files'] == 1
+    assert store.manifest('dem', 'denmark')['paths'] == ['dem/bsh.tif']
     assert len(store.uploads) == 2
 
     mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'one'))
@@ -148,3 +152,57 @@ def test_the_sources_name_the_region_by_its_file(monkeypatch, tmp_path):
     monkeypatch.setattr(sources.sys, 'argv', ['sources', str(region), str(tmp_path / 'inputs'), 'dem'])
     sources.main()
     assert seen == [('denmark', 'dem')]
+
+
+def make_store(tmp_path):
+    store = FakeStore(str(tmp_path / 'store'))
+    os.makedirs(store.directory)
+    out = str(tmp_path / 'out')
+    os.makedirs(out)
+    return store, out
+
+
+def test_a_file_the_fetcher_left_untouched_stays_in_its_copy(tmp_path):
+    store, out = make_store(tmp_path)
+    mirror = input_mirror.Mirror(store, 'tuamotu', out)
+
+    def both():
+        write(out, 'aca-depth/a.tif', 'a')
+        write(out, 'aca-depth/b.tif', 'b')
+
+    mirror.run('aca-depth', both)
+    mirror.run('aca-depth', lambda: write(out, 'aca-depth/b.tif', 'b2'))
+    assert store.manifest('aca-depth', 'tuamotu')['paths'] == ['aca-depth/a.tif', 'aca-depth/b.tif']
+
+
+def test_a_fetch_that_now_writes_nothing_empties_its_copy(tmp_path, capsys):
+    store, out = make_store(tmp_path)
+    mirror = input_mirror.Mirror(store, 'denmark', out)
+    mirror.run('dem', lambda: write(out, 'dem/old.tif', 'old'))
+    os.remove(os.path.join(out, 'dem/old.tif'))
+    mirror.run('dem', lambda: None)
+    assert store.manifest('dem', 'denmark')['parts'] == []
+
+    def down():
+        raise RuntimeError('down')
+
+    mirror.run('dem', down)
+    assert os.listdir(os.path.join(out, 'dem')) == []
+    assert '::warning::denmark: dem failed (down)' in capsys.readouterr().out
+
+
+def test_a_copy_that_fails_to_upload_leaves_the_last_one_restorable(tmp_path, capsys):
+    store, out = make_store(tmp_path)
+    mirror = input_mirror.Mirror(store, 'denmark', out)
+    mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'last good'))
+    os.remove(os.path.join(out, 'dem/bsh.tif'))
+    store.failing.add('denmark.json.new')
+    mirror.run('dem', lambda: write(out, 'dem/bsh.tif', 'newer'))
+    assert 'could not be mirrored' in capsys.readouterr().out
+    os.remove(os.path.join(out, 'dem/bsh.tif'))
+
+    def down():
+        raise RuntimeError('down')
+
+    mirror.run('dem', down)
+    assert open(os.path.join(out, 'dem/bsh.tif')).read() == 'last good'
