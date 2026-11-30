@@ -1931,6 +1931,8 @@ def main():
             OSM_SRC,
             shom_aids_near(args.wfs, attributes, classes, window),
             elsewhere,
+            # A turbine is no lighthouse, and the land is known only inside the build box.
+            turbines=False,
         )
         human_activities.give_way(layers, near)
         human_activities.yield_safety_zones(layers, marks.get('RESARE'))

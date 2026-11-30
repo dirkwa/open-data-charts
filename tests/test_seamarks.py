@@ -344,6 +344,15 @@ def test_cables_pipelines_and_turbines_without_seamark_tags_are_charted_in_the_w
     assert [(g.GetX(), g.GetY(), attrs['CATLMK']) for g, attrs, _ in turbines] == [(0.5, 0.5, '19')]
 
 
+def test_a_turbine_gives_way_only_to_the_shom_landmark_at_its_place():
+    charted = seamarks.shom_aids({'BOYLAT': [(node(0.5, 0.5), {}, None)], 'LNDMRK': [(node(0.5, 0.6), {}, None)]})
+    turbine = {'power': 'generator', 'generator:source': 'wind'}
+    items = [(turbine, node(0.5, 0.5)), (turbine, node(0.5, 0.6 + 100 / 111320))]
+    kept = seamarks.seamark_layers(items, BBOX, 'OSM', charted)['LNDMRK']
+    assert [(g.GetX(), g.GetY()) for g, _, _ in kept] == [(0.5, 0.5)]
+    assert seamarks.seamark_layers(items, BBOX, 'OSM', charted, turbines=False) == {}
+
+
 def test_seamark_tags_win_over_the_plain_tags():
     tags = {'seamark:type': 'landmark', 'seamark:landmark:category': 'tower', 'generator:source': 'wind'}
     assert seamarks.as_seamark(tags) is tags

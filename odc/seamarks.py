@@ -386,6 +386,9 @@ AID_CLASSES = ({objl for objl, _, _ in TYPES.values()} - DANGERS) | set(PARTS.va
 # A unit holding French and foreign coast has Shom's aids and OSM's; an OSM
 # mark this close to a Shom aid is taken to be one Shom already charts.
 SHOM_AID_RADIUS_M = 1852.0
+# Turbines in a wind farm stand 500 m or more apart, so a Shom landmark this
+# close is the same turbine.
+SAME_TURBINE_M = 150.0
 METRES_PER_DEGREE = 111320.0
 NUMBER = re.compile(r'[-+]?\d+(?:\.\d+)?')
 LIGHT_KEY = re.compile(r'^seamark:light(?::(\d+))?:([a-z_]+)$')
@@ -608,15 +611,25 @@ def aid_window(bbox):
     return minlon - dlon, minlat - dlat, maxlon + dlon, maxlat + dlat
 
 
+class ShomAids(Nearby):
+    """Nearby over the aids to navigation among the Shom WFS objects, and
+    turbine(lon, lat): whether a Shom landmark is that turbine."""
+
+    def __init__(self, points, landmarks):
+        super().__init__(points, SHOM_AID_RADIUS_M)
+        self.turbine = Nearby(landmarks, SAME_TURBINE_M)
+
+
 def shom_aids(wfs_layers):
-    """Nearby over the aids to navigation among the Shom WFS objects."""
-    points = []
+    points, landmarks = [], []
     for objl in AID_CLASSES:
         for geom, _, _ in wfs_layers.get(objl, []):
             centre = geom if geom.GetDimension() == 0 else geom.PointOnSurface()
             if centre is not None and not centre.IsEmpty():
                 points.append((centre.GetX(), centre.GetY()))
-    return Nearby(points, SHOM_AID_RADIUS_M)
+                if objl == 'LNDMRK':
+                    landmarks.append((centre.GetX(), centre.GetY()))
+    return ShomAids(points, landmarks)
 
 
 def as_seamark(tags):
@@ -636,11 +649,14 @@ def as_seamark(tags):
     return None
 
 
-def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=None, on_land=None):
+def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=None, on_land=None, turbines=True):
     """S-57 items per class from (tags, geometry) of seamark-tagged OSM objects
     inside bbox_geom, each at a point of its object, leaving out aids
     charted(lon, lat) says another source has. Dangers are always kept: an
-    aid nearby does not mean the other source charts the wreck or rock.
+    aid nearby does not mean the other source charts the wreck or rock. A
+    turbine without seamark tags gives way only to the landmark
+    charted.turbine(lon, lat) finds, when charted has that test, and is left
+    out on_land or without turbines.
     Outlined objects keep their geometry, cut to bbox_geom, less what
     outlined_elsewhere(objl, geom) says another source charts."""
     layers = {}
@@ -666,9 +682,13 @@ def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=No
         where = geom if geom.GetDimension() == 0 else geom.PointOnSurface()
         if where is None or where.IsEmpty() or not bbox_geom.Contains(where):
             continue
-        if found[0][0] in AID_CLASSES and charted is not None and charted(where.GetX(), where.GetY()):
-            continue
-        if TURBINE in tags and on_land is not None and on_land(where):
+        if TURBINE in tags:
+            if not turbines or (on_land is not None and on_land(where)):
+                continue
+            same = getattr(charted, 'turbine', None)
+            if same is not None and same(where.GetX(), where.GetY()):
+                continue
+        elif found[0][0] in AID_CLASSES and charted is not None and charted(where.GetX(), where.GetY()):
             continue
         for objl, attrs in found:
             layers.setdefault(objl, []).append((where.Clone(), {**attrs, 'INFORM': source}, None))

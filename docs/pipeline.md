@@ -109,7 +109,9 @@ without seamark tags than with them: power cables and pipelines whose
 `location` is `underwater` or `submarine` read as `cable_submarine` and
 `pipeline_submarine`, and a wind turbine (`generator:source=wind`) off the
 land as a `windmotor` landmark. Turbines on land are left out, as are
-cables and pipelines on land.
+cables and pipelines on land. A turbine gives way only to a Shom landmark
+within 150 m, the same turbine, not to any Shom aid within a mile as other
+aids do, and never makes an EMODnet lighthouse give way.
 
 A region with both, the Channel with England's south coast, charts Shom's
 aids and OpenStreetMap's on the other coast: an OSM aid within a nautical
