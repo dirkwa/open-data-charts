@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -262,15 +263,28 @@ class ReleaseStore:
         """The manifest goes up after its parts, beside the one it replaces
         until it takes that one's name, and the parts it replaces go last:
         whichever step fails, a whole copy stays listed."""
+        assets = self.assets(fetcher)
+        if f'{region}.json' not in assets and f'{region}.json.new' in assets:
+            # A rename that failed last time leaves the copy only under the
+            # staged name, which the upload below would replace first.
+            self._rename(assets[f'{region}.json.new'], f'{region}.json')
         staged = self.upload(fetcher, manifest_path, f'{region}.json.new')
         old = self.assets(fetcher).get(f'{region}.json')
         if old is not None:
             self.delete(old)
-        self._json(f'{API}/repos/{self.repo}/releases/assets/{staged["id"]}', 'PATCH', {'name': f'{region}.json'})
+        self._rename(staged, f'{region}.json')
         keep = set(parts) | {f'{region}.json'}
         for name, asset in self.assets(fetcher).items():
-            if name.startswith(f'{region}.') and name not in keep:
+            if owned(region, name) and name not in keep:
                 self.delete(asset)
+
+    def _rename(self, asset, name):
+        self._json(f'{API}/repos/{self.repo}/releases/assets/{asset["id"]}', 'PATCH', {'name': name})
+
+
+def owned(region, name):
+    # By the names it writes, so that a region `north` keeps off `north.east`'s.
+    return re.fullmatch(rf'{re.escape(region)}\.(json(\.new)?|[0-9a-f]{{12}}\.tgz\.\d{{3}})', name) is not None
 
 
 def warn(message):

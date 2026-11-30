@@ -39,7 +39,7 @@ class FakeStore:
         self.upload(fetcher, manifest_path, f'{region}.json.new')
         self.files[(fetcher, f'{region}.json')] = self.files.pop((fetcher, f'{region}.json.new'))
         keep = set(parts) | {f'{region}.json'}
-        for key in [k for k in self.files if k[0] == fetcher and k[1].startswith(f'{region}.') and k[1] not in keep]:
+        for key in [k for k in self.files if k[0] == fetcher and input_mirror.owned(region, k[1]) and k[1] not in keep]:
             del self.files[key]
 
 
@@ -232,3 +232,43 @@ def test_a_restore_drops_what_the_failed_fetch_wrote_beyond_the_copy(tmp_path):
     mirror.run('dem', down)
     assert os.listdir(os.path.join(out, 'dem')) == ['bsh.tif']
     assert open(os.path.join(out, 'dem/bsh.tif')).read() == 'last good'
+
+
+class MemoryReleaseStore(input_mirror.ReleaseStore):
+    def __init__(self, names):
+        super().__init__('owner/repo', 'token')
+        self.listed = {name: {'id': name, 'name': name} for name in names}
+        self.failing = set()
+
+    def assets(self, fetcher):
+        return dict(self.listed)
+
+    def delete(self, asset):
+        del self.listed[asset['name']]
+
+    def upload(self, fetcher, path, name=None):
+        if name in self.listed:
+            self.delete(self.listed[name])
+        if name in self.failing:
+            raise OSError(f'upload of {name} failed')
+        self.listed[name] = {'id': name, 'name': name}
+        return self.listed[name]
+
+    def _rename(self, asset, name):
+        del self.listed[asset['name']]
+        self.listed[name] = {'id': name, 'name': name}
+
+
+def test_a_manifest_left_staged_stays_listed_through_a_failed_save(tmp_path):
+    store = MemoryReleaseStore(['denmark.json.new', 'denmark.0123456789ab.tgz.000'])
+    store.failing.add('denmark.json.new')
+    with pytest.raises(OSError):
+        store.replace('dem', 'denmark', str(tmp_path / 'manifest.json'), ['denmark.fedcba987654.tgz.000'])
+    assert 'denmark.json' in store.listed
+
+
+def test_a_region_prunes_only_its_own_assets(tmp_path):
+    names = ['north.json', 'north.0123456789ab.tgz.000', 'north.east.json', 'north.east.0123456789ab.tgz.000']
+    store = MemoryReleaseStore(names)
+    store.replace('dem', 'north', str(tmp_path / 'manifest.json'), ['north.fedcba987654.tgz.000'])
+    assert sorted(store.listed) == ['north.east.0123456789ab.tgz.000', 'north.east.json', 'north.json']
