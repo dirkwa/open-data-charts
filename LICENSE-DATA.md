@@ -274,7 +274,8 @@ and the depth each is swept clear to, through its open WFS
 `vesivaylatiedot:vaylaalueet_uusi`). Creative Commons Attribution 4.0
 International (CC BY 4.0). Attribution: "Source: Finnish Transport
 Infrastructure Agency (Väylävirasto)". Charted as dredged areas (`DRGARE`)
-at their swept depth, in place of Traficom's depth areas, and navigation
+at their swept depth, which take the place of Traficom's depth areas where
+they overlap (Traficom's depth areas stay everywhere else), and navigation
 areas also as route parts (`TWRTPT`), in the regions that list
 `ftia-fairways`.
 
