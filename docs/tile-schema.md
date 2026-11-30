@@ -75,7 +75,9 @@ remarks in `INFORM`.
 - **`DRGARE` takes the place of the depth areas** (S-57 group 1): no
   `DEPARE` lies under it, and its `DRVAL1` is the depth the whole area is
   kept to. Finnish fairway areas swept to a depth come as `DRGARE` at that
-  depth, with the sweep's reference level in `INFORM`. Dredged areas come only from a hydrographic or fairway
+  depth, with the sweep's reference level in `INFORM`; a navigation area
+  among them also comes as `TWRTPT` (two-way route part) with the same
+  depth in `DRVAL1`, as Finnish ENCs draw a channel. Dredged areas come only from a hydrographic or fairway
   authority's chart data (LINZ, Traficom, the FTIA).
 - **`SOUNDG` depth is in `DEPTH`**, one feature per sounding (GDAL's
   `SPLIT_MULTIPOINT` with `ADD_SOUNDG_DEPTH`), in metres with one decimal.

@@ -27,7 +27,7 @@
   chart/<band>__<CLASS>__<layer>.json   LINZ's New Zealand chart objects (CC BY 4.0), one file
                                   per LDS layer, band 0 the smallest scale (odc.chart), and
                                   Traficom's Finnish depths and the FTIA's swept fairway areas
-                                  (DRGARE), one file per layer and square, if asked for
+                                  (DRGARE, TWRTPT), one file per layer and square, if asked for
   dataset-dates.json              when datasets whose attribution names that date were obtained
   his.geojsonseq                  the Estonian Transport Administration's rocks, wrecks and
                                   obstructions as S-57 points (odc.vta_his), if asked for
@@ -109,10 +109,14 @@ TRAFICOM_PAGE = 5000
 # The Finnish Transport Infrastructure Agency's fairway areas (CC BY 4.0),
 # each swept clear to a depth: dredged areas at that depth, which Traficom's
 # depth areas give way to (odc.chart), so every S-57 reader takes the
-# guaranteed depth rather than the band around the channel.
+# guaranteed depth rather than the band around the channel; navigation
+# areas also as two-way route parts, as Finnish ENCs draw a channel.
 FTIA_WFS = 'https://avoinapi.vaylapilvi.fi/vaylatiedot/ows'
 FTIA_FAIRWAY_AREAS = 'vesivaylatiedot:vaylaalueet_uusi'
 FTIA_PAGE = 5000
+FTIA_NAVIGATION_AREA = 1
+FTIA_TWO_WAY = 'Kaksisuuntainen liikenne'
+TRAFIC_TWO_WAY = 4
 FTIA_FAIRWAY_NAME = re.compile(r'^\[\s*\d+\s*:\s*(.*?)\]')
 # The attributes the charts use: the layers also carry update times that
 # change with every republication and would rebuild every unit.
@@ -732,9 +736,10 @@ def ftia_fairway_name(value):
 
 
 def ftia_square(west, south):
-    """The FTIA's fairway areas in one square as DRGARE at the depth they
-    are swept clear to (`haraussyvyys`), below the reference level
-    `vertaustaso`."""
+    """The FTIA's fairway areas in one square, keyed by class: each as DRGARE
+    at the depth it is swept clear to (`haraussyvyys`, below the reference
+    level `vertaustaso`), and a navigation area also as TWRTPT with that
+    depth in DRVAL1, as Finnish ENCs chart a channel."""
 
     def to_feature(feature, geometry):
         props = feature.get('properties') or {}
@@ -748,14 +753,28 @@ def ftia_square(west, south):
         reference = (props.get('vertaustaso') or '').strip()
         if reference:
             kept['inform'] = f'Fairway area swept to {float(depth):g} m below {reference}'
-        return {
-            'type': 'Feature',
-            'id': f'ftia-fairway.{props.get("id", feature.get("id"))}{chart.square_name(west, south)}',
-            'geometry': geometry,
-            'properties': kept,
-        }
+        ident = f'{props.get("id", feature.get("id"))}{chart.square_name(west, south)}'
+        dredged = {'type': 'Feature', 'id': f'ftia-fairway.{ident}', 'geometry': geometry, 'properties': kept}
+        route = route_attributes(props)
+        if route is None:
+            return dredged, None
+        return dredged, {**dredged, 'id': f'ftia-route.{ident}', 'properties': {**kept, **route}}
 
-    return wfs_square(FTIA_WFS, FTIA_FAIRWAY_AREAS, 'id', FTIA_PAGE, west, south, to_feature)
+    found = wfs_square(FTIA_WFS, FTIA_FAIRWAY_AREAS, 'id', FTIA_PAGE, west, south, to_feature)
+    return {'DRGARE': [dredged for dredged, _ in found], 'TWRTPT': [route for _, route in found if route]}
+
+
+def route_attributes(props):
+    """TWRTPT attributes of a navigation area, None for other fairway areas
+    (harbour basins, special and secured additional areas)."""
+    if props.get('tyyppikoodi') != FTIA_NAVIGATION_AREA:
+        return None
+    route = {}
+    if props.get('liikennointisuunta') == FTIA_TWO_WAY:
+        route['trafic'] = TRAFIC_TWO_WAY
+    if isinstance(props.get('suunta'), (int, float)):
+        route['orient'] = float(props['suunta'])
+    return route
 
 
 def chart_squares(region):
@@ -791,8 +810,13 @@ def fetch_traficom(region, target):
 
 
 def fetch_ftia_fairways(region, target):
-    total = save_chart_squares(target, 'DRGARE', 'ftia-fairway-areas', chart_squares(region), ftia_square)
-    print(f'{total:7d}  DRGARE (FTIA fairway areas)', flush=True)
+    by_square = {square: ftia_square(*square) for square in chart_squares(region)}
+    for objl, layer in (('DRGARE', 'ftia-fairway-areas'), ('TWRTPT', 'ftia-route-parts')):
+        layers = {square: found[objl] for square, found in by_square.items()}
+        total = save_chart_squares(
+            target, objl, layer, list(layers), lambda west, south, layers=layers: layers[west, south]
+        )
+        print(f'{total:7d}  {objl} (FTIA fairway areas)', flush=True)
 
 
 def fetch_his(region, out):

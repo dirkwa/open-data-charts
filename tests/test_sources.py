@@ -978,8 +978,12 @@ def test_ftia_fairway_areas_are_dredged_areas_at_their_swept_depth(monkeypatch):
                 'vertaustaso': 'MW2005',
                 'vaylan_nimi': '[3550: Lillmälö-Askgrund väylä](vaylat:jnro=3550)',
                 'mitoitussyvays': 2.4,
+                'tyyppikoodi': 1,
+                'liikennointisuunta': 'Kaksisuuntainen liikenne',
+                'suunta': 321,
             },
         },
+        {'geometry': area(22.26, 60.24, 22.28, 60.26), 'properties': {'id': 9, 'haraussyvyys': 4.0, 'tyyppikoodi': 3}},
         {'geometry': area(22.3, 60.3, 22.4, 60.4), 'properties': {'id': 2, 'haraussyvyys': None}},
         {'geometry': area(22.3, 60.3, 22.4, 60.4), 'properties': {'id': 3, 'haraussyvyys': 0}},
     ]
@@ -990,29 +994,34 @@ def test_ftia_fairway_areas_are_dredged_areas_at_their_swept_depth(monkeypatch):
         return {'features': features}
 
     monkeypatch.setattr(sources.shom, 'get_json', get_json)
-    [swept] = sources.ftia_square(22, 60)
+    found = sources.ftia_square(22, 60)
     assert 'typeNames=vesivaylatiedot%3Avaylaalueet_uusi' in urls[0]
+    swept, basin = found['DRGARE']
     assert swept['id'] == 'ftia-fairway.73980-e22n60'
     assert swept['properties'] == {
         'drval1': 2.7,
         'objnam': 'Lillmälö-Askgrund väylä',
         'inform': 'Fairway area swept to 2.7 m below MW2005',
     }
+    assert basin['properties'] == {'drval1': 4.0}
+    # Only a navigation area is a route part.
+    [route] = found['TWRTPT']
+    assert route['id'] == 'ftia-route.73980-e22n60'
+    assert route['geometry'] == swept['geometry']
+    assert route['properties'] == {**swept['properties'], 'trafic': 4, 'orient': 321.0}
 
 
-def test_the_ftia_fairway_areas_go_beside_traficom_depths_as_drgare(monkeypatch, tmp_path):
+def test_the_ftia_fairway_areas_go_beside_traficom_depths_as_drgare_and_twrtpt(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, 'traficom_square', lambda layer, west, south: [])
-    monkeypatch.setattr(
-        sources,
-        'ftia_square',
-        lambda west, south: [{'type': 'Feature', 'id': 'a', 'geometry': None, 'properties': {'drval1': 2.7}}],
-    )
+    area = {'type': 'Feature', 'id': 'a', 'geometry': None, 'properties': {'drval1': 2.7}}
+    monkeypatch.setattr(sources, 'ftia_square', lambda west, south: {'DRGARE': [area], 'TWRTPT': [area]})
     region = {'bbox': [22.1, 60.1, 22.9, 60.9], 'sources': ['traficom-depths', 'ftia-fairways']}
     sources.fetch_chart(region, str(tmp_path))
     names = sorted(os.listdir(tmp_path / 'chart'))
     assert names == sorted(
-        chart.file_name(1, 'DRGARE', f'ftia-fairway-areas{chart.square_name(west, south)}')
+        chart.file_name(1, objl, f'{layer}{chart.square_name(west, south)}')
         for west, south in sources.chart_squares(region)
+        for objl, layer in (('DRGARE', 'ftia-fairway-areas'), ('TWRTPT', 'ftia-route-parts'))
     )
 
 
