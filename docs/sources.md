@@ -103,7 +103,16 @@ the Asturian coast around Avilés and Gijón,
 the Canary Islands, Madeira and the Azores. In Portugal, Madeira and the
 Azores, the Instituto Hidrográfico's high-resolution models from EMODnet
 (surveys of ports and estuaries, and the coastal lidar, 14 to 29 m, on
-LAT) lie on top of the DTM where they reach. Along the Catalan coast, out to
+LAT) lie on top of the DTM where they reach. On the Spanish shelf of
+Galicia, Asturias, Andalusia, Murcia and the Balearics, the Fisheries
+Secretariat's multibeam bathymetry (MAPA, 5 m contours from 5 or 10 m down
+to the shelf edge) lies on top of the DTM: the water between two contours of
+different depths is interpolated, land stops it, and between two crossings
+of one contour, as between the shallowest contour and the shore, the DTM
+stays. Its contours are on mean sea level; they are moved to the DTM's
+datum by its median difference with the DTM where both have water: 1.8 m
+in Galicia, 2.0 m in Asturias and none in the Mediterranean.
+Along the Catalan coast, out to
 about 50 m, the western Mediterranean takes its depths from ICGC's
 topobathymetric model (lidar and multibeam, 1 m) instead, each chart cell
 keeping the model's shoalest value. ICGC's model is on mean sea level, which

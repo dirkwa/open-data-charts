@@ -60,6 +60,9 @@ def test_every_region_names_its_extracts_and_dems():
         assert not infomar or emodnet
         icgc = any(dem.get('source') == 'icgc' for dem in region.get('dem', []))
         assert ('icgc' in region['sources']) == icgc
+        mapa = [dem for dem in region.get('dem', []) if dem.get('source') == 'mapa']
+        assert ('mapa' in region['sources']) == bool(mapa)
+        assert all(isinstance(dem['msl_above_datum_m'], float) for dem in mapa)
         nonna = any(dem.get('source') == 'nonna' for dem in region.get('dem', []))
         assert ('nonna' in region['sources']) == nonna
         assert not nonna or CHS_NOTICE in region['attribution']

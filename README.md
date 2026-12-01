@@ -39,8 +39,8 @@ downloaded to your boat, and they work offline in
 | British Isles | Isles of Scilly and Land's End, England and Wales with the Irish Sea, Scotland with Northern Ireland and North East England, Ireland's Atlantic coast, Cork, the Shannon Estuary and Galway Bay | EMODnet, INFOMAR in Irish waters |
 | North Sea and Baltic | Dutch Wadden Sea, German North Sea, German Baltic, Denmark, Estonia | Rijkswaterstaat, BSH and WSV, Danish Depth Model, EMODnet and the Transport Administration's soundings in Estonia |
 | Norway | Southern Norway, Oslofjord to Stad | Kartverket |
-| Atlantic islands and Iberia | Galicia, Portugal and the Gulf of Cadiz, Canary Islands, Madeira | EMODnet, Instituto Hidrográfico |
-| Mediterranean | Spain, the Balearics, Morocco and Algeria; Liguria; Sardinia; Tuscany and the northern Adriatic; central Italy to Albania; Sicily, Malta and the Ionian Sea | EMODnet, ICGC on the Catalan coast |
+| Atlantic islands and Iberia | Galicia, Portugal and the Gulf of Cadiz, Canary Islands, Madeira | EMODnet, Instituto Hidrográfico, MAPA on the Spanish shelf |
+| Mediterranean | Spain, the Balearics, Morocco and Algeria; Liguria; Sardinia; Tuscany and the northern Adriatic; central Italy to Albania; Sicily, Malta and the Ionian Sea | EMODnet, MAPA on the Spanish shelf, ICGC on the Catalan coast |
 | Australia | Kimberley and Top End, Torres Strait, Great Barrier Reef, New South Wales, Victoria and Tasmania | Geoscience Australia, NSW marine lidar and multibeam |
 | New Zealand | North, South and Stewart Islands | LINZ chart data |
 | Canada | British Columbia: the Salish Sea and Desolation Sound, the west coast of Vancouver Island, the Central Coast, Haida Gwaii, Prince Rupert and Dixon Entrance; the Gulf of St. Lawrence, Nova Scotia and the Bay of Fundy, Newfoundland | Canadian Hydrographic Service (NONNA) |

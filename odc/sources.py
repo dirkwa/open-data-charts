@@ -19,6 +19,9 @@
                                   or a coarser one, if asked for
   dem/nonna_*.tif                 CHS's NONNA-100 and NONNA-10 models of Canadian waters on chart
                                   datum (CHS NONNA Licence), no data beyond them, if asked for
+  dem/mapa_*.tif                  MAPA's 5 m shelf contours of Spain (CC BY 4.0) on the region's
+                                  chart datum, the water between two contours interpolated, no
+                                  data beyond them, if asked for
   dem/icgc_*.tif                  ICGC's Catalan coastal topobathymetric model on mean sea level,
                                   no data beyond it (odc.lat_model), if asked for
   dem/ausseabed_*.tif             Geoscience Australia's AusBathyTopo models and NSW's 5 m model
@@ -53,6 +56,7 @@ import glob
 import hashlib
 import http.client
 import io
+import itertools
 import json
 import math
 import os
@@ -280,6 +284,22 @@ ICGC_RELEASE = 'icgc'
 ICGC_BOUNDS = (0.513995, 40.406269, 3.335166, 42.440739)
 # The chart grid, so a channel a few cells wide survives.
 ICGC_GRID = lat_model.Grid(GRID_STEP, 1)
+# The Spanish Fisheries Secretariat's bathymetry of the continental shelf
+# (Batimetría de la Plataforma Continental, MAPA, CC BY 4.0): 5 m depth
+# contours from its multibeam surveys of the mainland and Balearic shelf,
+# from 5 or 10 m down to the shelf edge, served by the ministry's OGC API -
+# Features. Its contours are heights on mean sea level, which a region moves
+# to the chart datum of its model by `msl_above_datum_m`.
+MAPA_ITEMS = (
+    'https://wmts.mapama.gob.es/sig-api/ogc/features/v1/collections/pesca:ccmm_batimetria_plataforma/items'
+    '?f=application/geo%2Bjson&limit={limit}&startIndex={start}&bbox={w},{s},{e},{n}'
+)
+MAPA_PAGE = 10000
+# About 28 m, finer than the contours' 1:50,000 scale gives anything for.
+MAPA_GRID = lat_model.Grid(GRID_STEP * 2, 1)
+# Water between two contours at most this many cells apart (about 1 km) is
+# interpolated; beyond that the region's coarser model stands.
+MAPA_FILL_CELLS = 36
 # Depth models of Australian waters, heights above approximate mean sea
 # level (AHD for New South Wales), negative under water. Each is an archive,
 # the members its dataset needs, the first of them opened, and the extent it
@@ -876,6 +896,7 @@ def dem_grids(inputs):
     dem = os.path.join(inputs, 'dem')
     return (
         sorted(glob.glob(os.path.join(dem, 'emodnet_*.tif')))
+        + sorted(glob.glob(os.path.join(dem, 'mapa_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'icgc_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ausseabed_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ddm_*.tif')))
@@ -1503,18 +1524,21 @@ def close_seams(heights, data):
     return heights, data
 
 
-def fill_between_lines(heights, nodata, max_cells, passes=2):
+def fill_between_lines(heights, nodata, max_cells, passes=2, level=True):
     """Cells without data between two water cells at most max_cells apart
     along a row or a column, with nothing else between them, take the depth
     interpolated between the two; where both a row and a column span the
     cell, the shoaler. A second pass fills between the cells the first one
-    filled: a grid of survey lines leaves holes bounded by both."""
+    filled: a grid of survey lines leaves holes bounded by both. Without
+    `level`, cells between two of the same depth stay empty: between two
+    crossings of one depth contour the bottom may rise to the shore or fall
+    into a hole, so no depth there is safe to chart."""
     for _ in range(passes):
-        heights = fill_pass(heights, nodata, max_cells)
+        heights = fill_pass(heights, nodata, max_cells, level)
     return heights
 
 
-def fill_pass(heights, nodata, max_cells):
+def fill_pass(heights, nodata, max_cells, level=True):
     data = heights != nodata
     water = data & (heights < 0)
     filled = np.full(heights.shape, -np.inf, np.float32)
@@ -1540,6 +1564,8 @@ def fill_pass(heights, nodata, max_cells):
             continue
         before = np.take_along_axis(heights, np.clip(prev_water, 0, n - 1), axis)
         after = np.take_along_axis(heights, np.clip(next_water, 0, n - 1), axis)
+        if not level:
+            gap &= before != after
         t = (index - prev_water) / np.maximum(span, 1)
         filled = np.where(gap, np.maximum(filled, before + (after - before) * t), filled)
     out = heights.copy()
@@ -1683,6 +1709,82 @@ def fetch_icgc(bounds, target, tmp):
     os.remove(model)
 
 
+def mapa_pages(bounds):
+    """The contours reaching `bounds`, a page of the service at a time."""
+    w, s, e, n = bounds
+    for start in itertools.count(0, MAPA_PAGE):
+        url = MAPA_ITEMS.format(limit=MAPA_PAGE, start=start, w=w, s=s, e=e, n=n)
+        with shom.get(url, timeout=600) as response:
+            page = json.load(response)
+        if page['features']:
+            yield page['features']
+        # The service answers a start past the end with the first page again.
+        if start + len(page['features']) >= page['numberMatched']:
+            return
+
+
+def rasterize_mapa(ds, bounds, tmp):
+    """Burns every contour into `ds`; a cell two contours touch keeps the
+    shoaler. Whether any contour reached it."""
+    band = ds.GetRasterBand(1)
+    heights = band.ReadAsArray()
+    found = False
+    for page in mapa_pages(bounds):
+        contours = os.path.join(tmp, 'mapa.geojson')
+        with open(contours, 'w', encoding='utf-8') as fh:
+            json.dump({'type': 'FeatureCollection', 'features': page}, fh)
+        band.Fill(EMODNET_NODATA)
+        gdal.Rasterize(ds, contours, attribute='contour', allTouched=True)
+        os.remove(contours)
+        burnt = band.ReadAsArray()
+        both = (heights != EMODNET_NODATA) & (burnt != EMODNET_NODATA)
+        heights = np.where(both, np.maximum(heights, burnt), np.where(burnt != EMODNET_NODATA, burnt, heights))
+        found = True
+    band.WriteArray(heights)
+    return found
+
+
+def fetch_mapa(bounds, target, tmp, msl_above_datum_m, land_path):
+    """The contours on the grid, moved to the chart datum, with the water
+    between two contours of different depths interpolated. Land stops the
+    interpolation, so it never reaches across a headland into the next bay."""
+    grid = MAPA_GRID
+    pad = MAPA_FILL_CELLS
+    margin = pad * grid.step
+    cells = round(grid.chunk_deg / grid.step)
+    size = cells + 2 * pad
+    for s, w in grid.chunks(bounds):
+        path = os.path.join(target, f'mapa_{s:+03d}_{w:+04d}.tif')
+        box = (w - margin, s - margin, w + grid.chunk_deg + margin, s + grid.chunk_deg + margin)
+        ds = gdal.GetDriverByName('MEM').Create('', size, size, 1, gdal.GDT_Float32)
+        ds.SetGeoTransform((box[0], grid.step, 0.0, box[3], 0.0, -grid.step))
+        ds.SetProjection(lat_model.wgs84())
+        band = ds.GetRasterBand(1)
+        band.Fill(EMODNET_NODATA)
+        if not rasterize_mapa(ds, box, tmp):
+            continue
+        heights = band.ReadAsArray()
+        heights[heights != EMODNET_NODATA] += msl_above_datum_m
+        band.WriteArray(heights)
+        gdal.Rasterize(ds, land_path, burnValues=[EMODNET_MAX_HEIGHT_M])
+        heights = fill_between_lines(band.ReadAsArray(), EMODNET_NODATA, MAPA_FILL_CELLS, level=False)
+        ds = None
+        heights[heights >= 0] = EMODNET_NODATA  # the land data charts the land
+        heights = heights[pad:-pad, pad:-pad]
+        if not (heights != EMODNET_NODATA).any():
+            continue
+        out = gdal.GetDriverByName('GTiff').Create(
+            path + '.part', cells, cells, 1, gdal.GDT_Float32, ['COMPRESS=DEFLATE', 'PREDICTOR=3', 'TILED=YES']
+        )
+        out.SetGeoTransform((w, grid.step, 0.0, s + grid.chunk_deg, 0.0, -grid.step))
+        out.SetProjection(lat_model.wgs84())
+        band = out.GetRasterBand(1)
+        band.SetNoDataValue(EMODNET_NODATA)
+        band.WriteArray(heights)
+        out = None
+        os.replace(path + '.part', path)
+
+
 def fetch_dem(region, out):
     target = os.path.join(out, 'dem')
     os.makedirs(target, exist_ok=True)
@@ -1718,6 +1820,10 @@ def fetch_dem(region, out):
                 continue
             if dem.get('source') == 'icgc':
                 fetch_icgc(fetch_bounds(region), target, tmp)
+                continue
+            if dem.get('source') == 'mapa':
+                land = os.path.join(out, 'land.gpkg')
+                fetch_mapa(fetch_bounds(region), target, tmp, dem['msl_above_datum_m'], land)
                 continue
             if dem.get('source') == 'ausseabed':
                 fetch_ausseabed(fetch_bounds(region), target, tmp, dem.get('national', False))
@@ -2146,16 +2252,22 @@ FETCHERS = {
 }
 
 
+def uses_land(region):
+    return any(dem.get('source') == 'mapa' for dem in region.get('dem', []))
+
+
 def main():
     region_path, out, *names = sys.argv[1:]
     with open(region_path, encoding='utf-8') as fh:
         region = json.load(fh)
     os.makedirs(out, exist_ok=True)
     names = list(names or FETCHERS)
-    if 'osm' in names and ('land' in names or not os.path.exists(os.path.join(out, 'land.gpkg'))):
+    # near_sea and the MAPA contours read the land.
+    readers = [name for name in names if name == 'osm' or (name == 'dem' and uses_land(region))]
+    if readers and ('land' in names or not os.path.exists(os.path.join(out, 'land.gpkg'))):
         if 'land' in names:
             names.remove('land')
-        names.insert(names.index('osm'), 'land')  # near_sea reads it
+        names.insert(names.index(readers[0]), 'land')
     mirror = input_mirror.Mirror.from_env(os.path.splitext(os.path.basename(region_path))[0], out)
     for name in names:
         print(f'== {name}', flush=True)
