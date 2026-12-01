@@ -56,7 +56,6 @@ import glob
 import hashlib
 import http.client
 import io
-import itertools
 import json
 import math
 import os
@@ -1712,15 +1711,21 @@ def fetch_icgc(bounds, target, tmp):
 def mapa_pages(bounds):
     """The contours reaching `bounds`, a page of the service at a time."""
     w, s, e, n = bounds
-    for start in itertools.count(0, MAPA_PAGE):
+    start = 0
+    while True:
         url = MAPA_ITEMS.format(limit=MAPA_PAGE, start=start, w=w, s=s, e=e, n=n)
         with shom.get(url, timeout=600) as response:
             page = json.load(response)
-        if page['features']:
-            yield page['features']
+        features, matched = page['features'], page['numberMatched']
+        # The limit only caps a page, so the next one starts after what came.
+        start += len(features)
+        if features:
+            yield features
         # The service answers a start past the end with the first page again.
-        if start + len(page['features']) >= page['numberMatched']:
+        if start >= matched:
             return
+        if not features:
+            raise RuntimeError(f'MAPA answered {start} of {matched} contours for {bounds}')
 
 
 def rasterize_mapa(ds, bounds, tmp):

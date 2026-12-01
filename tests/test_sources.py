@@ -1139,3 +1139,35 @@ def test_mapa_one_page_burns_the_shoalest_contour_and_a_refresh_drops_stale_tile
     x0, dx, _, y0, _, dy = ds.GetGeoTransform()
     heights = ds.GetRasterBand(1).ReadAsArray()
     assert float(heights[int((0.55 - y0) / dy), int((0.1 - x0) / dx)]) == -10.0
+
+
+def test_mapa_pages_continue_after_a_short_page(monkeypatch):
+    contours = [{'properties': {'contour': -5 * i}} for i in range(5)]
+    starts = []
+
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+    def get(url, timeout):
+        start = int(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)['startIndex'][0])
+        starts.append(start)
+        page = contours[start : start + 2]
+        return Answer(json.dumps({'features': page, 'numberMatched': len(contours)}).encode())
+
+    monkeypatch.setattr(sources.shom, 'get', get)
+    monkeypatch.setattr(sources, 'MAPA_PAGE', 3)
+    assert [f for page in sources.mapa_pages((0, 0, 1, 1)) for f in page] == contours
+    assert starts == [0, 2, 4]
+
+
+def test_mapa_pages_stop_short_with_an_error(monkeypatch):
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+    monkeypatch.setattr(
+        sources.shom, 'get', lambda url, timeout: Answer(json.dumps({'features': [], 'numberMatched': 4}).encode())
+    )
+    with pytest.raises(RuntimeError, match='0 of 4'):
+        list(sources.mapa_pages((0, 0, 1, 1)))
