@@ -1731,6 +1731,8 @@ def rasterize_mapa(ds, bounds, tmp):
     found = False
     for page in mapa_pages(bounds):
         contours = os.path.join(tmp, 'mapa.geojson')
+        # A later feature burns over an earlier one, so the shoalest goes last.
+        page = sorted(page, key=lambda feature: feature['properties']['contour'])
         with open(contours, 'w', encoding='utf-8') as fh:
             json.dump({'type': 'FeatureCollection', 'features': page}, fh)
         band.Fill(EMODNET_NODATA)
@@ -1753,6 +1755,7 @@ def fetch_mapa(bounds, target, tmp, msl_above_datum_m, land_path):
     margin = pad * grid.step
     cells = round(grid.chunk_deg / grid.step)
     size = cells + 2 * pad
+    written = set()
     for s, w in grid.chunks(bounds):
         path = os.path.join(target, f'mapa_{s:+03d}_{w:+04d}.tif')
         box = (w - margin, s - margin, w + grid.chunk_deg + margin, s + grid.chunk_deg + margin)
@@ -1783,6 +1786,10 @@ def fetch_mapa(bounds, target, tmp, msl_above_datum_m, land_path):
         band.WriteArray(heights)
         out = None
         os.replace(path + '.part', path)
+        written.add(path)
+    for path in glob.glob(os.path.join(target, 'mapa_*.tif')):
+        if path not in written:
+            os.remove(path)
 
 
 def fetch_dem(region, out):

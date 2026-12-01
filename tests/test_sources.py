@@ -1093,3 +1093,49 @@ def test_mapa_contours_go_on_the_chart_datum_shoaler_first_and_never_across_land
     assert -8.5 < at(0.1075, 0.55) < -3.5
     for lon in (0.2015, 0.205, 0.2085):
         assert at(lon, 0.55) == band.GetNoDataValue()
+
+
+def test_mapa_one_page_burns_the_shoalest_contour_and_a_refresh_drops_stale_tiles(monkeypatch, tmp_path):
+    import pytest
+    from osgeo import gdal, ogr
+
+    def line(contour, coords):
+        return {
+            'type': 'Feature',
+            'properties': {'contour': contour},
+            'geometry': {'type': 'LineString', 'coordinates': coords},
+        }
+
+    # The shoaler contour first, so it would burn under the deeper one.
+    page = [line(-10, [[0.1, 0.5], [0.1, 0.6]]), line(-20, [[0.1, 0.5], [0.1, 0.6]])]
+    asked = []
+
+    def mapa_pages(bounds):
+        asked.append(bounds)
+        return iter([page] if len(asked) == 1 else [])
+
+    monkeypatch.setattr(sources, 'mapa_pages', mapa_pages)
+    land_path = str(tmp_path / 'land.gpkg')
+    ds = ogr.GetDriverByName('GPKG').CreateDataSource(land_path)
+    ds.CreateLayer('land', geom_type=ogr.wkbPolygon)
+    ds = None
+    target = tmp_path / 'dem'
+    target.mkdir()
+    stale = target / 'mapa_+05_+005.tif'
+    stale.write_bytes(b'old')
+
+    def failing(bounds):
+        raise OSError('service down')
+
+    monkeypatch.setattr(sources, 'mapa_pages', failing)
+    with pytest.raises(OSError):
+        sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), 0.0, land_path)
+    assert stale.exists()
+
+    monkeypatch.setattr(sources, 'mapa_pages', mapa_pages)
+    sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), 0.0, land_path)
+    assert sorted(os.listdir(target)) == ['mapa_+00_+000.tif']
+    ds = gdal.Open(str(target / 'mapa_+00_+000.tif'))
+    x0, dx, _, y0, _, dy = ds.GetGeoTransform()
+    heights = ds.GetRasterBand(1).ReadAsArray()
+    assert float(heights[int((0.55 - y0) / dy), int((0.1 - x0) / dx)]) == -10.0
