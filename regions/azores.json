@@ -52,31 +52,38 @@
         },
         {
           "id": "590_201706_Pdelgada",
-          "cells_per_degree": 3840
+          "cells_per_degree": 3840,
+          "heights": true
         },
         {
           "id": "590_201707_BaixaEspelho",
-          "cells_per_degree": 3840
+          "cells_per_degree": 3840,
+          "heights": true
         },
         {
           "id": "590_201707_Caloura",
-          "cells_per_degree": 3840
+          "cells_per_degree": 3840,
+          "heights": true
         },
         {
           "id": "590_201707_IlheuVilaFranca",
-          "cells_per_degree": 3840
+          "cells_per_degree": 3840,
+          "heights": true
         },
         {
           "id": "590_201707_Mosteiros",
-          "cells_per_degree": 3840
+          "cells_per_degree": 3840,
+          "heights": true
         },
         {
           "id": "590_201707_PraiaVitoria",
-          "cells_per_degree": 3840
+          "cells_per_degree": 3840,
+          "heights": true
         },
         {
           "id": "590_201707_VFCampo",
-          "cells_per_degree": 3840
+          "cells_per_degree": 3840,
+          "heights": true
         }
       ]
     }

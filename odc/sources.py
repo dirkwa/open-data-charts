@@ -917,7 +917,7 @@ def fetch_emodnet(bounds, target, microtidal=False):
             os.remove(raw)
 
 
-def emodnet_hr_grid(lines, cells_per_degree):
+def emodnet_hr_grid(lines, cells_per_degree, heights_given=False):
     """Heights on the DTM's own grid, the shoalest where cells repeat, and
     the grid's west and north edges."""
     cols, rows, heights = [], [], []
@@ -926,7 +926,7 @@ def emodnet_hr_grid(lines, cells_per_degree):
         depth = fields[3] or fields[4]
         if not depth:
             continue
-        height = -float(depth)
+        height = float(depth) if heights_given else -float(depth)
         if height > EMODNET_MAX_HEIGHT_M:
             continue
         cols.append(math.floor(float(fields[0]) * cells_per_degree))
@@ -987,7 +987,9 @@ def fetch_emodnet_hr(dtms, target, tmp):
         cells_per_degree = min(dtm['cells_per_degree'], round(1 / GRID_STEP))
         try:
             with zipfile.ZipFile(archive) as zf, zf.open(f'{dtm["id"]}.emo') as fh:
-                result = emodnet_hr_grid(io.TextIOWrapper(fh, encoding='utf-8'), cells_per_degree)
+                result = emodnet_hr_grid(
+                    io.TextIOWrapper(fh, encoding='utf-8'), cells_per_degree, dtm.get('heights', False)
+                )
         except (OSError, zipfile.BadZipFile, zlib.error, EOFError, ValueError) as e:
             raise RuntimeError(f'{dtm["id"]}: broken archive ({e})') from e
         os.remove(archive)

@@ -428,6 +428,14 @@ def test_an_emodnet_hr_grid_keeps_the_shoalest_depth_on_its_own_cells():
     assert np.allclose(heights, [[sources.EMODNET_NODATA, -8.54], [-3.24, 0.9]])
 
 
+def test_an_emodnet_hr_dtm_giving_heights_keeps_its_sign():
+    import numpy as np
+
+    lines = ['-25.44049540;37.70585793;;;-17.14;;;;;;x;;', '-25.44049540;37.70585793;;;-1.50;;;;;;x;;']
+    heights, _, _ = sources.emodnet_hr_grid(lines, 3840, heights_given=True)
+    assert np.allclose(heights, [[-1.5]])
+
+
 def test_a_dtm_finer_than_the_chart_grid_keeps_each_chart_cell_s_shoalest_depth(tmp_path, monkeypatch):
     import zipfile
 
