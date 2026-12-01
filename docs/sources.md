@@ -107,7 +107,8 @@ LAT) lie on top of the DTM where they reach. On the Spanish shelf of
 Galicia, Asturias, Andalusia, Murcia and the Balearics, the Fisheries
 Secretariat's multibeam bathymetry (MAPA, 5 m contours from 5 or 10 m down
 to the shelf edge) lies on top of the DTM: the water between two contours of
-different depths is interpolated, land stops it, and between two crossings
+different depths is interpolated up to about 1 km from either contour
+(36 cells of the grid), beyond which the DTM stays, land stops it, and between two crossings
 of one contour, as between the shallowest contour and the shore, the DTM
 stays. Its contours are on mean sea level; they are moved to the DTM's
 datum by its median difference with the DTM where both have water: 1.8 m

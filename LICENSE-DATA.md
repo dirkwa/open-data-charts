@@ -335,6 +335,22 @@ Catalunya (ICGC), Batimetria de la costa de Catalunya v2.1, CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/)". Used as the bathymetric
 model of the regions whose file asks for it (`"dem": [{"source": "icgc"}]`).
 
+## MAPA (Spain)
+
+Batimetría de la Plataforma Continental (Cartografiado Marino): the
+Ministerio de Agricultura, Pesca y Alimentación's Secretaría General de
+Pesca multibeam surveys of the Spanish continental shelf as 5 m depth
+contours (heights above mean sea level), metadata
+`b32aed3e-d6aa-4781-9efe-a94882049f41`, from its OGC API - Features at
+`https://wmts.mapama.gob.es/sig-api/ogc/features/v1/collections/pesca:ccmm_batimetria_plataforma/items`,
+Creative Commons Attribution 4.0 International (CC BY 4.0). Attribution:
+"Ministerio de Agricultura, Pesca y Alimentación (MAPA), Secretaría General
+de Pesca: Batimetría de la Plataforma Continental (Cartografiado Marino),
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)". Modified: the
+contours gridded, the water between them interpolated and moved to chart
+datum. Used as a bathymetric model of the regions whose file asks for it
+(`"dem": [{"source": "mapa", ...}]`).
+
 ## Geoscience Australia and AIMS (Australia)
 
 - **AusBathyTopo**: Geoscience Australia's depth models, heights above
