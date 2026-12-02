@@ -190,14 +190,14 @@ NLLAT = 'https://cdn.proj.org/nl_nsgi_nllat2018.tif'
 # grid; 1-degree chunks keep each in memory small.
 VAKLODINGEN_GRID = lat_model.Grid(1 / 3840, 1)
 # BSH's seabed model of the German North Sea and Baltic, 50 m, metres above
-# NHN in ETRS89 UTM 32, one WCS coverage per sea, no data outside German
-# waters (Datenlizenz Deutschland Namensnennung 2.0). The coverages' cell
-# edges lie on multiples of 50 m.
-BSH_WCS = (
-    'https://www.geoseaportal.de/geoserver/ELC_INSPIRE/ows?service=WCS&version=2.0.1&request=GetCoverage'
-    '&coverageId=ELC_INSPIRE__EL.GridCoverage_{sea}&format=image/tiff&subset=E({w},{e})&subset=N({s},{n})'
-)
-# Each coverage's extent: a request reaching past it is refused.
+# NHN in ETRS89 UTM 32, one GeoTIFF per sea from its INSPIRE download
+# service (gdi.bsh.de), no data outside German waters (CC BY 4.0). The
+# files' cell edges lie on multiples of 50 m.
+BSH_DGM = {
+    'northsea': 'https://gdi.bsh.de/de/data/Digital-Terain-Model-of-the-North-Sea-50-m.tiff',
+    'balticsea': 'https://gdi.bsh.de/de/data/Digital-Terain-Model-of-the-Baltic-Sea-50-m.tiff',
+}
+# Each file's extent.
 BSH_SEAS = {
     'northsea': (146900, 5901750, 521900, 6211450),
     'balticsea': (500000, 5950000, 900000, 6150000),
@@ -205,8 +205,8 @@ BSH_SEAS = {
 BSH_CELL_M = 50
 BSH_MARGIN_M = 1000
 BSH_NODATA = -99999.0
-# BSH's server refuses connections for minutes at a time; a region asks it
-# for dozens of chunks, so a refusal is waited out before the run gives up.
+# BSH's server refuses connections for minutes at a time, so a refusal is
+# waited out before the run gives up.
 BSH_ATTEMPTS = 4
 BSH_RETRY_WAIT_S = 120
 # NHN (DHHN2016) above the ellipsoid, BKG (CC BY 4.0). No LAT surface covers
@@ -1094,10 +1094,9 @@ def fetch_kartverket(bounds, target, tmp):
         lat_model.write_chunk(model, None, fill, grid, s, w, path, depths=False)
 
 
-def bsh_request(sea, grid, s, w):
-    """The WCS request for a chunk on one sea's coverage: its UTM 32 bounds
-    on the coverage's cell edges, with a margin, cut to the coverage; None
-    if the chunk lies outside it."""
+def bsh_window(sea, grid, s, w):
+    """A chunk's UTM 32 bounds on one sea's model, on the model's cell edges,
+    with a margin, cut to the model; None if the chunk lies outside it."""
     wgs84 = osr.SpatialReference()
     wgs84.ImportFromEPSG(4326)
     wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
@@ -1115,7 +1114,16 @@ def bsh_request(sea, grid, s, w):
     n_ = min(cn, math.ceil((north + margin) / cell) * cell)
     if w_ >= e_ or s_ >= n_:
         return None
-    return BSH_WCS.format(sea=sea, w=w_, e=e_, s=s_, n=n_)
+    return w_, s_, e_, n_
+
+
+def bsh_model(sea, tmp):
+    """One sea's model, downloaded once per run."""
+    path = os.path.join(tmp, f'bsh-dgm-{sea}.tif')
+    if not os.path.exists(path):
+        bsh_save(BSH_DGM[sea], path + '.part')
+        os.replace(path + '.part', path)
+    return path
 
 
 def bsh_save(url, path, wait=BSH_RETRY_WAIT_S):
@@ -1182,10 +1190,11 @@ def fetch_bsh(bounds, target, tmp):
     for s, w in grid.chunks(bounds):
         parts = []
         for sea in BSH_SEAS:
-            url = bsh_request(sea, grid, s, w)
-            if url:
+            window = bsh_window(sea, grid, s, w)
+            if window:
+                west, south, east, north = window
                 parts.append(os.path.join(tmp, f'bsh-{sea}.tif'))
-                bsh_save(url, parts[-1])
+                gdal.Translate(parts[-1], bsh_model(sea, tmp), projWin=[west, north, east, south])
         path = os.path.join(target, f'bsh_{s:+03d}_{w:+04d}.tif')
         if not any(has_data(part) for part in parts):
             if earlier:

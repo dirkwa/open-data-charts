@@ -54,20 +54,15 @@ def test_a_kartverket_request_covers_its_chunk_on_the_coverage_cells():
     assert x[0] < -111654 and x[1] > 29693 and y[0] < 6685590 and y[1] > 6923060
 
 
-def test_a_bsh_request_covers_its_chunk_on_the_coverage_cells_and_stays_inside_it():
-    query = urllib.parse.parse_qs(urllib.parse.urlparse(sources.bsh_request('northsea', sources.BSH_GRID, 54, 7)).query)
-    (e, n) = ([float(v) for v in subset[2:-1].split(',')] for subset in sorted(query['subset']))
-    for edge in (*e, *n):
+def test_a_bsh_window_covers_its_chunk_on_the_model_cells_and_stays_inside_it():
+    w, s, e, n = sources.bsh_window('northsea', sources.BSH_GRID, 54, 7)
+    for edge in (w, s, e, n):
         assert edge % sources.BSH_CELL_M == 0
     # 54-55 N, 7-8 E reaches (369317, 5984362) to (436171, 6096012) in UTM 32.
-    assert e[0] < 369317 and e[1] > 436171 and n[0] < 5984362 and n[1] > 6096012
-    # The Baltic coverage starts at 500000 E: a chunk of 8-9 E reaches just past it.
-    query = urllib.parse.parse_qs(
-        urllib.parse.urlparse(sources.bsh_request('balticsea', sources.BSH_GRID, 54, 8)).query
-    )
-    (e, n) = ([float(v) for v in subset[2:-1].split(',')] for subset in sorted(query['subset']))
-    assert e[0] == sources.BSH_SEAS['balticsea'][0]
-    assert sources.bsh_request('balticsea', sources.BSH_GRID, 54, 6) is None
+    assert w < 369317 and e > 436171 and s < 5984362 and n > 6096012
+    # The Baltic model starts at 500000 E: a chunk of 8-9 E reaches just past it.
+    assert sources.bsh_window('balticsea', sources.BSH_GRID, 54, 8)[0] == sources.BSH_SEAS['balticsea'][0]
+    assert sources.bsh_window('balticsea', sources.BSH_GRID, 54, 6) is None
 
 
 def bsh_world(monkeypatch, emodnet_height):
@@ -99,18 +94,34 @@ def bsh_world(monkeypatch, emodnet_height):
             cells = np.full(((lat[1] - lat[0]) * 960, (lon[1] - lon[0]) * 960), emodnet_height, 'float32')
             raster(path, 4326, (lon[0], 1 / 960, 0, lat[1], 0, -1 / 960), cells, -9999.0)
         else:
-            query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
-            (e, n) = ([int(v) for v in subset[2:-1].split(',')] for subset in sorted(query['subset']))
-            cells = np.full(((n[1] - n[0]) // 50, (e[1] - e[0]) // 50), sources.BSH_NODATA, 'float32')
-            if 'northsea' in query['coverageId'][0]:
-                cells[:, : max(0, (400000 - e[0]) // 50)] = -10.0
-                row, col = int((n[1] - gap_n) // 50), int((gap_e - e[0]) // 50)
-                if 0 <= row < cells.shape[0] and 0 <= col < cells.shape[1]:
-                    cells[max(0, row - 6) : row + 6, max(0, col - 6) : col + 6] = sources.BSH_NODATA
-            raster(path, 25832, (e[0], 50, 0, n[1], 0, -50), cells, sources.BSH_NODATA)
+            [sea] = [sea for sea, dgm in sources.BSH_DGM.items() if dgm == url]
+            bsh_dgm(path, sea, gap_e, gap_n)
 
     monkeypatch.setattr(sources, 'save_url', save_url)
     monkeypatch.setattr(sources, 'BSH_GRID', lat_model.Grid(1 / 240, 1))
+
+
+def bsh_dgm(path, sea, gap_e, gap_n):
+    """A sea's whole model, tiled and compressed: 10 m below NHN west of
+    400000 E in the North Sea, with a gap around (gap_e, gap_n)."""
+    from osgeo import gdal, osr
+
+    w, s, e, n = sources.BSH_SEAS[sea]
+    cols, rows = (e - w) // 50, (n - s) // 50
+    ds = gdal.GetDriverByName('GTiff').Create(path, cols, rows, 1, gdal.GDT_Float32, ['TILED=YES', 'COMPRESS=DEFLATE'])
+    ds.SetGeoTransform((w, 50, 0, n, 0, -50))
+    ref = osr.SpatialReference()
+    ref.ImportFromEPSG(25832)
+    ds.SetProjection(ref.ExportToWkt())
+    band = ds.GetRasterBand(1)
+    band.SetNoDataValue(sources.BSH_NODATA)
+    band.Fill(sources.BSH_NODATA)
+    if sea == 'northsea':
+        west = (400000 - w) // 50
+        for top in range(0, rows, 512):
+            band.WriteArray(np.full((min(512, rows - top), west), -10.0, 'float32'), 0, top)
+        row, col = int((n - gap_n) // 50), int((gap_e - w) // 50)
+        band.WriteArray(np.full((12, 12), sources.BSH_NODATA, 'float32'), col - 6, row - 6)
 
 
 def raster(path, srs, gt, values, nodata):

@@ -114,18 +114,20 @@ more, away from anything shallower) that no survey or finer model covers.
 
 ## BSH and BKG (Germany)
 
-- **Meeresboden-DGM**: Bundesamt für Seeschifffahrt und Hydrographie (BSH),
-  the 50 m seabed model of the German North Sea and Baltic, heights above
-  NHN, through the INSPIRE WCS `https://www.geoseaportal.de/geoserver/ELC_INSPIRE/ows`,
-  Datenlizenz Deutschland – Namensnennung – Version 2.0
-  (<https://www.govdata.de/dl-de/by-2-0>). BSH states the data is not
-  suitable for navigation. Attribution, with the change note the licence
-  asks for: "Quelle: Bundesamt für Seeschifffahrt und Hydrographie (BSH),
-  Meeresboden-DGM 50 m (...), Datenlizenz Deutschland – Namensnennung –
-  Version 2.0 (...); modified: moved from NHN to LAT and resampled onto the
-  chart grid; not suitable for navigation". Moved to LAT with GCG2016,
-  DKLAT(2023) and NLLAT2018. Used as the bathymetric model of the regions whose file asks
-  for it (`"dem": [..., {"source": "bsh"}]`).
+- **Digitales Geländemodell der Nordsee und der Ostsee (50 m)**: Bundesamt
+  für Seeschifffahrt und Hydrographie (BSH), the 50 m seabed models of the
+  German North Sea and Baltic, heights above NHN, one GeoTIFF per sea from
+  BSH's INSPIRE download service
+  (<https://gdi.bsh.de/de/feed/Digital-Terain-Model-of-the-North-Sea-50-m.xml>,
+  <https://gdi.bsh.de/de/feed/Digital-Terain-Model-of-the-Baltic-Sea-50-m.xml>),
+  Creative Commons Attribution 4.0 International (CC BY 4.0), "Quelle:
+  Bundesamt für Seeschifffahrt und Hydrographie". BSH does not permit their
+  use for navigation. Attribution: "Quelle: Bundesamt für Seeschifffahrt und
+  Hydrographie (BSH), Digitales Geländemodell der Nordsee und der Ostsee
+  (50 m) (...), CC BY 4.0 (...); modified: moved from NHN to LAT and
+  resampled onto the chart grid; not suitable for navigation". Moved to LAT
+  with GCG2016, DKLAT(2023) and NLLAT2018. Used as the bathymetric model of
+  the regions whose file asks for it (`"dem": [..., {"source": "bsh"}]`).
 - **SVDB surveys**: Bundesamt für Seeschifffahrt und Hydrographie (BSH),
   the surveys of its Seevermessungsdatenbank (1 m multibeam grids and
   single-beam lines since 2012, depths below NHN), through the SVDB portal
