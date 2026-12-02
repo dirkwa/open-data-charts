@@ -65,8 +65,9 @@ Denmark takes its depths from the Danish Geodata Agency's Denmark's Depth
 Model (50 m), moved from mean sea level to LAT with the agency's DKMSL and
 DKLAT surfaces, and from EMODnet beyond it and where no LAT separation
 reaches. The German North Sea and Baltic, and the German waters inside the
-Denmark region, take theirs from BSH's seabed model (50 m), moved from NHN
-to LAT with BKG's GCG2016 and the Danish and Dutch LAT surfaces. In the
+Denmark region, take theirs from BSH's seabed models (50 m in the North Sea,
+10 m in the Baltic, each chart cell taking its shoalest 10 m sample), moved
+from NHN to LAT with BKG's GCG2016 and the Danish and Dutch LAT surfaces. In the
 German North Sea, BSH's model lies over Rijkswaterstaat's grid around the
 Ems, and WSV's models of the Ems, Jade, Weser and outer Elbe estuaries
 (DGM-W, 1 to 5 m) lie on top of both, kept to where LAT is the chart datum:

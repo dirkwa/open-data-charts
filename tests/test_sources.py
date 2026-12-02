@@ -57,18 +57,25 @@ def test_a_kartverket_request_covers_its_chunk_on_the_coverage_cells():
 def test_a_bsh_window_covers_its_chunk_on_the_model_cells_and_stays_inside_it():
     w, s, e, n = sources.bsh_window('northsea', sources.BSH_GRID, 54, 7)
     for edge in (w, s, e, n):
-        assert edge % sources.BSH_CELL_M == 0
+        assert edge % sources.BSH_CELL_M['northsea'] == 0
     # 54-55 N, 7-8 E reaches (369317, 5984362) to (436171, 6096012) in UTM 32.
     assert w < 369317 and e > 436171 and s < 5984362 and n > 6096012
     # The Baltic model starts at 500000 E: a chunk of 8-9 E reaches just past it.
     assert sources.bsh_window('balticsea', sources.BSH_GRID, 54, 8)[0] == sources.BSH_SEAS['balticsea'][0]
     assert sources.bsh_window('balticsea', sources.BSH_GRID, 54, 6) is None
+    # The Baltic's 10 m cells: the window's south edge stops at the model's.
+    w, s, e, n = sources.bsh_window('balticsea', sources.BSH_GRID, 53, 13)
+    assert all(edge % 10 == 0 for edge in (w, s, e, n))
+    assert s == sources.BSH_SEAS['balticsea'][1]
 
 
 def bsh_world(monkeypatch, emodnet_height):
     """BSH's North Sea 10 m below NHN west of 400000 E (about 7.5 E), with a
-    600 m gap around 7.3 E 54.5 N; NHN 2 m above LAT north of 53.8 N (DKLAT),
-    2.5 m south of it (NLLAT); EMODnet flat at `emodnet_height`."""
+    600 m gap around 7.3 E 54.5 N, and 6 m over 2 km around 9.05 E 54.3 N, but
+    3 m over the 50 m at its centre; its Baltic 10 m below NHN over 3 km around
+    9.1 E 54.5 N, but 4 m over the 30 m at its centre; NHN 2 m above LAT north
+    of 53.8 N (DKLAT), 2.5 m south of it (NLLAT); EMODnet flat at
+    `emodnet_height`."""
     from osgeo import osr
 
     from odc import lat_model
@@ -80,6 +87,8 @@ def bsh_world(monkeypatch, emodnet_height):
     utm.ImportFromEPSG(25832)
     utm.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     gap_e, gap_n, _ = osr.CoordinateTransformation(wgs84, utm).TransformPoint(7.3, 54.5)
+    shoal_e, shoal_n, _ = osr.CoordinateTransformation(wgs84, utm).TransformPoint(9.1, 54.5)
+    bank_e, bank_n, _ = osr.CoordinateTransformation(wgs84, utm).TransformPoint(9.05, 54.3)
 
     def save_url(url, path, timeout=600):
         if url == sources.GCG2016:
@@ -95,33 +104,46 @@ def bsh_world(monkeypatch, emodnet_height):
             raster(path, 4326, (lon[0], 1 / 960, 0, lat[1], 0, -1 / 960), cells, -9999.0)
         else:
             [sea] = [sea for sea, dgm in sources.BSH_DGM.items() if dgm == url]
-            bsh_dgm(path, sea, gap_e, gap_n)
+            bsh_dgm(path, sea, (gap_e, gap_n), (bank_e, bank_n), (shoal_e, shoal_n))
 
     monkeypatch.setattr(sources, 'save_url', save_url)
     monkeypatch.setattr(sources, 'BSH_GRID', lat_model.Grid(1 / 240, 1))
 
 
-def bsh_dgm(path, sea, gap_e, gap_n):
-    """A sea's whole model, tiled and compressed: 10 m below NHN west of
-    400000 E in the North Sea, with a gap around (gap_e, gap_n)."""
+def bsh_dgm(path, sea, gap, bank, shoal):
+    """A sea's whole model as BSH serves it, tiled and compressed, each sea
+    with its own cell size and no-data value."""
     from osgeo import gdal, osr
 
     w, s, e, n = sources.BSH_SEAS[sea]
-    cols, rows = (e - w) // 50, (n - s) // 50
-    ds = gdal.GetDriverByName('GTiff').Create(path, cols, rows, 1, gdal.GDT_Float32, ['TILED=YES', 'COMPRESS=DEFLATE'])
-    ds.SetGeoTransform((w, 50, 0, n, 0, -50))
+    cell = sources.BSH_CELL_M[sea]
+    nodata = -99999.0 if sea == 'northsea' else -3.4028235e38
+    cols, rows = (e - w) // cell, (n - s) // cell
+    # The Baltic's 880 million cells stay unwritten, which reads as no data.
+    options = ['TILED=YES', 'COMPRESS=DEFLATE', 'SPARSE_OK=TRUE']
+    ds = gdal.GetDriverByName('GTiff').Create(path, cols, rows, 1, gdal.GDT_Float32, options)
+    ds.SetGeoTransform((w, cell, 0, n, 0, -cell))
     ref = osr.SpatialReference()
     ref.ImportFromEPSG(25832)
     ds.SetProjection(ref.ExportToWkt())
     band = ds.GetRasterBand(1)
-    band.SetNoDataValue(sources.BSH_NODATA)
-    band.Fill(sources.BSH_NODATA)
+    band.SetNoDataValue(nodata)
     if sea == 'northsea':
-        west = (400000 - w) // 50
+        band.Fill(nodata)
+        west = (400000 - w) // cell
         for top in range(0, rows, 512):
             band.WriteArray(np.full((min(512, rows - top), west), -10.0, 'float32'), 0, top)
-        row, col = int((n - gap_n) // 50), int((gap_e - w) // 50)
-        band.WriteArray(np.full((12, 12), sources.BSH_NODATA, 'float32'), col - 6, row - 6)
+        row, col = int((n - gap[1]) // cell), int((gap[0] - w) // cell)
+        band.WriteArray(np.full((12, 12), nodata, 'float32'), col - 6, row - 6)
+        row, col = int((n - bank[1]) // cell), int((bank[0] - w) // cell)
+        patch = np.full((40, 40), -6.0, 'float32')
+        patch[20, 20] = -3.0
+        band.WriteArray(patch, col - 20, row - 20)
+    else:
+        row, col = int((n - shoal[1]) // cell), int((shoal[0] - w) // cell)
+        patch = np.full((300, 300), -10.0, 'float32')
+        patch[149:152, 149:152] = -4.0
+        band.WriteArray(patch, col - 150, row - 150)
 
 
 def raster(path, srs, gt, values, nodata):
@@ -190,6 +212,31 @@ def test_bsh_on_emodnet_alone_marks_its_gaps_unknown_and_keeps_emodnet_beyond(mo
     tmp.mkdir()
     sources.fetch_bsh((7.1, 52.1, 7.9, 52.9), str(dem), str(tmp))
     assert np.allclose(gdal.Open(str(dem / 'bsh_+52_+007.tif')).ReadAsArray(), -1.0)
+
+
+def test_bsh_baltic_gives_each_cell_its_shoalest_10_m_sample_and_the_north_sea_stays_bilinear(monkeypatch, tmp_path):
+    from osgeo import gdal
+
+    bsh_world(monkeypatch, -1.0)
+    dem = tmp_path / 'dem'
+    dem.mkdir()
+    tmp = tmp_path / 'tmp'
+    tmp.mkdir()
+    # 9-10 E reaches both seas' files.
+    sources.fetch_bsh((9.1, 54.1, 9.9, 54.9), str(dem), str(tmp))
+    chunk = gdal.Open(str(dem / 'bsh_+54_+009.tif')).ReadAsArray()
+    # The 4 m shoal on LAT, not averaged into the 10 m around it.
+    assert cell(chunk, 54, 9, 9.1, 54.5) == pytest.approx(-2.0)
+    assert cell(chunk, 54, 9, 9.115, 54.5) == pytest.approx(-8.0)
+    # The North Sea's 50 m in the same chunk is still resampled bilinearly:
+    # its 3 m cell blends into the 6 m around it.
+    assert cell(chunk, 54, 9, 9.05, 54.3) < -1.0
+    assert cell(chunk, 54, 9, 9.05, 54.3) > -4.0
+    assert cell(chunk, 54, 9, 9.05, 54.293) == pytest.approx(-4.0)
+    # Where neither file has data, whatever value each calls no data, EMODnet stands.
+    assert cell(chunk, 54, 9, 9.02, 54.2) == pytest.approx(-1.0)
+    assert cell(chunk, 54, 9, 9.8, 54.8) == pytest.approx(-1.0)
+    assert chunk.min() >= -8.0
 
 
 def test_wsv_estuaries_go_on_lat_shoalest_first_cut_to_what_each_keeps(monkeypatch, tmp_path):

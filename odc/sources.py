@@ -189,22 +189,26 @@ NLLAT = 'https://cdn.proj.org/nl_nsgi_nllat2018.tif'
 # 1/64 arc-minute (about 29 m by 17 m at 53 degrees) keeps most of the 20 m
 # grid; 1-degree chunks keep each in memory small.
 VAKLODINGEN_GRID = lat_model.Grid(1 / 3840, 1)
-# BSH's seabed model of the German North Sea and Baltic, 50 m, metres above
-# NHN in ETRS89 UTM 32, one GeoTIFF per sea from its INSPIRE download
-# service (gdi.bsh.de), no data outside German waters (CC BY 4.0). The
-# files' cell edges lie on multiples of 50 m.
+# BSH's seabed models of German waters, metres above NHN in ETRS89 UTM 32,
+# one GeoTIFF per sea from its INSPIRE download service (gdi.bsh.de), no data
+# outside German waters (CC BY 4.0): the North Sea at 50 m, the Baltic at 10 m
+# (550 MB, fetched once per run and read a window at a time). Each file's cell
+# edges lie on multiples of its cell size (the Baltic's within a millimetre),
+# and each names its own no-data value.
 BSH_DGM = {
     'northsea': 'https://gdi.bsh.de/de/data/Digital-Terain-Model-of-the-North-Sea-50-m.tiff',
-    'balticsea': 'https://gdi.bsh.de/de/data/Digital-Terain-Model-of-the-Baltic-Sea-50-m.tiff',
+    'balticsea': 'https://gdi.bsh.de/de/data/Digital-Terain-Model-of-the-Baltic-Sea-10-m.tiff',
 }
 # Each file's extent.
 BSH_SEAS = {
     'northsea': (146900, 5901750, 521900, 6211450),
-    'balticsea': (500000, 5950000, 900000, 6150000),
+    'balticsea': (500000, 5929710, 900000, 6150000),
 }
-BSH_CELL_M = 50
+BSH_CELL_M = {'northsea': 50, 'balticsea': 10}
+# The 10 m model is finer than the grid's 17 m by 29 m cells: each cell takes
+# its shoalest sample, so a shoal is not averaged into the water around it.
+BSH_RESAMPLE = {'northsea': 'bilinear', 'balticsea': 'max'}
 BSH_MARGIN_M = 1000
-BSH_NODATA = -99999.0
 # BSH's server refuses connections for minutes at a time, so a refusal is
 # waited out before the run gives up.
 BSH_ATTEMPTS = 4
@@ -1106,7 +1110,7 @@ def bsh_window(sea, grid, s, w):
     west, south, east, north = osr.CoordinateTransformation(wgs84, utm).TransformBounds(
         w, s, w + grid.chunk_deg, s + grid.chunk_deg, 21
     )
-    cell, margin = BSH_CELL_M, BSH_MARGIN_M
+    cell, margin = BSH_CELL_M[sea], BSH_MARGIN_M
     cw, cs, ce, cn = BSH_SEAS[sea]
     w_ = max(cw, math.floor((west - margin) / cell) * cell)
     s_ = max(cs, math.floor((south - margin) / cell) * cell)
@@ -1187,16 +1191,17 @@ def fetch_bsh(bounds, target, tmp):
     else:
         fill = emodnet
     grid = BSH_GRID
+    # As far around the chunk as write_chunk looks for holes in the coverage.
+    pad = 2 * round(lat_model.HOLE_REACH_DEG / grid.step) + 1
     for s, w in grid.chunks(bounds):
         parts = []
         for sea in BSH_SEAS:
-            window = bsh_window(sea, grid, s, w)
-            if window:
-                west, south, east, north = window
+            if bsh_window(sea, grid, s, w):
                 parts.append(os.path.join(tmp, f'bsh-{sea}.tif'))
-                gdal.Translate(parts[-1], bsh_model(sea, tmp), projWin=[west, north, east, south])
+                bsh_part(bsh_model(sea, tmp), BSH_RESAMPLE[sea], grid, s, w, pad, parts[-1])
+        parts = [part for part in parts if has_data(part)]
         path = os.path.join(target, f'bsh_{s:+03d}_{w:+04d}.tif')
-        if not any(has_data(part) for part in parts):
+        if not parts:
             if earlier:
                 # The earlier models' chunks stand as they are.
                 if os.path.exists(path):
@@ -1205,8 +1210,28 @@ def fetch_bsh(bounds, target, tmp):
                 lat_model.write_chunk(emodnet, None, None, grid, s, w, path, depths=False, resample='near')
             continue
         model = os.path.join(tmp, 'bsh.vrt')
-        gdal.BuildVRT(model, parts, srcNodata=BSH_NODATA, VRTNodata=lat_model.NODATA)
-        lat_model.write_chunk(model, separation, fill, grid, s, w, path, depths=False, emodnet_path=emodnet)
+        gdal.BuildVRT(model, parts)
+        lat_model.write_chunk(
+            model, separation, fill, grid, s, w, path, depths=False, resample='near', emodnet_path=emodnet
+        )
+
+
+def bsh_part(model, resample, grid, s, w, pad, path):
+    """One sea's model on the chunk's cells and `pad` more on every side,
+    resampled its own way, so a chunk reaching both seas resamples each as
+    it would alone."""
+    margin = pad * grid.step
+    gdal.Warp(
+        path,
+        model,
+        options=['-ovr', 'NONE'] if resample == 'max' else [],
+        dstSRS='EPSG:4326',
+        outputBounds=(w - margin, s - margin, w + grid.chunk_deg + margin, s + grid.chunk_deg + margin),
+        xRes=grid.step,
+        yRes=grid.step,
+        resampleAlg=resample,
+        dstNodata=lat_model.NODATA,
+    )
 
 
 def wsv_model(tmp):
