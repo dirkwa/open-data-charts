@@ -162,7 +162,12 @@ out), where no chart has them; an overhead cable
 mapped on a node at the crossing is charted as a point. Lock basins
 (`LOKBSN`) and gates (`GATCON`, with their clearances) come from the same
 tags. Shom's WFS has no bridges, overhead cables or locks, so French waters
-take these, and only these, from OpenStreetMap too. New Zealand is charted from LINZ's chart data
+take these, and only these, from OpenStreetMap too. Dutch bridges,
+overhead cables and lock chambers come from Rijkswaterstaat's Fairway
+Information Services (FIS, CC0): each opening of a bridge with its
+clearance above the waterway's design high water (closed and open for a
+movable one) and its width, drawn across the FIS route through it or as a
+point where none passes, and OpenSeaMap's give way to them. New Zealand is charted from LINZ's chart data
 (the New Zealand Hydrographic Authority's Hydro layers, as of April 2023):
 its depth areas, contours, soundings, aids, hazards and areas come from the
 charts themselves, each chart scale from its own zoom, with land and
