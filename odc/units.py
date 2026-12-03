@@ -173,8 +173,9 @@ def has_aids(seamarks_path):
         return False
     with open(seamarks_path, encoding='utf-8') as fh:
         for line in fh:
-            tags = json.loads(line.lstrip('\x1e')).get('properties') or {}
-            if tags.get('seamark:type') not in seamarks.STRUCTURES:
+            # The export keeps the tagged nodes of a structure's way too (a pylon): no seamark, no aid.
+            tags = seamarks.as_seamark(json.loads(line.lstrip('\x1e')).get('properties') or {})
+            if tags is not None and tags['seamark:type'] not in seamarks.STRUCTURES:
                 return True
     return False
 

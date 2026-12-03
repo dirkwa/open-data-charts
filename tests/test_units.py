@@ -534,7 +534,8 @@ def test_structures_alone_do_not_widen_the_shom_aid_digest(tmp_path):
     bridge = {'type': 'Feature', 'geometry': None, 'properties': {'seamark:type': 'bridge'}}
     buoy = {'type': 'Feature', 'geometry': None, 'properties': {'seamark:type': 'buoy_lateral'}}
     assert not units.has_aids(str(path))
-    path.write_text(json.dumps(bridge) + '\n')
+    pylon = {'type': 'Feature', 'geometry': None, 'properties': {'power': 'tower'}}
+    path.write_text(json.dumps(bridge) + '\n' + json.dumps(pylon) + '\n')
     assert not units.has_aids(str(path))
     path.write_text(json.dumps(bridge) + '\n' + json.dumps(buoy) + '\n')
     assert units.has_aids(str(path))
