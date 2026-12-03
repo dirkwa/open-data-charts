@@ -66,7 +66,9 @@ the index and the docs say so.
   that give way to Shom's and a chart's.
 - `odc/seamarks.py`: aids to navigation from OpenStreetMap's `seamark:*`
   tags (OpenSeaMap), as S-57 objects, for regions listing `openseamap`
-  (those without Shom's WFS).
+  (those without Shom's WFS); regions listing `openseamap-structures`
+  (Shom's, whose WFS has none) take only the bridges, overhead cables and
+  pipelines, locks and gates.
 - `odc/osm_offshore.py` and `offshore/<id>.json`: a sea's OpenStreetMap
   seamarks, submarine cables, pipelines and wind turbines from the
   Overpass API, as one extract (`<id>.osm.pbf` in the release

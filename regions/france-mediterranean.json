@@ -13,6 +13,7 @@
     "shom-litto3d",
     "shom-dem",
     "osm",
+    "openseamap-structures",
     "copernicus"
   ],
   "litto3d": [

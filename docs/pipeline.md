@@ -96,7 +96,8 @@ drying bank. The rest is unsurveyed.
 
 Regions without Shom's WFS take their aids to navigation from
 OpenStreetMap's `seamark:*` tags when `openseamap` is in their sources
-(`odc/seamarks.py`). The tagging scheme mirrors S-57, so each object maps
+(`odc/seamarks.py`); with `openseamap-structures` instead (Shom's regions)
+only the bridges, overhead cables and pipelines, lock basins and gates. The tagging scheme mirrors S-57, so each object maps
 onto the class and attributes Shom's WFS gives French waters; its lights
 (one per sector), topmark, daymark, fog signal and racon become objects of
 their own at its position, as in an ENC. Mooring posts, dolphins and

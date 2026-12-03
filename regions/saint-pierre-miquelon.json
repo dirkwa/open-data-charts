@@ -11,6 +11,7 @@
     "shom-wfs",
     "shom-surveys",
     "osm",
+    "openseamap-structures",
     "copernicus"
   ],
   "osm": [

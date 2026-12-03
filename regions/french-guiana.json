@@ -12,6 +12,7 @@
     "shom-surveys",
     "shom-dem",
     "osm",
+    "openseamap-structures",
     "copernicus"
   ],
   "dem": [
