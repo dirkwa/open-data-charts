@@ -166,6 +166,19 @@ def add_geojsonseq(digests, label, path, grow=None):
             digests.add(grow(feature, bbox) if grow else bbox, f'{label} {canonical(feature)}')
 
 
+def has_aids(seamarks_path):
+    """Whether the OSM seamarks hold anything but structures, which give
+    way to no other source's aid."""
+    if not os.path.exists(seamarks_path):
+        return False
+    with open(seamarks_path, encoding='utf-8') as fh:
+        for line in fh:
+            tags = json.loads(line.lstrip('\x1e')).get('properties') or {}
+            if tags.get('seamark:type') not in seamarks.STRUCTURES:
+                return True
+    return False
+
+
 def seamark_reach(with_human_activities):
     """An OSM light or farm just beyond the build box decides whether
     EMODnet's stays; every other OSM mark counts only inside it."""
@@ -273,7 +286,7 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     digests.add_all(f'attribution {attribution_text}')
     seamarks_path = os.path.join(inputs, 'seamarks.geojsonseq')
     # OSM aids give way to Shom aids up to a mile beyond the build box.
-    with_seamarks = os.path.exists(seamarks_path)
+    with_seamarks = has_aids(seamarks_path)
     with_human_activities = bool(human_activities.layer_files(os.path.join(inputs, 'human-activities')))
     aid_window = wfs_aid_window(with_human_activities)
     for path in sorted(glob.glob(os.path.join(inputs, 'wfs', '*.json'))):

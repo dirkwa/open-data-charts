@@ -403,6 +403,8 @@ OUTLINED = {
     'gate': ('GATCON', 'point line', ('CATGAT', CATGAT)),
 }
 OUTLINED_CLASSES = {objl for objl, _, _ in OUTLINED.values()}
+# What a boat passes under or through: no aid, so nothing gives way to another source's aid.
+STRUCTURES = ('bridge', 'cable_overhead', 'pipeline_overhead', 'lock_basin', 'gate')
 DIMENSION = {'point': 0, 'line': 1, 'area': 2}
 MULTI = {0: ogr.wkbMultiPoint, 1: ogr.wkbMultiLineString, 2: ogr.wkbMultiPolygon}
 COLLECTIONS = {ogr.wkbGeometryCollection, *MULTI.values()}

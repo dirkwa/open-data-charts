@@ -11,7 +11,7 @@ import os
 
 from osgeo import ogr
 
-from odc.seamarks import OUTLINED
+from odc.seamarks import OUTLINED, STRUCTURES
 from odc.shom import bbox_of, intersects
 
 OSMIUM_FILTER = (
@@ -28,7 +28,7 @@ OSMIUM_FILTER = (
 SEAMARK_FILTER = ('nwr/seamark:type', 'w/power=cable', 'w/man_made=pipeline', 'n/generator:source=wind')
 # Where a chart service gives the aids but not what a boat passes under or
 # through (Shom's WFS has no bridges, overhead cables or locks).
-STRUCTURE_FILTER = ('nwr/seamark:type=bridge,cable_overhead,pipeline_overhead,lock_basin,gate',)
+STRUCTURE_FILTER = (f'nwr/seamark:type={",".join(STRUCTURES)}',)
 # Harbour basins, docks, canals, rivers and lakes behind the coastline: the
 # land polygons follow the coastline only, so these are cut out of the land.
 WATER_FILTER = ('nwr/natural=water', 'nwr/waterway=riverbank,dock', 'nwr/landuse=basin,reservoir')

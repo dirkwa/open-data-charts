@@ -295,7 +295,13 @@ def test_with_seamarks_a_shom_aid_a_mile_past_the_build_box_reaches_the_unit_and
     (tmp_path / 'wfs').mkdir()
     write_land(tmp_path / 'land.gpkg', [box_wkt(166.2, -22.3, 166.21, -22.29)])
     write_grid(tmp_path / 'dem' / 'emodnet_a.tif', A.bounds[0], A.bounds[3], 0.01, 50)
-    (tmp_path / 'seamarks.geojsonseq').write_text('')
+    # An OSM aid anywhere in the region makes the Shom aids near the box count.
+    far_buoy = {
+        'type': 'Feature',
+        'properties': {'seamark:type': 'buoy_lateral'},
+        'geometry': {'type': 'Point', 'coordinates': [0, 0]},
+    }
+    (tmp_path / 'seamarks.geojsonseq').write_text(json.dumps(far_buoy) + '\n')
     box = A.build_box.bbox
     lon, lat = box[0] - 0.01, (box[1] + box[3]) / 2  # about 1 km west, at 22 degrees south
 
@@ -496,7 +502,13 @@ def test_with_seamarks_a_chart_aid_a_mile_past_the_build_box_reaches_the_unit(tm
     (tmp_path / 'chart').mkdir()
     write_land(tmp_path / 'land.gpkg', [box_wkt(166.2, -22.3, 166.21, -22.29)])
     write_grid(tmp_path / 'dem' / 'emodnet_a.tif', A.bounds[0], A.bounds[3], 0.01, 50)
-    (tmp_path / 'seamarks.geojsonseq').write_text('')
+    # An OSM aid anywhere in the region makes the Shom aids near the box count.
+    far_buoy = {
+        'type': 'Feature',
+        'properties': {'seamark:type': 'buoy_lateral'},
+        'geometry': {'type': 'Point', 'coordinates': [0, 0]},
+    }
+    (tmp_path / 'seamarks.geojsonseq').write_text(json.dumps(far_buoy) + '\n')
     box = A.build_box.bbox
     lon, lat = box[0] - 0.01, (box[1] + box[3]) / 2
 
@@ -515,3 +527,14 @@ def test_with_seamarks_a_chart_aid_a_mile_past_the_build_box_reaches_the_unit(tm
 
     assert versions('BOYLAT', 'one') != versions('BOYLAT', 'two')
     assert versions('RESARE', 'one') == versions('RESARE', 'two')
+
+
+def test_structures_alone_do_not_widen_the_shom_aid_digest(tmp_path):
+    path = tmp_path / 'seamarks.geojsonseq'
+    bridge = {'type': 'Feature', 'geometry': None, 'properties': {'seamark:type': 'bridge'}}
+    buoy = {'type': 'Feature', 'geometry': None, 'properties': {'seamark:type': 'buoy_lateral'}}
+    assert not units.has_aids(str(path))
+    path.write_text(json.dumps(bridge) + '\n')
+    assert not units.has_aids(str(path))
+    path.write_text(json.dumps(bridge) + '\n' + json.dumps(buoy) + '\n')
+    assert units.has_aids(str(path))
