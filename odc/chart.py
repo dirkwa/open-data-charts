@@ -1,6 +1,7 @@
 """Chart objects published as vector layers, one layer per S-57 class,
 geometry and scale band: LINZ's New Zealand charts, Traficom's Finnish
-depths and the FTIA's swept fairway areas (odc.sources.fetch_chart).
+depths, and the FTIA's swept fairway areas and register (odc.sources.fetch_chart,
+odc.ftia).
 
 A band's objects show from its zoom (BAND_MINZOOM) up. Where a larger-scale
 band has coverage (its M_COVR areas), they give way to it at that band's
@@ -37,6 +38,9 @@ SQUARE_DEG = 1
 # survey's (odc.build_unit) rather than all shown from their band's zoom.
 THINNED_LAYERS = ('traficom-Sounding_P',)
 SQUARE = re.compile(r'-e(-?\d+)n(-?\d+)$')
+# Attributes S-57 has no acronym for that a fairway authority's line states
+# (odc.ftia): the draught it is laid out for and the classes of its fairways.
+EXTRA_ATTRIBUTES = ('DRAUGHT', 'FAIRWAY_CLASS')
 
 
 @functools.cache
@@ -197,6 +201,7 @@ def chart_layers(chart_dir, to_attributes, classes, bbox_geom, areas):
                 if geom is None:
                     continue
             attrs = to_attributes(props)
+            attrs.update({key: props[key] for key in EXTRA_ATTRIBUTES if props.get(key) is not None})
             if objl == 'SOUNDG' and props.get('depth') is not None:
                 attrs['DEPTH'] = props['depth']  # not an S-57 attribute: GDAL's name for the sounding's value
             if thinned:

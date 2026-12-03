@@ -6,7 +6,15 @@ pytest.importorskip('osgeo')
 from osgeo import ogr  # noqa: E402
 
 from odc import chart  # noqa: E402
-from odc.build_unit import bbox_polygon, chart_quality, land_mask, uncharted_water, write_layers  # noqa: E402
+from odc.build_unit import (  # noqa: E402
+    bbox_polygon,
+    chart_quality,
+    land_mask,
+    load_s57_tables,
+    s57_props,
+    uncharted_water,
+    write_layers,
+)
 from odc.grid import Unit  # noqa: E402
 
 BOX = (174.0, -37.0, 175.0, -36.0)
@@ -194,3 +202,19 @@ def test_a_bands_depth_areas_give_way_to_its_dredged_areas(tmp_path):
     assert band_1[0].GetArea() + dredged.GetArea() == pytest.approx(0.06 * 0.03)
     # Another band's depth areas show at other zooms and keep their place.
     assert band_2[0].GetArea() == pytest.approx(0.04 * 0.03)
+
+
+def test_a_fairway_lines_draught_and_classes_reach_the_tiles(tmp_path):
+    track = {'type': 'LineString', 'coordinates': [[22.2, 60.2], [22.3, 60.3]]}
+    props = {'DRVAL1': 2.7, 'DRAUGHT': 2.4, 'FAIRWAY_CLASS': '2,6', 'TRAFIC': 4, 'not_s57': 'x'}
+    save(tmp_path, 1, 'RECTRC', 'ftia-lines-e22n60', [feature(track, **props)])
+    classes, attributes = load_s57_tables()
+    layers = chart.chart_layers(
+        str(tmp_path),
+        lambda p: s57_props(p, attributes),
+        classes,
+        bbox_polygon(22.0, 60.0, 23.0, 61.0),
+        [None] * len(chart.BAND_MINZOOM),
+    )
+    [(_, attrs, _)] = layers['RECTRC']
+    assert attrs == {'DRVAL1': 2.7, 'DRAUGHT': 2.4, 'FAIRWAY_CLASS': '2,6', 'TRAFIC': 4}

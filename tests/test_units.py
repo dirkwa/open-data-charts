@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip('osgeo')
 
-from odc import index, units  # noqa: E402
+from odc import chart, index, units  # noqa: E402
 from odc.grid import Unit  # noqa: E402
 
 REGION = {'id': 'test', 'name': 'Test', 'bbox': [165.9, -22.6, 167.3, -21.95]}
@@ -489,3 +489,29 @@ def test_a_safety_zone_beside_a_build_box_corner_versions_only_the_units_it_meet
     # 0.9 zone radii off on each axis: the zone's bbox meets the box's corner, the zone does not.
     assert versions(0.9, 'x') == versions(0.9, 'y')
     assert versions(0.5, 'x') != versions(0.5, 'y')
+
+
+def test_with_seamarks_a_chart_aid_a_mile_past_the_build_box_reaches_the_unit(tmp_path):
+    (tmp_path / 'dem').mkdir()
+    (tmp_path / 'chart').mkdir()
+    write_land(tmp_path / 'land.gpkg', [box_wkt(166.2, -22.3, 166.21, -22.29)])
+    write_grid(tmp_path / 'dem' / 'emodnet_a.tif', A.bounds[0], A.bounds[3], 0.01, 50)
+    (tmp_path / 'seamarks.geojsonseq').write_text('')
+    box = A.build_box.bbox
+    lon, lat = box[0] - 0.01, (box[1] + box[3]) / 2
+
+    def versions(objl, name):
+        feature = {
+            'type': 'Feature',
+            'properties': {'OBJNAM': name},
+            'geometry': {'type': 'Point', 'coordinates': [lon, lat]},
+        }
+        square = chart.square_name(math.floor(lon), math.floor(lat))
+        path = tmp_path / 'chart' / chart.file_name(1, objl, f'ftia-aids{square}')
+        path.write_text(json.dumps({'type': 'FeatureCollection', 'features': [feature]}))
+        out = units.unit_versions([A], str(tmp_path), {'surveys': {}}, 'b', 'x')[A.id]
+        path.unlink()
+        return out
+
+    assert versions('BOYLAT', 'one') != versions('BOYLAT', 'two')
+    assert versions('RESARE', 'one') == versions('RESARE', 'two')

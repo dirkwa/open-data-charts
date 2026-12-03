@@ -285,7 +285,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     for path in sorted(glob.glob(os.path.join(inputs, 'nc', '*.geojson'))):
         add_feature_collection(digests, 'nc ' + os.path.basename(path), path)
     for path in chart.chart_files(os.path.join(inputs, 'chart')):
-        add_feature_collection(digests, 'chart ' + os.path.basename(path), path)
+        # An OSM aid gives way to a chart's (the FTIA's) as to a Shom aid.
+        aids = with_seamarks and chart.parse_file_name(path)[1] in seamarks.AID_CLASSES
+        add_feature_collection(digests, 'chart ' + os.path.basename(path), path, aid_window if aids else None)
     add_aca(digests, sorted(glob.glob(os.path.join(inputs, 'aca', '*.geojsonseq'))))
     osm_path = os.path.join(inputs, 'osm.geojsonseq')
     if os.path.exists(osm_path):

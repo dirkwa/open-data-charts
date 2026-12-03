@@ -72,6 +72,15 @@ the index and the docs say so.
   Overpass API, as one extract (`<id>.osm.pbf` in the release
   `osm-offshore`) that the sea's regions list beside their country
   extracts, which end about 12 nm offshore.
+- `odc/ftia.py`: the Finnish Transport Infrastructure Agency's fairway
+  register, for regions listing `ftia-lines`, `ftia-restrictions`,
+  `ftia-clearances` and `ftia-aids`, as S-57 objects in the chart squares:
+  navigation lines (`RECTRC` with `DRAUGHT` and `FAIRWAY_CLASS`), leading
+  lines, restriction areas, bridges at their lowest stated clearance drawn
+  across the line under them, opening bridges, locks, and the aids, lights
+  and racons in service, which OpenSeaMap's give way to. Lines,
+  restrictions and clearances are a contract with signalk-underkeel:
+  `tests/data/ftia-contract.json` is a fixture in both repositories.
 - `odc/vta_his.py`: the Estonian Transport Administration's rocks, wrecks
   and obstructions from its HIS WFS (GML on EPSG:3301, at most 10000
   objects a request, so asked box by box), as S-57 points, for regions

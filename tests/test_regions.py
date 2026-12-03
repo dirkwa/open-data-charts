@@ -67,7 +67,9 @@ def test_every_region_names_its_extracts_and_dems():
         nonna = any(dem.get('source') == 'nonna' for dem in region.get('dem', []))
         assert ('nonna' in region['sources']) == nonna
         assert not nonna or CHS_NOTICE in region['attribution']
-        assert ('ftia-fairways' in region['sources']) == any(
+        # Until Traficom confirms its routeing measures may be published as its depths are.
+        assert 'traficom-routeing' not in region['sources']
+        assert any(source.startswith('ftia-') for source in region['sources']) == any(
             text.startswith(FTIA_NOTICE) for text in region.get('attribution', [])
         )
         assert ('vta-his' in region['sources']) == any(VTA_NOTICE in text for text in region.get('attribution', []))

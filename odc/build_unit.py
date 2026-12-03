@@ -1174,10 +1174,17 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
     return by_class
 
 
-def shom_aids_near(wfs_dir, attributes, classes, bbox):
-    """The Shom aids an OSM aid in bbox may give way to, a mile past its edge included."""
+def shom_aids_near(wfs_dir, attributes, classes, bbox, chart_dir=None):
+    """The Shom aids, and a chart's (the FTIA's), an OSM aid in bbox may give
+    way to, a mile past its edge included."""
     window = bbox_polygon(*seamarks.aid_window(bbox))
-    return seamarks.shom_aids(wfs_features(wfs_dir, attributes, classes, None, window, seamarks.AID_CLASSES))
+    aids = wfs_features(wfs_dir, attributes, classes, None, window, seamarks.AID_CLASSES)
+    if chart_dir:
+        for path in chart.chart_files(chart_dir, chart.geometry_bounds(window)):
+            _, objl, _ = chart.parse_file_name(path)
+            if objl in seamarks.AID_CLASSES:
+                aids.setdefault(objl, []).extend(chart.read_features(path, window))
+    return seamarks.shom_aids(aids)
 
 
 # ------------------------------------------------------------------ output
@@ -1903,7 +1910,7 @@ def main():
             layers.setdefault(objl, []).extend(items)
     if args.seamarks:
         step('OSM seamarks')
-        charted = shom_aids_near(args.wfs, attributes, classes, args.bbox)
+        charted = shom_aids_near(args.wfs, attributes, classes, args.bbox, args.chart)
         # Shom's, a chart's or EMODnet's own traffic schemes, areas and wrecks stand where they chart them.
         elsewhere = seamarks.outlined_in(
             human_activities.without_safety_zones(
@@ -1929,7 +1936,7 @@ def main():
             osm.read_features(args.seamarks, window),
             bbox_polygon(*window),
             OSM_SRC,
-            shom_aids_near(args.wfs, attributes, classes, window),
+            shom_aids_near(args.wfs, attributes, classes, window, args.chart),
             elsewhere,
             # A turbine is no lighthouse, and the land is known only inside the build box.
             turbines=False,

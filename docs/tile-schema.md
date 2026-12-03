@@ -79,6 +79,21 @@ remarks in `INFORM`.
   among them also comes as `TWRTPT` (two-way route part) with the same
   depth in `DRVAL1`, as Finnish ENCs draw a channel. Dredged areas come only from a hydrographic or fairway
   authority's chart data (LINZ, Traficom, the FTIA).
+- **A fairway authority's navigation lines are `RECTRC`**, two-way
+  (`TRAFIC` 4), on fixed marks (`CATTRK` 1) where a leading line runs
+  along them: `DRVAL1` is the depth the line is swept to, `INFORM` ends with
+  the level below which (`… swept to 2.7 m below MW2005`), and two
+  attributes S-57 has no acronym for say what the line is laid out for:
+  `DRAUGHT`, the design draught in metres, and `FAIRWAY_CLASS`, the
+  classes of its fairways as a list (the FTIA's VL1 to VL6: 1 to 3 for
+  shipping and work boats, 4 to 6 the boating routes). A line states
+  neither where its authority states none.
+- **Bridges carry their vertical clearance** in metres: `VERCLR`, or for
+  an opening bridge (`CATBRG` 2) `VERCCL` closed and `VERCOP` open. A
+  Finnish bridge is drawn as a short line across the navigation line it
+  stands on, or as a disk round it where no line passes close, and states
+  no `VERDAT`: the FTIA gives the sea's clearances from mean water and the
+  lakes' from high water.
 - **`SOUNDG` depth is in `DEPTH`**, one feature per sounding (GDAL's
   `SPLIT_MULTIPOINT` with `ADD_SOUNDG_DEPTH`), in metres with one decimal.
   `INFORM` says where it comes from; a depth read from a model says so

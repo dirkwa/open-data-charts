@@ -7,7 +7,8 @@ values. Lights, topmarks, fog signals, daymarks and radar transponders on
 an object are their own S-57 objects at its position, as in an ENC.
 Traffic separation schemes, restricted and military areas, wind farms,
 cables, pipelines, fishing gear and marine farms keep their outline: on open water they are what a
-passage must keep clear of. Cables and pipelines in the water and wind
+passage must keep clear of. Bridges and overhead cables and pipelines keep
+theirs with their clearances, what a masted boat must pass under. Cables and pipelines in the water and wind
 turbines off the land that carry no seamark tags are charted too.
 """
 
@@ -315,6 +316,43 @@ CATPRA = {
 CATCBL = {'power': 1, 'transmission': 3, 'telephone': 4, 'telegraph': 5, 'mooring': 6}
 CATPIP = {'outfall': 2, 'intake': 3, 'sewer': 4, 'bubbler': 5, 'supply': 6}
 CATFIF = {'stake': 1, 'trap': 2, 'weir': 3, 'tunny': 4}
+CATBRG = {
+    'fixed': 1,
+    'opening': 2,
+    'swing': 3,
+    'lifting': 4,
+    'bascule': 5,
+    'pontoon': 6,
+    'draw': 7,
+    'drawbridge': 7,
+    'transporter': 8,
+    'footbridge': 9,
+    'viaduct': 10,
+    'aqueduct': 11,
+    'suspension': 12,
+}
+# What passes overhead keeps its clearances, the one thing a masted boat
+# needs of it: (S-57 attribute, the OpenSeaMap keys it is read from, the
+# documented first) per class.
+CLEARANCES = {
+    'BRIDGE': (
+        ('VERCLR', ('clearance_height',)),
+        ('VERCCL', ('clearance_height_closed',)),
+        ('VERCOP', ('clearance_height_open',)),
+        ('HORCLR', ('clearance_width',)),
+    ),
+    'CBLOHD': (
+        ('VERCLR', ('clearance_height', 'vertical_clearance')),
+        ('VERCSA', ('clearance_height_safe', 'vertical_clearance_safe')),
+    ),
+    'PIPOHD': (('VERCLR', ('clearance_height', 'vertical_clearance')),),
+}
+FOOT_M = 0.3048
+INCH_M = 0.0254
+UNIT_M = {'m': 1, 'cm': 0.01, 'km': 1000}
+LENGTH = re.compile(
+    r'^\s*(?P<n>\d+(?:\.\d+)?)\s*(?P<unit>m|cm|km|ft|\')?\s*(?:(?P<inches>\d+(?:\.\d+)?)\s*(?:"|in))?\s*$'
+)
 CATMFA = {'crustaceans': 1, 'oysters_mussels': 2, 'fish': 3, 'seaweed': 4}
 CATACH = {
     'unrestricted': 1,
@@ -348,6 +386,11 @@ OUTLINED = {
     'dumping_ground': ('DMPGRD', 'point area', None),
     'fishing_facility': ('FSHFAC', 'point line area', ('CATFIF', CATFIF)),
     'marine_farm': ('MARCUL', 'point line area', ('CATMFA', CATMFA)),
+    'bridge': ('BRIDGE', 'point line area', ('CATBRG', CATBRG)),
+    # OpenSeaMap maps an overhead cable on a node at the crossing as often as
+    # along its span: either is charted, the node as a point.
+    'cable_overhead': ('CBLOHD', 'point line', ('CATCBL', CATCBL)),
+    'pipeline_overhead': ('PIPOHD', 'point line', ('CATPIP', CATPIP)),
 }
 OUTLINED_CLASSES = {objl for objl, _, _ in OUTLINED.values()}
 DIMENSION = {'point': 0, 'line': 1, 'area': 2}
@@ -400,6 +443,30 @@ def number(value):
     if not match:
         return None
     n = float(match.group())
+    return int(n) if n.is_integer() else n
+
+
+def metres(value):
+    """A length tag in metres: a bare number, or one in m, cm, km, feet, or
+    feet and inches (12'5"); None for any other form, so a clearance in a
+    unit not read is left unstated rather than read as metres. A length in
+    metres stands as tagged; one in another unit is cut to the centimetre
+    below it, so a clearance is never stated higher than tagged."""
+    match = LENGTH.match((value or '').replace(',', '.'))
+    if not match:
+        return None
+    n = float(match['n'])
+    unit = match['unit'] or 'm'
+    if unit in ('ft', "'"):
+        n = n * FOOT_M + float(match['inches'] or 0) * INCH_M
+    elif match['inches']:
+        return None
+    elif unit != 'm':
+        n *= UNIT_M[unit]
+    else:
+        return int(n) if n.is_integer() else n
+    # The tolerance keeps a product such as 1.15 * 100 = 114.99999999999999 on its centimetre.
+    n = math.floor(n * 100 + 1e-6) / 100
     return int(n) if n.is_integer() else n
 
 
@@ -460,6 +527,8 @@ def outlined_object(kind, tags):
         put(attrs, 'RESTRN', enum_list(keys.get('restriction'), RESTRN))
     if objl == 'TSSLPT':
         put(attrs, 'ORIENT', number(keys.get('orientation')))
+    for attribute, names in CLEARANCES.get(objl, ()):
+        put(attrs, attribute, next((metres(keys[k]) for k in names if keys.get(k)), None))
     return objl, attrs
 
 

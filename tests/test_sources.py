@@ -1237,3 +1237,27 @@ def test_mapa_pages_stop_short_with_an_error(monkeypatch):
     )
     with pytest.raises(RuntimeError, match='0 of 4'):
         list(sources.mapa_pages((0, 0, 1, 1)))
+
+
+def test_traficom_routeing_measures_keep_their_direction_and_route_attributes(monkeypatch):
+    lane = {
+        'geometry': {'type': 'Polygon', 'coordinates': [[[24.2, 59.8], [24.4, 59.8], [24.4, 59.9], [24.2, 59.8]]]},
+        'properties': {'IDENTIFIER': 'FI 1', 'CATTSS': '1', 'ORIENT': '252', 'PVM': '2026-02-22T19:24:04'},
+    }
+    monkeypatch.setattr(sources.shom, 'get_json', lambda url, timeout=None: {'features': [lane]})
+    [found] = sources.traficom_square(
+        'TrafficSeparationSchemeLanePart_A', 24, 59, attributes=sources.TRAFICOM_ROUTEING_ATTRIBUTES
+    )
+    assert found['properties'] == {'cattss': 1, 'orient': 252.0}
+
+
+def test_routeing_measures_are_fetched_only_for_a_region_that_lists_them(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(
+        sources, 'traficom_square', lambda layer, west, south, attributes=None: asked.append(layer) or []
+    )
+    region = {'bbox': [24.1, 59.6, 24.9, 59.9], 'sources': ['traficom-depths']}
+    sources.fetch_chart(region, str(tmp_path))
+    assert not any(layer in asked for layer, _ in sources.TRAFICOM_ROUTEING_LAYERS)
+    sources.fetch_chart({**region, 'sources': ['traficom-routeing']}, str(tmp_path))
+    assert {layer for layer, _ in sources.TRAFICOM_ROUTEING_LAYERS} <= set(asked)

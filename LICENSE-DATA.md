@@ -269,18 +269,32 @@ requirements set for official nautical charts". This project publishes the
 charts derived from them under the ODbL with that attribution. Used for the
 depths of the regions that list `traficom-depths`.
 
+The same service holds Traficom's routeing measures (traffic separation
+schemes, deep-water and two-way routes, precautionary areas), which
+`traficom-routeing` would chart. Its licence text counts route planning as
+a navigational purpose, and the confirmation above names the depths only,
+so no region lists that source until Traficom confirms the routeing
+measures may be published the same way.
+
 ## Finnish Transport Infrastructure Agency (Finland)
 
 The Finnish Transport Infrastructure Agency's (Väylävirasto) fairway areas
 and the depth each is swept clear to, through its open WFS
 (`https://avoinapi.vaylapilvi.fi/vaylatiedot/ows`, layer
-`vesivaylatiedot:vaylaalueet_uusi`). Creative Commons Attribution 4.0
-International (CC BY 4.0). Attribution: "Source: Finnish Transport
-Infrastructure Agency (Väylävirasto)". Charted as dredged areas (`DRGARE`)
-at their swept depth, which take the place of Traficom's depth areas where
-they overlap (Traficom's depth areas stay everywhere else), and navigation
-areas also as route parts (`TWRTPT`), in the regions that list
-`ftia-fairways`.
+`vesivaylatiedot:vaylaalueet_uusi`), and the rest of its fairway register
+through the same service: navigation lines, leading lines, the fairway
+register, restriction areas, waterway signs, the bridge register's
+clearances over waterways (`taitorakenteet:silta`), canals and locks, and
+the aids to navigation with their daymarks, lights, light sectors and
+racons (odc.ftia). Creative Commons Attribution 4.0 International (CC BY
+4.0); every layer says it is not for navigation. Attribution: "Source:
+Finnish Transport Infrastructure Agency (Väylävirasto)". The fairway
+areas are charted as dredged areas (`DRGARE`) at their swept depth, which
+take the place of Traficom's depth areas where they overlap (Traficom's
+depth areas stay everywhere else), and navigation areas also as route
+parts (`TWRTPT`), in the regions that list `ftia-fairways`; the register's
+objects in the regions that list `ftia-lines`, `ftia-restrictions`,
+`ftia-clearances` and `ftia-aids`.
 
 ## EMODnet high-resolution DTMs (Portugal)
 

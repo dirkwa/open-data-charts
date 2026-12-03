@@ -2,7 +2,7 @@ import json
 
 from osgeo import ogr
 
-from odc import build_unit, grid, seamarks
+from odc import build_unit, chart, grid, seamarks
 
 BBOX = build_unit.bbox_polygon(0.0, 0.0, 1.0, 1.0)
 
@@ -361,3 +361,100 @@ def test_seamark_tags_win_over_the_plain_tags():
     assert seamarks.as_seamark(cable)['seamark:cable_submarine:category'] == 'transmission'
     turbine = {'generator:source': 'wind', 'seamark:landmark:category': 'chimney'}
     assert seamarks.as_seamark(turbine)['seamark:landmark:category'] == 'chimney'
+
+
+def test_an_ftia_aid_in_the_chart_takes_the_place_of_an_osm_aid(tmp_path):
+    wfs, charts = tmp_path / 'wfs', tmp_path / 'chart'
+    wfs.mkdir()
+    charts.mkdir()
+    mile = 1852 / 111320
+    ftia_aid = {
+        'type': 'Feature',
+        'id': 'ftia-aid.1-e0n0',
+        'properties': {'CATLAM': 1},
+        'geometry': {'type': 'Point', 'coordinates': [-0.5 * mile, 0.5]},
+    }
+    (charts / chart.file_name(1, 'BOYLAT', 'ftia-aids-e-1n0')).write_text(json.dumps({'features': [ftia_aid]}))
+    classes, attributes = build_unit.load_s57_tables()
+    charted = build_unit.shom_aids_near(str(wfs), attributes, classes, (0.0, 0.0, 1.0, 1.0), str(charts))
+    items = [
+        ({'seamark:type': 'buoy_lateral'}, node(0.1 * mile, 0.5)),
+        ({'seamark:type': 'buoy_lateral'}, node(0.1 * mile, 0.6)),
+    ]
+    kept = seamarks.seamark_layers(items, BBOX, 'OSM', charted)['BOYLAT']
+    assert [round(g.GetY(), 1) for g, _, _ in kept] == [0.6]
+
+
+def test_bridges_and_overhead_cables_keep_their_clearances():
+    bridge = {
+        'seamark:type': 'bridge',
+        'seamark:name': 'Swing bridge',
+        'seamark:bridge:category': 'swing',
+        'seamark:bridge:clearance_height_closed': '3.2',
+        'seamark:bridge:clearance_height_open': '25',
+        'seamark:bridge:clearance_width': '12',
+    }
+    cable = {
+        'seamark:type': 'cable_overhead',
+        'seamark:cable_overhead:category': 'power',
+        'seamark:cable_overhead:vertical_clearance': '22',
+        'seamark:cable_overhead:vertical_clearance_safe': '18.5',
+    }
+    span = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5)')
+    layers = seamarks.seamark_layers([(bridge, span), (cable, span.Clone())], BBOX, 'OSM')
+    [(_, swing, _)] = layers['BRIDGE']
+    assert swing == {
+        'OBJNAM': 'Swing bridge',
+        'CATBRG': '3',
+        'VERCCL': 3.2,
+        'VERCOP': 25,
+        'HORCLR': 12,
+        'INFORM': 'OSM',
+    }
+    [(_, power, _)] = layers['CBLOHD']
+    assert power == {'CATCBL': '1', 'VERCLR': 22, 'VERCSA': 18.5, 'INFORM': 'OSM'}
+
+
+def test_an_osm_bridge_gives_way_to_a_charted_one_where_both_chart_it():
+    span = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5)')
+    charted = ogr.CreateGeometryFromWkt('LINESTRING (0.25 0.499, 0.25 0.501)')
+    elsewhere = seamarks.outlined_in({'BRIDGE': [(charted, {'VERCLR': 16}, 'ftia-bridge.1')]})
+    tags = {'seamark:type': 'bridge', 'seamark:bridge:clearance_height': '15'}
+    [(kept, _, _)] = seamarks.seamark_layers([(tags, span)], BBOX, 'OSM', outlined_elsewhere=elsewhere)['BRIDGE']
+    # What is left lies more than SAME_OUTLINE_DEG from the charted bridge.
+    assert kept.Distance(charted) >= seamarks.SAME_OUTLINE_DEG - 1e-9
+
+
+def test_clearances_are_read_in_metres_and_a_unit_not_read_is_left_out():
+    assert seamarks.metres('12') == 12
+    assert seamarks.metres('12.5 m') == 12.5
+    assert seamarks.metres('12,5') == 12.5
+    # A length in metres stands as tagged, to its last decimal.
+    assert seamarks.metres('3.456') == 3.456
+    assert seamarks.metres('3.456 m') == 3.456
+    # Feet, and feet and inches, as OSM writes them, cut to the centimetre below: 60 ft is 18.288 m.
+    assert seamarks.metres('40 ft') == 12.19
+    assert seamarks.metres("60'") == 18.28
+    assert seamarks.metres('12\'5"') == 3.78
+    assert seamarks.metres('250 cm') == 2.5
+    assert seamarks.metres('115 cm') == 1.15
+    assert seamarks.metres('0.0035 km') == 3.5
+    # Read as metres these would show more clearance than there is: left unstated instead.
+    assert seamarks.metres('12 yd') is None
+    assert seamarks.metres('5 in') is None
+    assert seamarks.metres('12;14') is None
+
+
+def test_overhead_cables_take_the_documented_keys_and_may_be_mapped_on_a_node():
+    tags = {
+        'seamark:type': 'cable_overhead',
+        'seamark:cable_overhead:clearance_height': "60'",
+        'seamark:cable_overhead:clearance_height_safe': '15',
+    }
+    layers = seamarks.seamark_layers([(tags, node(0.5, 0.5))], BBOX, 'OSM')
+    [(geom, attrs, _)] = layers['CBLOHD']
+    assert geom.GetDimension() == 0
+    assert attrs == {'VERCLR': 18.28, 'VERCSA': 15, 'INFORM': 'OSM'}
+    drawbridge = {'seamark:type': 'bridge', 'seamark:bridge:category': 'drawbridge'}
+    [(_, bridge, _)] = seamarks.seamark_layers([(drawbridge, node(0.4, 0.4))], BBOX, 'OSM')['BRIDGE']
+    assert bridge['CATBRG'] == '7'
