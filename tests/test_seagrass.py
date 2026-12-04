@@ -99,6 +99,14 @@ def test_specks_of_a_pixel_map_are_left_out(tmp_path):
     assert seagrass.write(str(shp), str(target), (-6.4, 49.9, -6.2, 50.0)) == 1
 
 
+def test_a_meadow_is_judged_whole_not_by_the_strip_inside_the_bounds(tmp_path):
+    shp = tmp_path / 'meadows.shp'
+    write_shapefile(shp, [(square(23.0, 37.0), 'GR005001', 'MB252')])
+    # The bounds keep about 20 m² of the meadow's 1 km².
+    target = tmp_path / 'seagrass.geojsonseq'
+    assert seagrass.write(str(shp), str(target), (22.5, 36.5, 23.0000002, 37.5)) == 1
+
+
 def test_a_ring_crossing_itself_is_written_as_valid_polygons(tmp_path):
     shp = tmp_path / 'meadows.shp'
     write_shapefile(shp, [('POLYGON((23 37,23.01 37.01,23.01 37,23 37.01,23 37))', 'GR005001', 'MB252')])
