@@ -352,6 +352,20 @@ Catalunya (ICGC), Batimetria de la costa de Catalunya v2.1, CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/)". Used as the bathymetric
 model of the regions whose file asks for it (`"dem": [{"source": "icgc"}]`).
 
+## University of Patras (Greece)
+
+Multibeam bathymetry of the Rion-Antirion strait, May 2019: the University
+of Patras' 5 m grid of the sills between the Gulfs of Patras and Corinth
+(whole metres, mean sea level), published on PANGAEA,
+doi:10.1594/PANGAEA.938342, Creative Commons Attribution 4.0 International
+(CC BY 4.0). Attribution: "Christodoulou, D. et al. (2021): Multibeam
+bathymetry processed data surveyed in 2019 at the Rion-Antirion Bridge,
+eastern Gulf of Patras and western Gulf of Corinth, University of Patras,
+PANGAEA, doi:10.1594/PANGAEA.938342, CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/)". Modified: reduced to the
+shoalest depth per chart grid cell. Used as a bathymetric model of the
+regions whose file asks for it (`"dem": [{"source": "rion-antirion"}]`).
+
 ## MAPA (Spain)
 
 Batimetría de la Plataforma Continental (Cartografiado Marino): the
