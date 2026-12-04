@@ -50,6 +50,7 @@ classes with their standard attributes.
 | `LNDELV` | line | land contour | `ELEVAT` |
 | `BUISGL` | polygon | building near the sea | |
 | `SLCONS`, `PONTON` | line, polygon | piers, breakwaters, pontoons | `CATSLC` |
+| `BRIDGE` | line, polygon | a bridge: a line across the way under it with its clearance, or OpenStreetMap's outline where it crosses water | `VERCLR`, `VERCCL`, `VERCOP`, `CATBRG` |
 | `LNDRGN`, `SEAARE` | point | place names | `OBJNAM` |
 
 Buoys, beacons, lights, anchorages, traffic separation schemes,

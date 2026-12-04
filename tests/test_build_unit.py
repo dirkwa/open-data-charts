@@ -22,6 +22,7 @@ from odc.build_unit import (  # noqa: E402
     dilate_disk,
     linestring,
     model_soundings,
+    osm_bridges,
     prepare_dem,
     sounding_squares,
     submerge_reefs,
@@ -658,3 +659,29 @@ def test_enumerated_attributes_are_numbers_and_lists_strings_whatever_the_source
     a, b = (f['properties'] for f in json.loads((tmp_path / 'OBSTRN.geojson').read_text())['features'])
     assert (a['WATLEV'], a['COLOUR'], a['OBJNAM']) == (3, '3', '4')
     assert (b['WATLEV'], b['COLOUR'], b['CATSPM']) == (4, '2,6,2', '16,41')
+
+
+def test_osm_bridge_outlines_are_charted_where_they_cross_water():
+    box = bbox_polygon(25.0, 60.0, 25.1, 60.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(25.0, 60.0, 0.05)))
+
+    def outline(x, y, **tags):
+        return ({'man_made': 'bridge', **tags}, ogr.CreateGeometryFromJson(json.dumps(square(x, y, 0.004))))
+
+    charted = [(ogr.CreateGeometryFromJson(json.dumps(square(25.04, 60.03, 0.002))), {}, None)]
+    items = [
+        outline(25.048, 60.01, name='Kruunuvuorensilta'),  # half over the water
+        outline(25.07, 60.07, name='Maasilta'),  # over land only
+        outline(25.01, 60.01, **{'seamark:type': 'bridge'}),  # charted with the seamarks
+        outline(25.039, 60.029),  # a chart's bridge area stands here
+        ({'man_made': 'bridge'}, ogr.CreateGeometryFromWkt('LINESTRING (25.02 60.02, 25.03 60.02)')),
+        ({'man_made': 'pier'}, ogr.CreateGeometryFromJson(json.dumps(square(25.02, 60.02, 0.004)))),
+    ]
+    [(geom, attrs, _)] = osm_bridges(items, water, charted, box)
+    assert attrs['OBJNAM'] == 'Kruunuvuorensilta' and attrs['INFORM'].startswith('OpenStreetMap')
+    assert geom.GetArea() == pytest.approx(0.004**2)
+    # Without the seamarks the seamark-tagged outline is charted here.
+    assert len(osm_bridges(items, water, charted, box, with_seamarks=False)) == 2
+    # A chart's bridge that only touches the outline's edge leaves it.
+    beside = [(ogr.CreateGeometryFromJson(json.dumps(square(25.052, 60.01, 0.002))), {}, None)]
+    assert len(osm_bridges(items, water, charted + beside, box)) == 1

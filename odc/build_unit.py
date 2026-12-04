@@ -136,6 +136,9 @@ ACA_WATLEV = {
 }
 PIER_MINZOOM = 14  # pontoon/jetty lines would be a smudge below that
 STRUCTURE_MINZOOM = 13
+# A bridge outline is charted where at least this much of it (a few m2)
+# lies over water: one that only touches the shore crosses none.
+MIN_BRIDGE_WATER_DEG2 = 1e-9
 # Buildings (BUISGL) and land relief (LNDELV) are S-52 display category
 # "Other": Freeboard-SK 3.5 does not draw them yet; they are in the chart
 # for when it does (and for other viewers).
@@ -1315,6 +1318,30 @@ def osm_marine(osm_items, bbox_geom):
     return solid, layers, reefs
 
 
+def osm_bridges(osm_items, water, charted, bbox_geom, with_seamarks=True):
+    """BRIDGE areas from OSM's bridge outlines (man_made=bridge) that cross
+    water. One tagged as a seamark is charted with the seamarks when the
+    unit charts them, and one overlapping a bridge area charted already
+    gives way to it."""
+    taken = [geom for geom, _, _ in charted if geom.GetDimension() == 2]
+    out = []
+    for t, geom in osm_items:
+        if t.get('man_made') != 'bridge' or (with_seamarks and 'seamark:type' in t) or geom.GetDimension() != 2:
+            continue
+        geom = clip_to(geom, bbox_geom)
+        if geom is None or geom.GetDimension() != 2 or not geom.Intersects(water):
+            continue
+        if geom.Intersection(water).GetArea() < MIN_BRIDGE_WATER_DEG2:
+            continue
+        if any(geom.Intersects(other) and geom.Intersection(other).GetArea() > 0 for other in taken):
+            continue
+        attrs = {'INFORM': OSM_SRC, '_minzoom': STRUCTURE_MINZOOM}
+        if t.get('name'):
+            attrs['OBJNAM'] = t['name']
+        out.append((geom, attrs, None))
+    return out
+
+
 def oblic_structures(path, bbox_geom):
     """Wharves, rip-rap, slipways and sea walls traced on the 2016 orthophoto
     of Nouméa (OBLIC), drawn as shoreline-construction outlines."""
@@ -2028,6 +2055,10 @@ def main():
         human_activities.yield_safety_zones(layers, marks.get('RESARE'))
         for objl, items in marks.items():
             layers.setdefault(objl, []).extend(items)
+    if osm_items:
+        step('OSM bridge outlines')
+        found = osm_bridges(osm_items, water, layers.get('BRIDGE', ()), bbox_geom, bool(args.seamarks))
+        layers.setdefault('BRIDGE', []).extend(found)
     if args.nc_structures:
         step('OBLIC coastal structures')
         layers.setdefault('SLCONS', []).extend(oblic_structures(args.nc_structures, bbox_geom))

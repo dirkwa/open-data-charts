@@ -15,7 +15,7 @@ from odc.seamarks import OUTLINED, STRUCTURES
 from odc.shom import bbox_of, intersects
 
 OSMIUM_FILTER = (
-    'nwr/man_made=pier,breakwater,groyne,quay',
+    'nwr/man_made=pier,breakwater,groyne,quay,bridge',
     'nwr/leisure=slipway',
     'nwr/natural=reef,peak,volcano',
     'w/building',
@@ -37,7 +37,7 @@ WATER_FILTER = ('nwr/natural=water', 'nwr/waterway=riverbank,dock', 'nwr/landuse
 WATER_TAGS = {
     key: set(values.split(',')) for key, values in (rule.split('/', 1)[1].split('=', 1) for rule in WATER_FILTER)
 }
-AREA_MAN_MADE = ('breakwater', 'groyne', 'quay')
+AREA_MAN_MADE = ('breakwater', 'groyne', 'quay', 'bridge')
 # Closed ways of these seamark types are areas (a TSS lane, a wind farm);
 # OpenSeaMap tags them without area=yes.
 SEAMARK_AREAS = {kind for kind, (_, shapes, _) in OUTLINED.items() if 'area' in shapes.split()}
