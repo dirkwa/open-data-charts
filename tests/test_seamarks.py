@@ -347,15 +347,19 @@ def test_cables_pipelines_and_turbines_without_seamark_tags_are_charted_in_the_w
 def test_a_turbine_gives_way_only_to_the_shom_landmark_at_its_place():
     charted = seamarks.shom_aids({'BOYLAT': [(node(0.5, 0.5), {}, None)], 'LNDMRK': [(node(0.5, 0.6), {}, None)]})
     turbine = {'power': 'generator', 'generator:source': 'wind'}
-    items = [(turbine, node(0.5, 0.5)), (turbine, node(0.5, 0.6 + 100 / 111320))]
+    tagged = {**turbine, 'seamark:type': 'landmark', 'seamark:landmark:category': 'windmotor'}
+    items = [(turbine, node(0.5, 0.5)), (turbine, node(0.5, 0.6 + 100 / 111320)), (tagged, node(0.5, 0.5))]
     kept = seamarks.seamark_layers(items, BBOX, 'OSM', charted)['LNDMRK']
-    assert [(g.GetX(), g.GetY()) for g, _, _ in kept] == [(0.5, 0.5)]
+    # A seamark-tagged turbine beside a Shom buoy stays too: only a landmark takes its place.
+    assert [(g.GetX(), g.GetY()) for g, _, _ in kept] == [(0.5, 0.5), (0.5, 0.5)]
     assert seamarks.seamark_layers(items, BBOX, 'OSM', charted, turbines=False) == {}
 
 
 def test_seamark_tags_win_over_the_plain_tags():
     tags = {'seamark:type': 'landmark', 'seamark:landmark:category': 'tower', 'generator:source': 'wind'}
-    assert seamarks.as_seamark(tags) is tags
+    assert seamarks.as_seamark(tags) == {**tags, seamarks.TURBINE: True}
+    buoy = {'seamark:type': 'buoy_lateral'}
+    assert seamarks.as_seamark(buoy) is buoy
     assert seamarks.as_seamark({'power': 'line'}) is None
     cable = {'power': 'cable', 'location': 'underwater', 'seamark:cable_submarine:category': 'transmission'}
     assert seamarks.as_seamark(cable)['seamark:cable_submarine:category'] == 'transmission'
