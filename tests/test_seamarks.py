@@ -415,6 +415,26 @@ def test_bridges_and_overhead_cables_keep_their_clearances():
     assert power == {'CATCBL': '1', 'VERCLR': 22, 'VERCSA': 18.5, 'INFORM': 'OSM'}
 
 
+def test_locks_and_gates_are_charted_with_their_clearances():
+    basin = {'seamark:type': 'lock_basin', 'seamark:name': 'Sas Saint-Nicolas'}
+    gate = {
+        'seamark:type': 'gate',
+        'seamark:gate:category': 'lock',
+        'seamark:gate:clearance_width': '12.5',
+        'seamark:gate:clearance_height_closed': '4',
+    }
+    outline = ogr.CreateGeometryFromWkt('POLYGON ((0.2 0.5, 0.3 0.5, 0.3 0.51, 0.2 0.51, 0.2 0.5))')
+    ring = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5, 0.3 0.51, 0.2 0.51, 0.2 0.5)')
+    across = ogr.CreateGeometryFromWkt('POINT (0.2 0.505)')
+    layers = seamarks.seamark_layers([(basin, outline), (basin, ring), (gate, across)], BBOX, 'OSM')
+    # osmium exports a closed way both as its ring and as its area: the basin is charted once, as its area.
+    [(area, lock, _)] = layers['LOKBSN']
+    assert area.GetDimension() == 2
+    assert lock == {'OBJNAM': 'Sas Saint-Nicolas', 'INFORM': 'OSM'}
+    [(_, lock_gate, _)] = layers['GATCON']
+    assert lock_gate == {'CATGAT': '4', 'HORCLR': 12.5, 'VERCCL': 4, 'INFORM': 'OSM'}
+
+
 def test_an_osm_bridge_gives_way_to_a_charted_one_where_both_chart_it():
     span = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5)')
     charted = ogr.CreateGeometryFromWkt('LINESTRING (0.25 0.499, 0.25 0.501)')

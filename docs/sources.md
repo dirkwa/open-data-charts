@@ -159,7 +159,10 @@ lag behind changes at sea; bridges and overhead cables and pipelines tagged
 there come with the clearances the tags state, in metres (a value in feet
 or another unit cut to the centimetre below, one in a unit not read left
 out), where no chart has them; an overhead cable
-mapped on a node at the crossing is charted as a point. New Zealand is charted from LINZ's chart data
+mapped on a node at the crossing is charted as a point. Lock basins
+(`LOKBSN`) and gates (`GATCON`, with their clearances) come from the same
+tags. Shom's WFS has no bridges, overhead cables or locks, so French waters
+take these, and only these, from OpenStreetMap too. New Zealand is charted from LINZ's chart data
 (the New Zealand Hydrographic Authority's Hydro layers, as of April 2023):
 its depth areas, contours, soundings, aids, hazards and areas come from the
 charts themselves, each chart scale from its own zoom, with land and

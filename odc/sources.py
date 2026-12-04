@@ -2104,8 +2104,9 @@ def fetch_osm(region, out):
         export_filtered(extract, osm.WATER_FILTER, target + '.part', tmp, areas_only=True)
         os.replace(target + '.part', target)
         target = os.path.join(out, 'seamarks.geojsonseq')
-        if 'openseamap' in region.get('sources', []):
-            export_filtered(extract, osm.SEAMARK_FILTER, target + '.part', tmp)
+        seamark_filter = seamark_filter_of(region)
+        if seamark_filter:
+            export_filtered(extract, seamark_filter, target + '.part', tmp)
             os.replace(target + '.part', target)
         elif os.path.exists(target):
             os.remove(target)
@@ -2114,6 +2115,18 @@ def fetch_osm(region, out):
         target = os.path.join(out, 'osm.geojsonseq')
         kept, dropped = osm.drop_inland_buildings(exported, target, near, bounds, NEAR_SEA_STEP)
         print(f'osm: {kept} features kept, {dropped} inland buildings dropped', flush=True)
+
+
+def seamark_filter_of(region):
+    """The osmium filter of the OSM seamarks a region charts: all of them
+    with `openseamap`, only bridges, overhead cables and pipelines, locks
+    and gates with `openseamap-structures`, none otherwise."""
+    sources = region.get('sources', [])
+    if 'openseamap' in sources:
+        return osm.SEAMARK_FILTER
+    if 'openseamap-structures' in sources:
+        return osm.STRUCTURE_FILTER
+    return None
 
 
 def near_sea(land_path, bounds):

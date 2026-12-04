@@ -9,7 +9,7 @@ import zipfile
 import numpy as np
 import pytest
 
-from odc import chart, shom, sources
+from odc import chart, osm, shom, sources
 
 
 def test_wfs_layers_are_paged_by_their_key_and_keep_stable_ids(monkeypatch):
@@ -1261,3 +1261,9 @@ def test_routeing_measures_are_fetched_only_for_a_region_that_lists_them(monkeyp
     assert not any(layer in asked for layer, _ in sources.TRAFICOM_ROUTEING_LAYERS)
     sources.fetch_chart({**region, 'sources': ['traficom-routeing']}, str(tmp_path))
     assert {layer for layer, _ in sources.TRAFICOM_ROUTEING_LAYERS} <= set(asked)
+
+
+def test_a_region_takes_all_osm_seamarks_or_only_the_structures_it_names():
+    assert sources.seamark_filter_of({'sources': ['osm', 'openseamap']}) == osm.SEAMARK_FILTER
+    assert sources.seamark_filter_of({'sources': ['shom-wfs', 'osm', 'openseamap-structures']}) == osm.STRUCTURE_FILTER
+    assert sources.seamark_filter_of({'sources': ['shom-wfs', 'osm']}) is None

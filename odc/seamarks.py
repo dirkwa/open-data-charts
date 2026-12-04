@@ -331,6 +331,7 @@ CATBRG = {
     'aqueduct': 11,
     'suspension': 12,
 }
+CATGAT = {'general': 1, 'flood_barrage': 2, 'caisson': 3, 'lock': 4, 'dyke': 5, 'sluice': 6}
 # What passes overhead keeps its clearances, the one thing a masted boat
 # needs of it: (S-57 attribute, the OpenSeaMap keys it is read from, the
 # documented first) per class.
@@ -346,6 +347,12 @@ CLEARANCES = {
         ('VERCSA', ('clearance_height_safe', 'vertical_clearance_safe')),
     ),
     'PIPOHD': (('VERCLR', ('clearance_height', 'vertical_clearance')),),
+    'GATCON': (
+        ('VERCLR', ('clearance_height',)),
+        ('VERCCL', ('clearance_height_closed',)),
+        ('VERCOP', ('clearance_height_open',)),
+        ('HORCLR', ('clearance_width',)),
+    ),
 }
 FOOT_M = 0.3048
 INCH_M = 0.0254
@@ -391,8 +398,13 @@ OUTLINED = {
     # along its span: either is charted, the node as a point.
     'cable_overhead': ('CBLOHD', 'point line', ('CATCBL', CATCBL)),
     'pipeline_overhead': ('PIPOHD', 'point line', ('CATPIP', CATPIP)),
+    'lock_basin': ('LOKBSN', 'area', None),
+    # A gate is mapped on a node across the channel as often as along it.
+    'gate': ('GATCON', 'point line', ('CATGAT', CATGAT)),
 }
 OUTLINED_CLASSES = {objl for objl, _, _ in OUTLINED.values()}
+# What a boat passes under or through: no aid, so nothing gives way to another source's aid.
+STRUCTURES = ('bridge', 'cable_overhead', 'pipeline_overhead', 'lock_basin', 'gate')
 DIMENSION = {'point': 0, 'line': 1, 'area': 2}
 MULTI = {0: ogr.wkbMultiPoint, 1: ogr.wkbMultiLineString, 2: ogr.wkbMultiPolygon}
 COLLECTIONS = {ogr.wkbGeometryCollection, *MULTI.values()}
