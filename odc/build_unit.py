@@ -625,6 +625,23 @@ def his_layers(path, bbox, maxzoom):
     return layers
 
 
+def fis_layers(path, bbox_geom):
+    """FIS objects per class, cut to bbox_geom."""
+    layers = {}
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            feature = json.loads(line)
+            geom = ogr.CreateGeometryFromJson(json.dumps(feature['geometry']))
+            if geom is None or not geom.Intersects(bbox_geom):
+                continue
+            geom = seamarks.clip(geom, bbox_geom)
+            if geom is None:
+                continue
+            attrs = dict(feature['properties'])
+            layers.setdefault(attrs.pop('OBJL'), []).append((geom, attrs, feature['id']))
+    return layers
+
+
 def thin_chart_soundings(items, maxzoom):
     """A chart's soundings, those marked _thin given the zoom from which
     thinning shows them (and dropped where no zoom does)."""
@@ -1831,6 +1848,7 @@ def main():
         '--human-activities', help='EMODnet Human Activities layers (odc.sources): wind farms, cables, wrecks'
     )
     ap.add_argument('--seamarks', help='GeoJSONSeq of OSM seamark:* objects (odc.sources), for waters without Shom WFS')
+    ap.add_argument('--fis', help='GeoJSONSeq of Dutch bridges, overhead cables and locks (odc.rws_fis)')
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
     ap.add_argument('--relief-dem', nargs='*', help='Copernicus DEM GLO-30 tiles')
@@ -1899,6 +1917,11 @@ def main():
     for objl, items in marine_layers.items():
         layers.setdefault(objl, []).extend(items)
     # Estonia's own hydrographic office stands over EMODnet's and OSM's wrecks.
+    # Rijkswaterstaat's bridges and locks stand where OSM charts them too.
+    if args.fis:
+        step('FIS bridges, overhead cables and locks')
+        for objl, items in fis_layers(args.fis, bbox_geom).items():
+            layers.setdefault(objl, []).extend(items)
     if args.his:
         step('HIS rocks, wrecks and obstructions')
         for objl, items in his_layers(args.his, args.bbox, args.maxzoom).items():

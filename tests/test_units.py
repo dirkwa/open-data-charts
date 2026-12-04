@@ -539,3 +539,24 @@ def test_structures_alone_do_not_widen_the_shom_aid_digest(tmp_path):
     assert not units.has_aids(str(path))
     path.write_text(json.dumps(bridge) + '\n' + json.dumps(buoy) + '\n')
     assert units.has_aids(str(path))
+
+
+def test_a_fis_line_counts_only_for_the_units_its_geometry_reaches(tmp_path):
+    (tmp_path / 'dem').mkdir()
+    write_land(tmp_path / 'land.gpkg', [box_wkt(166.2, -22.3, 166.21, -22.29)])
+    write_grid(tmp_path / 'dem' / 'emodnet_a.tif', A.bounds[0], A.bounds[3], 0.01, 50)
+    _, _, east, north = A.build_box.bbox
+    # Its bbox overlaps the build box's north-east corner; the line passes outside it.
+    line = {'type': 'LineString', 'coordinates': [[east - 0.001, north + 0.05], [east + 0.05, north - 0.001]]}
+
+    def version(name):
+        feature = {
+            'type': 'Feature',
+            'id': 'fis-cable.1',
+            'geometry': line,
+            'properties': {'OBJL': 'CBLOHD', 'OBJNAM': name},
+        }
+        (tmp_path / 'fis.geojsonseq').write_text(json.dumps(feature) + '\n')
+        return units.unit_versions([A], str(tmp_path), {'surveys': {}}, 'b', 'x')[A.id]
+
+    assert version('one') == version('two')

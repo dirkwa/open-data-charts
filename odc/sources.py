@@ -88,6 +88,7 @@ from odc import (
     input_mirror,
     lat_model,
     osm,
+    rws_fis,
     seamarks,
     shom,
     vta_his,
@@ -1000,6 +1001,52 @@ def fetch_his(region, out):
             os.remove(target)
         return
     vta_his.write(target, vta_his.features(fetch_bounds(region)))
+
+
+FIS_PAGE = 5000
+
+
+def fis_layer(type_name):
+    """One of Rijkswaterstaat's FIS layers, whole, in WGS84, in id order."""
+    params = {
+        'service': 'WFS',
+        'version': '2.0.0',
+        'request': 'GetFeature',
+        'typeNames': type_name,
+        'outputFormat': 'application/json',
+        'srsName': 'EPSG:4326',
+        'sortBy': 'id',
+        'count': FIS_PAGE,
+    }
+    features = []
+    while True:
+        query = urllib.parse.urlencode({**params, 'startIndex': len(features)})
+        page = shom.get_json(f'{rws_fis.WFS}?{query}', timeout=600)
+        batch = page.get('features') or []
+        features.extend(batch)
+        if len(batch) < FIS_PAGE:
+            return features
+
+
+def fetch_fis(region, out):
+    """FIS bridges, overhead cables and pipes and lock chambers within
+    the region's units, a line per object. The layers are read whole: an
+    object near the edge is drawn on a route beyond it."""
+    target = os.path.join(out, 'fis.geojsonseq')
+    if 'rws-fis' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    layers = {}
+    for name, type_name in rws_fis.LAYERS.items():
+        layers[name] = fis_layer(type_name)
+        print(f'{len(layers[name]):7d}  FIS {type_name}', flush=True)
+    bounds = fetch_bounds(region)
+    kept = [
+        rws_fis.feature_line(objl, f) for objl, f in rws_fis.objects(layers) if rws_fis.within(f['geometry'], bounds)
+    ]
+    vta_his.write(target, kept)
+    print(f'{len(kept):7d}  FIS objects in the region', flush=True)
 
 
 def fetch_chart(region, out):
@@ -2444,6 +2491,7 @@ FETCHERS = {
     'human-activities': fetch_human_activities,
     'chart': fetch_chart,
     'his': fetch_his,
+    'fis': fetch_fis,
     'dem': fetch_dem,
     'land': fetch_land,
     'osm': fetch_osm,

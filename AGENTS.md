@@ -84,6 +84,12 @@ the index and the docs say so.
   and racons in service, which OpenSeaMap's give way to. Lines,
   restrictions and clearances are a contract with signalk-underkeel:
   `tests/data/ftia-contract.json` is a fixture in both repositories.
+- `odc/rws_fis.py`: Rijkswaterstaat's Fairway Information Services (FIS,
+  CC0) for regions listing `rws-fis`: each bridge opening with its
+  clearances above design high water, drawn across the FIS route through
+  it (or a point where no route passes), overhead cables and pipes, and
+  lock chambers; OpenSeaMap's give way to the lines and chambers, not to
+  the points (`fis.geojsonseq`).
 - `odc/vta_his.py`: the Estonian Transport Administration's rocks, wrecks
   and obstructions from its HIS WFS (GML on EPSG:3301, at most 10000
   objects a request, so asked box by box), as S-57 points, for regions

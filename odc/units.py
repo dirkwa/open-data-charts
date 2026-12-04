@@ -308,6 +308,10 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
         add_geojsonseq(digests, 'osm', osm_path)
     if os.path.exists(seamarks_path):
         add_geojsonseq(digests, 'seamarks', seamarks_path, seamark_reach(with_human_activities))
+    fis_path = os.path.join(inputs, 'fis.geojsonseq')
+    if os.path.exists(fis_path):
+        # A diagonal line's bbox meets units its geometry never reaches.
+        add_geojsonseq(digests, 'fis', fis_path, lambda f, _: ogr.CreateGeometryFromJson(json.dumps(f['geometry'])))
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)
