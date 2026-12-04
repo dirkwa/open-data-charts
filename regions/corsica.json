@@ -12,6 +12,7 @@
     "shom-surveys",
     "shom-litto3d",
     "shom-dem",
+    "emodnet-human-activities",
     "osm",
     "openseamap",
     "copernicus",
@@ -41,6 +42,7 @@
     "Shom - IGN, Litto3D® lidar models (Licence Ouverte 2.0; see INFORM of each sounding); modified: moved from NGF to chart datum (ZH) and reduced to the shoalest node per chart grid cell; not suitable for navigation",
     "Shom, 2023. Surfaces BATHYELLI 2.1 (Licence Ouverte 2.0)",
     "IGN, RAC23 (Licence Ouverte 2.0)",
+    "EMODnet Human Activities (https://emodnet.ec.europa.eu/en/human-activities): wind farms, offshore installations, pipelines, cables, military areas, dumped munitions, UKHO worldwide wreck locations, lighthouses (Amateur Radio Lighthouse Society list), aquaculture, dredge spoil grounds, aggregate extraction areas and oil and gas wells, CC BY 4.0; not suitable for navigation",
     "EMODnet Seabed Habitats (2025): Seagrass cover (Essential Ocean Variable) in Europe, version 2025, https://emodnet.ec.europa.eu/geonetwork/srv/eng/catalog.search#/metadata/39746d9c-4220-425c-bc26-7cb3056c36a5, contains information sourced from multiple organisations through EMODnet Seabed Habitats, CC BY 4.0"
   ]
 }
