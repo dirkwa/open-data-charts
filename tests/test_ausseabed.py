@@ -88,6 +88,13 @@ def test_an_archive_listed_in_two_regions_keeps_both():
     assert entry['bbox'] == [130.0, -13.0, 134.5, -12.0]
 
 
+def test_a_broken_register_link_is_replaced_by_the_catalogue_archive():
+    broken = next(iter(ausseabed.DATA_URL_FIXES))
+    [entry] = ausseabed.entries([feature(DATA_URL=broken)], {'australia-north': [129.0, -16.0, 137.0, -10.0]})
+    assert entry['properties']['DATA_URL'] == ausseabed.DATA_URL_FIXES[broken]
+    assert ausseabed.survey_name(ausseabed.DATA_URL_FIXES[broken]) == 'GA-Keppel-Bay-Bathymetry-2004-1m'
+
+
 class Response:
     headers = {'Content-Length': '12', 'ETag': '"e"'}
 
