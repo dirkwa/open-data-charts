@@ -541,6 +541,10 @@ def test_structures_alone_do_not_widen_the_shom_aid_digest(tmp_path):
     assert not units.has_aids(str(path))
     path.write_text(json.dumps(bridge) + '\n' + json.dumps(buoy) + '\n')
     assert units.has_aids(str(path))
+    # A turbine gives way to a Shom landmark, so the digest reaches them.
+    turbine = {'type': 'Feature', 'geometry': None, 'properties': {'generator:source': 'wind'}}
+    path.write_text(json.dumps(bridge) + '\n' + json.dumps(turbine) + '\n')
+    assert units.has_aids(str(path))
 
 
 def test_a_fis_line_counts_only_for_the_units_its_geometry_reaches(tmp_path):

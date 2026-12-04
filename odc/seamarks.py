@@ -717,9 +717,10 @@ def as_seamark(tags):
     """The tags in the seamark scheme: a cable or pipeline in the water or a
     wind turbine mapped without seamark tags reads as the seamark it is.
     None for an object that is no seamark (a cable on land), and a turbine
-    is marked TURBINE, since only one off the land is charted."""
+    is marked TURBINE, with seamark tags or without, since only one off the
+    land is charted and it gives way only to a landmark at its place."""
     if 'seamark:type' in tags:
-        return tags
+        return {**tags, TURBINE: True} if tags.get('generator:source') == 'wind' else tags
     in_water = tags.get('location') in WATER_LOCATIONS
     if tags.get('power') == 'cable' and in_water:
         return {'seamark:cable_submarine:category': 'power', **tags, 'seamark:type': 'cable_submarine'}

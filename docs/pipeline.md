@@ -100,7 +100,8 @@ OpenStreetMap's `seamark:*` tags when `openseamap` is in their sources
 and an OSM aid there gives way to Shom's within a mile. The other Shom
 regions list `openseamap-structures` instead and take only the bridges,
 overhead cables and pipelines, lock basins and gates, which Shom's WFS
-lacks. The tagging scheme mirrors S-57, so each object maps
+lacks, and the wind turbines, each giving way to a Shom landmark within
+150 m. The tagging scheme mirrors S-57, so each object maps
 onto the class and attributes Shom's WFS gives French waters; its lights
 (one per sector), topmark, daymark, fog signal and racon become objects of
 their own at its position, as in an ENC. Mooring posts, dolphins and

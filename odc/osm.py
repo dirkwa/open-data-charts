@@ -27,8 +27,9 @@ OSMIUM_FILTER = (
 # without seamark tags than with them; odc.seamarks reads them as seamarks.
 SEAMARK_FILTER = ('nwr/seamark:type', 'w/power=cable', 'w/man_made=pipeline', 'n/generator:source=wind')
 # Where a chart service gives the aids but not what a boat passes under or
-# through (Shom's WFS has no bridges, overhead cables or locks).
-STRUCTURE_FILTER = (f'nwr/seamark:type={",".join(STRUCTURES)}',)
+# through (Shom's WFS has no bridges, overhead cables or locks), and wind
+# turbines, which give way to the service's landmarks: Shom charts only some.
+STRUCTURE_FILTER = (f'nwr/seamark:type={",".join(STRUCTURES)}', 'n/generator:source=wind')
 # Harbour basins, docks, canals, rivers and lakes behind the coastline: the
 # land polygons follow the coastline only, so these are cut out of the land.
 WATER_FILTER = ('nwr/natural=water', 'nwr/waterway=riverbank,dock', 'nwr/landuse=basin,reservoir')
