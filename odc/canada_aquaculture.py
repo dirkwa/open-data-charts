@@ -7,6 +7,8 @@ Government Licence. Sites still applied for, expired or only reserved are
 left out.
 """
 
+import hashlib
+import json
 import urllib.parse
 
 from odc import shom
@@ -89,14 +91,21 @@ def bc_farms(collection):
         yield farm('bc', p.get('CROWN_LANDS_FILE'), f['geometry'], categories, p.get('TENURE_LOCATION'))
 
 
+def part_id(lease, geometry, seen):
+    """The id of one drawn part of a lease, from its own outline, so parts
+    keep their ids whatever else in the register comes or goes."""
+    shape = hashlib.sha1(json.dumps(geometry, sort_keys=True).encode()).hexdigest()[:10]
+    ident = f'{lease}.{shape}'
+    seen[ident] = seen.get(ident, -1) + 1
+    return ident if not seen[ident] else f'{ident}.{seen[ident]}'
+
+
 def farms(ns, nb, bc, bounds):
-    """MARCUL features of the three provinces' collections reaching bounds.
-    A lease may be drawn as several features: each part is numbered within its
-    lease, so a lease coming or going elsewhere leaves the others' ids alone."""
+    """MARCUL features of the three provinces' collections reaching bounds,
+    each part of a lease with an id of its own."""
     out = []
-    parts = {}
+    seen = {}
     for f in (*ns_farms(ns), *nb_farms(nb), *bc_farms(bc)):
         if shom.intersects(shom.bbox_of(f['geometry']), bounds):
-            part = parts[f['id']] = parts.get(f['id'], -1) + 1
-            out.append({**f, 'id': f'{f["id"]}.{part}'})
+            out.append({**f, 'id': part_id(f['id'], f['geometry'], seen)})
     return out

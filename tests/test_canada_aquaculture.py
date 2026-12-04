@@ -44,9 +44,18 @@ def test_the_bc_query_asks_for_aquaculture_in_the_box():
     assert 'AQUACULTURE' in url and 'BBOX' in url and '-64.0' in url
 
 
-def test_a_lease_keeps_its_ids_when_another_lease_goes():
-    lease = ({'sitestatus': 'Issued', 'license_le': 'AQ9'}, SQUARE)
+def test_a_lease_part_keeps_its_id_when_another_part_goes():
+    other_shape = {'type': 'Polygon', 'coordinates': [[[-63.5, 45.0], [-63.49, 45.0], [-63.49, 45.01], [-63.5, 45.0]]]}
+    part = ({'sitestatus': 'Issued', 'license_le': 'AQ9'}, SQUARE)
+    gone = ({'sitestatus': 'Issued', 'license_le': 'AQ9'}, other_shape)
     other = ({'sitestatus': 'Issued', 'license_le': 'AQ1'}, SQUARE)
-    before = ca.farms(collection(other, lease, lease), collection(), collection(), BOUNDS)
-    after = ca.farms(collection(lease, lease), collection(), collection(), BOUNDS)
-    assert [f['id'] for f in before][1:] == [f['id'] for f in after] == ['ns-AQ9.0', 'ns-AQ9.1']
+    before = ca.farms(collection(other, gone, part), collection(), collection(), BOUNDS)
+    after = ca.farms(collection(part), collection(), collection(), BOUNDS)
+    assert before[2]['id'] == after[0]['id'] != before[1]['id']
+    assert after[0]['id'].startswith('ns-AQ9.')
+
+
+def test_identical_parts_stay_distinct():
+    part = ({'sitestatus': 'Issued', 'license_le': 'AQ9'}, SQUARE)
+    found = ca.farms(collection(part, part), collection(), collection(), BOUNDS)
+    assert len({f['id'] for f in found}) == 2
