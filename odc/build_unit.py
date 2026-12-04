@@ -649,7 +649,7 @@ def his_layers(path, bbox, maxzoom):
 
 def fis_layers(path, bbox_geom):
     """The objects of a GeoJSONSeq with an OBJL property (FIS, aquaculture
-    sites) per class, cut to bbox_geom."""
+    sites, heritage wrecks) per class, cut to bbox_geom."""
     layers = {}
     with open(path, encoding='utf-8') as fh:
         for line in fh:
@@ -2033,6 +2033,7 @@ def main():
         '--aquaculture',
         help='GeoJSONSeq of aquaculture leases (odc.canada_aquaculture, odc.tasmania_aquaculture)',
     )
+    ap.add_argument('--wrecks', help="GeoJSONSeq of the Finnish Heritage Agency's wrecks (odc.heritage_wrecks)")
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
     ap.add_argument('--relief-dem', nargs='*', help='Copernicus DEM GLO-30 tiles')
@@ -2125,6 +2126,11 @@ def main():
         found = human_activities.layers(args.human_activities, bbox_geom, layers)
         for objl, items in found.items():
             layers.setdefault(objl, []).extend(items)
+    # A hydrographic office's or EMODnet's wreck stands where the heritage register has one too.
+    if args.wrecks:
+        step('Heritage wrecks')
+        found = fis_layers(args.wrecks, bbox_geom).get('WRECKS', [])
+        layers.setdefault('WRECKS', []).extend(human_activities.not_charted_wrecks(found, layers.get('WRECKS', ())))
     if args.seamarks:
         step('OSM seamarks')
         charted = shom_aids_near(args.wfs, attributes, classes, args.bbox, args.chart)

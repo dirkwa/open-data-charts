@@ -334,6 +334,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     aquaculture_path = os.path.join(inputs, 'aquaculture.geojsonseq')
     if os.path.exists(aquaculture_path):
         add_geojsonseq(digests, 'aquaculture', aquaculture_path, geometry_reach)
+    wrecks_path = os.path.join(inputs, 'wrecks.geojsonseq')
+    if os.path.exists(wrecks_path):
+        add_geojsonseq(digests, 'wrecks', wrecks_path)
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)
