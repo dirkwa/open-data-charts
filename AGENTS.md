@@ -93,6 +93,10 @@ the index and the docs say so.
   it (or a point where no route passes), overhead cables and pipes, and
   lock chambers; OpenSeaMap's give way to the lines and chambers, not to
   the points (`fis.geojsonseq`).
+- `odc/canada_aquaculture.py`: the marine aquaculture leases of Nova
+  Scotia, New Brunswick and British Columbia (each under its province's Open
+  Government Licence), for regions listing `canada-aquaculture`: granted
+  sites only, as farm outlines (`MARCUL`) that OpenSeaMap's give way to.
 - `odc/vta_his.py`: the Estonian Transport Administration's rocks, wrecks
   and obstructions from its HIS WFS (GML on EPSG:3301, at most 10000
   objects a request, so asked box by box), as S-57 points, for regions

@@ -322,6 +322,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     if os.path.exists(fis_path):
         # A diagonal line's bbox meets units its geometry never reaches.
         add_geojsonseq(digests, 'fis', fis_path, geometry_reach)
+    aquaculture_path = os.path.join(inputs, 'aquaculture.geojsonseq')
+    if os.path.exists(aquaculture_path):
+        add_geojsonseq(digests, 'aquaculture', aquaculture_path, geometry_reach)
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)

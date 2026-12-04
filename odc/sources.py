@@ -88,6 +88,7 @@ from odc import (
     aca_depth,
     attribution,
     build_unit,
+    canada_aquaculture,
     chart,
     dep_depth,
     ftia,
@@ -1064,6 +1065,23 @@ def fetch_fis(region, out):
     ]
     vta_his.write(target, kept)
     print(f'{len(kept):7d}  FIS objects in the region', flush=True)
+
+
+def fetch_aquaculture(region, out):
+    """The provinces' marine aquaculture sites over the region's units, for
+    regions listing canada-aquaculture."""
+    target = os.path.join(out, 'aquaculture.geojsonseq')
+    if 'canada-aquaculture' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    bounds = fetch_bounds(region)
+    ns = shom.get_json(canada_aquaculture.NS_URL, timeout=600)
+    nb = shom.get_json(canada_aquaculture.NB_URL, timeout=600)
+    bc = shom.get_json(canada_aquaculture.bc_url(bounds), timeout=600)
+    kept = canada_aquaculture.farms(ns, nb, bc, bounds)
+    vta_his.write(target, kept)
+    print(f'{len(kept):7d}  aquaculture sites in the region', flush=True)
 
 
 def fetch_chart(region, out):
@@ -2564,6 +2582,7 @@ FETCHERS = {
     'chart': fetch_chart,
     'his': fetch_his,
     'fis': fetch_fis,
+    'aquaculture': fetch_aquaculture,
     'dem': fetch_dem,
     'land': fetch_land,
     'osm': fetch_osm,

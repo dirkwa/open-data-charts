@@ -113,6 +113,7 @@ def build_args(inputs, surveys_dir, mirror_index, unit_id, work, geojson):
         '--seamarks': os.path.join(inputs, 'seamarks.geojsonseq'),
         '--his': os.path.join(inputs, 'his.geojsonseq'),
         '--fis': os.path.join(inputs, 'fis.geojsonseq'),
+        '--aquaculture': os.path.join(inputs, 'aquaculture.geojsonseq'),
         '--human-activities': os.path.join(inputs, 'human-activities'),
         '--water': os.path.join(inputs, 'water.geojsonseq'),
         '--nc-reefs': os.path.join(inputs, 'nc', 'reefs.geojson'),

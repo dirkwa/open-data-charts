@@ -119,3 +119,10 @@ def test_a_region_with_emodnet_human_activities_credits_it():
     for path in REGIONS:
         region = load(path)
         assert ('emodnet-human-activities' in region['sources']) == (ATTRIBUTION in region.get('attribution', []))
+
+
+def test_a_region_with_canada_aquaculture_credits_a_province():
+    for path in REGIONS:
+        region = load(path)
+        credits = [a for a in region.get('attribution', []) if 'Open Government Licence -' in a]
+        assert ('canada-aquaculture' in region['sources']) == bool(credits)
