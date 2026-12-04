@@ -146,6 +146,42 @@ def test_a_bridge_is_drawn_across_the_line_it_stands_on_at_its_lowest_clearance(
     assert (a[0] + b[0]) / 2 == pytest.approx(22.3, abs=1e-6)
 
 
+def test_a_bridge_signed_with_its_fairway_s_name_takes_the_register_s_name_near_it():
+    fairway = '[4860: Herttoniemen väylä](vaylat:jnro=4860)'
+
+    def sign(ident, x, name='Herttoniemen väylä'):
+        props = {'id': ident, 'vlmlajityyppi': 15, 'rajoitusarvo': 20.0, 'nimifi': name, 'vaylan_nimi': fairway}
+        return feature(props, point(x, 60.17))
+
+    def register(ident, x, name, uses='Raittisilta', state='kaytossa'):
+        props = {'id': ident, 'nimi': name, 'tila': state, 'kayttotarkoitukset_nimi': uses}
+        return feature(props, point(x, 60.17))
+
+    # Metres east of 25.0 along 60.17 N.
+    def east(m):
+        return 25.0 + m / (ftia.METRES_PER_DEGREE * math.cos(math.radians(60.17)))
+
+    signs = [sign(1, east(0)), sign(2, east(2000)), sign(3, east(4000)), sign(4, east(6000), 'Sattisilta')]
+    bridges = [
+        register(10, east(250), 'Kruunuvuorensilta'),
+        register(11, east(100), 'Puistosilta', state='purettu'),
+        register(12, east(2050), 'Alikulkukäytävä', uses='Alikulkukäytävä'),
+        register(13, east(2400), 'Kaukosilta', uses='Vesistösilta\\n\nRisteyssilta'),
+        register(14, east(4050), 'Ratasilta', uses='Ratasilta'),
+    ]
+    named = {f['id']: f['properties'].get('OBJNAM') for _, f in ftia.clearance_objects(signs, bridges, [], [])}
+    assert named == {
+        'ftia-bridge.sign-1': 'Kruunuvuorensilta',
+        # A bridge over land, or one beyond NAME_REACH_M, names no sign; the fairway's name is none.
+        'ftia-bridge.sign-2': None,
+        'ftia-bridge.sign-3': 'Ratasilta',
+        # A sign's own name stands where the register names nothing.
+        'ftia-bridge.sign-4': 'Sattisilta',
+    }
+    # The fairway's name is read from its label with or without the link.
+    assert ftia.sign_name({'nimifi': 'Herttoniemen väylä', 'vaylan_nimi': '[ 4860 : Herttoniemen väylä]'}) is None
+
+
 def test_a_bridge_far_from_any_line_is_a_disk_round_it():
     signs = [feature({'id': 1, 'vlmlajityyppi': 15, 'rajoitusarvo': 2.4}, point(22.2, 60.1))]
     [(_, bridge)] = ftia.clearance_objects(signs, [], [], [feature({'navigointilinjaid': 1}, line((23, 61), (23, 62)))])
@@ -394,7 +430,7 @@ def test_a_bridge_at_the_region_s_edge_is_grouped_as_its_neighbour_groups_it(mon
     assert bridges == {'ftia-bridge.register-1': 6, 'ftia-bridge.register-3': 6, 'ftia-bridge.register-5': 4}
 
 
-def test_the_nationwide_clearance_layers_are_read_only_where_they_state_one(monkeypatch):
+def test_the_nationwide_clearance_layers_are_read_only_where_they_state_or_name_one(monkeypatch):
     urls = []
 
     def get_json(url, timeout=None):
@@ -406,6 +442,9 @@ def test_the_nationwide_clearance_layers_are_read_only_where_they_state_one(monk
     sources.ftia_layer('bridges')
     sources.ftia_layer('signs', (22.0, 60.0, 22.5, 60.5))
     assert urls[0]['CQL_FILTER'] == [f'vlmlajityyppi={ftia.CLEARANCE_SIGN}']
-    assert urls[1]['CQL_FILTER'] == ["alittav_vayla_korkraj_vesiv <> ''"]
+    assert urls[1]['CQL_FILTER'] == [
+        "alittav_vayla_korkraj_vesiv <> '' OR (tila = 'kaytossa' AND (kayttotarkoitukset_nimi LIKE '%Vesistösilta%'"
+        " OR kayttotarkoitukset_nimi LIKE '%Raittisilta%' OR kayttotarkoitukset_nimi LIKE '%Ratasilta%'))"
+    ]
     # A WFS takes a bbox or a filter, not both.
     assert 'CQL_FILTER' not in urls[2] and 'bbox' in urls[2]
