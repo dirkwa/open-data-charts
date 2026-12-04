@@ -2206,7 +2206,8 @@ def fetch_osm(region, out):
 def seamark_filter_of(region):
     """The osmium filter of the OSM seamarks a region charts: all of them
     with `openseamap`, only bridges, overhead cables and pipelines, locks
-    and gates with `openseamap-structures`, none otherwise."""
+    and gates, and wind turbines, with `openseamap-structures`, none
+    otherwise."""
     sources = region.get('sources', [])
     if 'openseamap' in sources:
         return osm.SEAMARK_FILTER

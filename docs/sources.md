@@ -177,7 +177,8 @@ out), where no chart has them; an overhead cable
 mapped on a node at the crossing is charted as a point. Lock basins
 (`LOKBSN`) and gates (`GATCON`, with their clearances) come from the same
 tags. Shom's WFS has no bridges, overhead cables or locks, so French waters
-take these, and only these, from OpenStreetMap too. Dutch bridges,
+take these, and only these, from OpenStreetMap too, with the wind turbines
+Shom does not chart as landmarks. Dutch bridges,
 overhead cables and lock chambers come from Rijkswaterstaat's Fairway
 Information Services (FIS, CC0): each opening of a bridge with its
 clearance above the waterway's design high water (closed and open for a
