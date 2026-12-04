@@ -14,7 +14,8 @@
     "shom-dem",
     "osm",
     "openseamap-structures",
-    "copernicus"
+    "copernicus",
+    "emodnet-seagrass"
   ],
   "litto3d": [
     "LITTO3D_LR_2009",
@@ -46,6 +47,7 @@
     "Shom 2015, MNT bathymetrique de facade du Golfe du Lion - Cote d'Azur (Projet Homonim), doi:10.17183/MNT_MED100m_GDL_CA_HOMONIM_WGS84",
     "Shom - IGN, Litto3D® lidar models (Licence Ouverte 2.0; see INFORM of each sounding); modified: moved from NGF to chart datum (ZH) and reduced to the shoalest node per chart grid cell; not suitable for navigation",
     "Shom, 2023. Surfaces BATHYELLI 2.1 (Licence Ouverte 2.0)",
-    "IGN, RAF20 (Licence Ouverte 2.0)"
+    "IGN, RAF20 (Licence Ouverte 2.0)",
+    "EMODnet Seabed Habitats (2025): Seagrass cover (Essential Ocean Variable) in Europe, version 2025, https://emodnet.ec.europa.eu/geonetwork/srv/eng/catalog.search#/metadata/39746d9c-4220-425c-bc26-7cb3056c36a5, contains information sourced from multiple organisations through EMODnet Seabed Habitats, CC BY 4.0"
   ]
 }

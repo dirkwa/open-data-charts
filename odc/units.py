@@ -39,6 +39,7 @@ BUILDER_FILES = (
     'odc/osm.py',
     'odc/tile.py',
     'odc/run_unit.py',
+    'odc/seagrass.py',
     'odc/seamarks.py',
     'odc/vta_his.py',
 )
@@ -315,6 +316,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)
+    seagrass_path = os.path.join(inputs, 'seagrass.geojsonseq')
+    if os.path.exists(seagrass_path):
+        add_geojsonseq(digests, 'seagrass', seagrass_path)
     water_path = os.path.join(inputs, 'water.geojsonseq')
     if os.path.exists(water_path):
         add_geojsonseq(digests, 'water', water_path)
