@@ -10,6 +10,7 @@
   "sources": [
     "emodnet-dtm",
     "emodnet-human-activities",
+    "rion-antirion",
     "osm",
     "openseamap",
     "copernicus"
@@ -18,6 +19,9 @@
     {
       "source": "emodnet",
       "microtidal": true
+    },
+    {
+      "source": "rion-antirion"
     }
   ],
   "osm": [
@@ -34,6 +38,7 @@
   ],
   "attribution": [
     "EMODnet Bathymetry Consortium (2024): EMODnet Digital Bathymetry (DTM 2024), doi:10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1, created by EMODnet (https://emodnet.ec.europa.eu), owned by the EU, CC BY 4.0",
-    "EMODnet Human Activities (https://emodnet.ec.europa.eu/en/human-activities): wind farms, offshore installations, pipelines, cables, military areas, dumped munitions, UKHO worldwide wreck locations, lighthouses (Amateur Radio Lighthouse Society list), aquaculture, dredge spoil grounds, aggregate extraction areas and oil and gas wells, CC BY 4.0; not suitable for navigation"
+    "EMODnet Human Activities (https://emodnet.ec.europa.eu/en/human-activities): wind farms, offshore installations, pipelines, cables, military areas, dumped munitions, UKHO worldwide wreck locations, lighthouses (Amateur Radio Lighthouse Society list), aquaculture, dredge spoil grounds, aggregate extraction areas and oil and gas wells, CC BY 4.0; not suitable for navigation",
+    "Christodoulou, D. et al. (2021): Multibeam bathymetry processed data surveyed in 2019 at the Rion-Antirion Bridge, eastern Gulf of Patras and western Gulf of Corinth, University of Patras, PANGAEA, doi:10.1594/PANGAEA.938342, CC BY 4.0"
   ]
 }

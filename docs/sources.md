@@ -120,6 +120,11 @@ topobathymetric model (lidar and multibeam, 1 m) instead, each chart cell
 keeping the model's shoalest value. ICGC's model is on mean sea level, which
 lies a decimetre or two above the chart datum that EMODnet's Mediterranean
 depths are on.
+In the Aegean region, the Rion-Antirion strait between the Gulfs of Patras
+and Corinth takes its depths from the University of Patras' 2019 multibeam
+survey (5 m, whole metres, 8 to 170 m deep) where it reaches, each chart
+cell keeping its shoalest value; the survey is on mean sea level, like the
+ICGC model.
 Australian waters, from the Kimberley and the Top End to the Torres Strait
 and the Great Barrier Reef down to the Gold Coast, take their depths from
 Geoscience Australia's AusBathyTopo models (30 m, compiled from the
