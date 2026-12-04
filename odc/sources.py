@@ -54,6 +54,8 @@
                                   1-degree squares the aca-depth release has (odc.aca_depth)
   seagrass.geojsonseq             EMODnet Seabed Habitats' seagrass meadows of European waters
                                   (CC BY 4.0), if asked for (odc.seagrass)
+  dep-depth/depth_*.tif           Digital Earth Pacific satellite-derived bathymetry (Pacific Community,
+                                  CC BY 4.0) in the same squares, if asked for (odc.dep_depth)
 
 Usage: python3 -m odc.sources <region.json> <out dir> [source ...]
 """
@@ -87,6 +89,7 @@ from odc import (
     attribution,
     build_unit,
     chart,
+    dep_depth,
     ftia,
     human_activities,
     input_mirror,
@@ -2543,6 +2546,17 @@ def fetch_seagrass(region, out):
     print(f'seagrass: {count} meadows', flush=True)
 
 
+def fetch_dep_depth(region, out):
+    """Digital Earth Pacific's satellite-derived bathymetry squares over the
+    region's units, for regions listing digital-earth-pacific."""
+    target = os.path.join(out, 'dep-depth')
+    if 'digital-earth-pacific' not in region.get('sources', []):
+        shutil.rmtree(target, ignore_errors=True)
+        return
+    names = dep_depth.cut(dep_depth.search(fetch_bounds(region)), target, save_url)
+    print('dep-depth:', names, flush=True)
+
+
 FETCHERS = {
     'wfs': fetch_wfs,
     'human-activities': fetch_human_activities,
@@ -2558,6 +2572,7 @@ FETCHERS = {
     'aca': fetch_aca,
     'aca-depth': fetch_aca_depth,
     'seagrass': fetch_seagrass,
+    'dep-depth': fetch_dep_depth,
 }
 
 

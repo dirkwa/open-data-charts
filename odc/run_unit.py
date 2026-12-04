@@ -18,7 +18,7 @@ import tempfile
 import numpy as np
 from osgeo import gdal
 
-from odc import chart, hillshade
+from odc import build_unit, chart, hillshade
 from odc.build_unit import MODEL_HOLE
 from odc.grid import MAX_ZOOM, Unit
 from odc.sources import DEM_MOSAIC_OPTIONS, dem_grids
@@ -131,7 +131,11 @@ def build_args(inputs, surveys_dir, mirror_index, unit_id, work, geojson):
     deep = sorted(glob.glob(os.path.join(inputs, 'etopo', '*.tif')))
     if deep:
         args += ['--deep-dem', *deep]
-    satellite = sorted(glob.glob(os.path.join(inputs, 'aca-depth', '*.tif')))
+    satellite = [
+        path
+        for source in build_unit.SATELLITE_SOURCES
+        for path in sorted(glob.glob(os.path.join(inputs, source, '*.tif')))
+    ]
     if satellite:
         args += ['--satellite-depth', *satellite]
     return args + relief_args(inputs)

@@ -222,6 +222,38 @@ satellite depth, the 5th percentile of the true depth is about 1.5 m below
 over 10 m was tried and dropped, since around the 10 m line the satellite's
 noise drew thousands of specks and nearly tripled a unit's size.
 
+### Digital Earth Pacific
+
+The Pacific Community (SPC) publishes Sentinel-2 bathymetry at 10 m for its
+members (CC BY 4.0), one cloud-optimised GeoTIFF per tile of its own grid,
+listed in the STAC catalogue at `stac.digitalearthpacific.org` (collection
+`dep_s2_sdb`). For regions listing `digital-earth-pacific`, the `dep-depth`
+fetcher takes the most recent period of every tile over the region's units
+and writes the same squares as the atlas (`odc/dep_depth.py`), each cell the
+shoalest 10 m pixel in it, rounded down. Where both sources cover a cell,
+the shallower band wins.
+
+### Measured: Noumea and Tahanea (2026-12-04)
+
+Against Shom soundings (from 1990 on at Noumea: 89,001 with a satellite
+depth; Tahanea: 14,331), the true depth per satellite depth:
+
+| SDB | Noumea p1 / median | Tahanea p1 / median |
+|---|---|---|
+| 2-3 m | -0.7 / 0.6 m | -0.4 / 0.4 m |
+| 3-4 m | -0.5 / 1.3 m | -0.4 / 2.4 m |
+| 4-5 m | 0.0 / 3.3 m | -0.2 / 2.8 m |
+| 5-6 m | 0.7 / 5.9 m | 0.6 / 3.4 m |
+| 6-8 m | 1.6-3.0 / 7.4-9.8 m | 1.4 / 4.3-5.3 m |
+| 8-10 m | 4.9 / 11.6 m | 2.4 / 6.8 m |
+| 10-12 m | 6.8 / 14.4 m | 4.4 / 9.1 m |
+| 12-15 m | 9.0 / 26.7 m | 7.0 / 12.2 m |
+
+The satellite reads deep in shallow water (MSL against chart datum explains
+about 0.9 m at Noumea) and saturates beyond about 12 m. A band starts where
+the 1st percentile of both places reaches its depth: under 8 m the cell is
+0-2 m (it can dry), 8-12 m is 2-5 m, from 12 m on over 5 m.
+
 ## Terrain shading
 
 Each unit with land also gets a raster MBTiles of its relief

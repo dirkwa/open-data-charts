@@ -128,6 +128,11 @@ the index and the docs say so.
   waters (CC BY 4.0; its CC BY-NC UNEP-WCMC polygons left out), for regions
   listing `emodnet-seagrass`, merged into sea grass areas (`WEDKLP`,
   `CATWED` 3) with the land cut out.
+- `odc/dep_depth.py`: Digital Earth Pacific's Sentinel-2 bathymetry (the
+  Pacific Community's, CC BY 4.0) for regions listing
+  `digital-earth-pacific`: its STAC tiles over the region, cut into the
+  same squares, read with band limits of their own (`SATELLITE_SOURCES`),
+  set from where surveys show the ground under it can be shallowest.
 - `odc/units.py`: which units a region has (those with land or model data)
   and each unit's version, a hash of the builder and of every input reaching
   the unit's build box.

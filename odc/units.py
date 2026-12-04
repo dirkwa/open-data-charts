@@ -339,7 +339,8 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     add_raster_windows(digests, 'dem', dem, build_unit.DEM_MARGIN_DEG)
     etopo = sorted(glob.glob(os.path.join(inputs, 'etopo', '*.tif')))
     add_raster_windows(digests, 'etopo', etopo, build_unit.ETOPO_MARGIN_DEG)
-    add_squares(digests, 'aca-depth', sorted(glob.glob(os.path.join(inputs, 'aca-depth', '*.tif'))))
+    for source in build_unit.SATELLITE_SOURCES:
+        add_squares(digests, source, sorted(glob.glob(os.path.join(inputs, source, '*.tif'))))
     relief = sorted(glob.glob(os.path.join(inputs, 'relief', '*.tif')))
     # The shading reads every unit through one mosaic of all relief tiles.
     if relief:

@@ -143,7 +143,8 @@ def test_a_square_says_it_is_not_for_navigation(tmp_path):
 def squares(tmp_path, metres, bbox):
     """A square file covering bbox on the chart grid."""
     ncols, nrows, gt = chart_grid(bbox)
-    path = str(tmp_path / 'square.tif')
+    (tmp_path / 'aca-depth').mkdir(exist_ok=True)
+    path = str(tmp_path / 'aca-depth' / 'square.tif')
     ds = gdal.GetDriverByName('GTiff').Create(path, ncols, nrows, 1, gdal.GDT_Byte)
     ds.SetGeoTransform(gt)
     ds.GetRasterBand(1).SetNoDataValue(0)
@@ -165,7 +166,7 @@ def test_satellite_depths_fall_into_bands_and_lose_their_specks(tmp_path):
         a[30, 10] = 0  # a lone pixel without depth in shallow water
         return a
 
-    bands = satellite_bands(squares(tmp_path, metres, BBOX), BBOX)
+    bands, _ = satellite_bands(squares(tmp_path, metres, BBOX), BBOX)
     assert [int(b) for b in bands[0, [0, 25, 45]]] == [1, 2, 3]
     assert bands[5, 70] == 3
     assert bands[30, 10] == 0
@@ -180,7 +181,7 @@ def test_small_deep_patches_take_the_band_above_or_none(tmp_path):
         a[30:40, 50:60] = 12  # 100 deep cells alone
         return a
 
-    bands = satellite_bands(squares(tmp_path, metres, BBOX), BBOX)
+    bands, _ = satellite_bands(squares(tmp_path, metres, BBOX), BBOX)
     assert set(np.unique(bands[10:13, 10:13])) == {SATELLITE_DEEP_BAND - 1}
     assert set(np.unique(bands[10:13, 60:63])) == {0}
     assert set(np.unique(bands[30:40, 50:60])) == {SATELLITE_DEEP_BAND}
@@ -195,8 +196,8 @@ def test_neighbouring_boxes_give_shared_cells_the_same_band(tmp_path):
     paths = squares(tmp_path, metres, BBOX)
     left = (-144.8, -16.9, -144.795, -16.89)  # 40 columns
     right = (-144.796, -16.9, -144.79, -16.89)
-    a = satellite_bands(paths, left)
-    b = satellite_bands(paths, right)
+    a, _ = satellite_bands(paths, left)
+    b, _ = satellite_bands(paths, right)
     assert np.array_equal(a[:, 32:], b[:, :8])
     assert set(np.unique(a[20, 37:40])) == {1}
 
@@ -210,9 +211,10 @@ def test_unsurveyed_water_with_satellite_depth_becomes_banded_depth_areas(tmp_pa
     satellite = np.zeros((nrows, ncols), np.uint8)
     satellite[:, : ncols // 2] = 2
     water = bbox_polygon(*bbox)
-    depare, depcnt, unsare = build_depths(grid, box, water, np.zeros_like(satellite, bool), satellite)
+    origin = np.zeros_like(satellite)
+    depare, depcnt, unsare = build_depths(grid, box, water, np.zeros_like(satellite, bool), (satellite, origin))
     assert depcnt == []
-    assert {(a['DRVAL1'], a['DRVAL2']) for _, a in depare} == {SATELLITE_BANDS[1][1:]}
+    assert {(a['DRVAL1'], a['DRVAL2']) for _, a in depare} == {SATELLITE_BANDS[1]}
     assert all('satellite' in a['INFORM'] for _, a in depare)
     banded = sum(g.GetArea() for g, _ in depare)
     unsurveyed = sum(g.GetArea() for g, _ in unsare)
