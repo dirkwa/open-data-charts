@@ -1,5 +1,7 @@
 import json
 import math
+import pathlib
+import re
 
 import numpy as np
 import pytest
@@ -581,3 +583,44 @@ def test_a_meadow_reaches_no_unit_inside_its_hole(tmp_path):
     before, after = versions('x'), versions('y')
     assert before[A.id] != after[A.id]
     assert before[B.id] == after[B.id]
+
+
+def builder_copy(tmp_path):
+    for name in units.BUILDER_FILES + tuple(n for names in units.SOURCE_BUILDER_FILES.values() for n in names):
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((pathlib.Path(units.ROOT) / name).read_bytes())
+    return tmp_path
+
+
+def test_a_source_builder_change_changes_only_regions_listing_the_source(tmp_path):
+    root = builder_copy(tmp_path)
+    seagrass = {'sources': ['osm', 'emodnet-seagrass']}
+    plain = {'sources': ['osm']}
+    before = units.builder_id(seagrass, root), units.builder_id(plain, root)
+    with open(root / 'odc/seagrass.py', 'a', encoding='utf-8') as fh:
+        fh.write('\n# changed\n')
+    assert units.builder_id(seagrass, root) != before[0]
+    assert units.builder_id(plain, root) == before[1]
+
+
+def test_a_core_builder_change_changes_every_region(tmp_path):
+    root = builder_copy(tmp_path)
+    regions = [{'sources': ['osm', 'emodnet-seagrass']}, {'sources': []}]
+    before = [units.builder_id(r, root) for r in regions]
+    with open(root / 'odc/seamarks.py', 'a', encoding='utf-8') as fh:
+        fh.write('\n# changed\n')
+    assert all(units.builder_id(r, root) != b for r, b in zip(regions, before, strict=True))
+
+
+def test_only_build_unit_imports_a_source_builder_module():
+    # build_unit runs a source's module only behind that source's input, so
+    # another core builder file importing it would build every region from it.
+    scoped = {pathlib.Path(n).stem for names in units.SOURCE_BUILDER_FILES.values() for n in names if n.endswith('.py')}
+    for name in units.BUILDER_FILES:
+        if not name.endswith('.py') or name == 'odc/build_unit.py':
+            continue
+        text = (pathlib.Path(units.ROOT) / name).read_text(encoding='utf-8')
+        for module in scoped:
+            imports = rf'^from odc import .*\b{module}\b|^from odc\.{module} import|^import odc\.{module}\b'
+            assert not re.search(imports, text, re.MULTILINE), (name, module)
