@@ -167,6 +167,11 @@ def add_geojsonseq(digests, label, path, grow=None):
             digests.add(grow(feature, bbox) if grow else bbox, f'{label} {canonical(feature)}')
 
 
+def geometry_reach(feature, bbox):
+    """A line or a meadow with a hole reaches less than its envelope."""
+    return ogr.CreateGeometryFromJson(json.dumps(feature['geometry']))
+
+
 def has_aids(seamarks_path):
     """Whether the OSM seamarks hold anything but structures, which give
     way to no other source's aid."""
@@ -312,13 +317,13 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     fis_path = os.path.join(inputs, 'fis.geojsonseq')
     if os.path.exists(fis_path):
         # A diagonal line's bbox meets units its geometry never reaches.
-        add_geojsonseq(digests, 'fis', fis_path, lambda f, _: ogr.CreateGeometryFromJson(json.dumps(f['geometry'])))
+        add_geojsonseq(digests, 'fis', fis_path, geometry_reach)
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)
     seagrass_path = os.path.join(inputs, 'seagrass.geojsonseq')
     if os.path.exists(seagrass_path):
-        add_geojsonseq(digests, 'seagrass', seagrass_path)
+        add_geojsonseq(digests, 'seagrass', seagrass_path, geometry_reach)
     water_path = os.path.join(inputs, 'water.geojsonseq')
     if os.path.exists(water_path):
         add_geojsonseq(digests, 'water', water_path)

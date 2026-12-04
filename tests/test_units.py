@@ -560,3 +560,24 @@ def test_a_fis_line_counts_only_for_the_units_its_geometry_reaches(tmp_path):
         return units.unit_versions([A], str(tmp_path), {'surveys': {}}, 'b', 'x')[A.id]
 
     assert version('one') == version('two')
+
+
+def test_a_meadow_reaches_no_unit_inside_its_hole(tmp_path):
+    minlon, minlat, maxlon, maxlat = B.build_box.bbox
+    hole = [[minlon - 0.01, minlat - 0.01], [maxlon + 0.01, minlat - 0.01], [maxlon + 0.01, maxlat + 0.01]]
+    hole += [[minlon - 0.01, maxlat + 0.01], hole[0]]
+    shell = [[minlon - 1, minlat - 1], [maxlon + 1, minlat - 1], [maxlon + 1, maxlat + 1], [minlon - 1, maxlat + 1]]
+    shell.append(shell[0])
+
+    def versions(name):
+        meadow = {'type': 'Feature', 'properties': {'name': name}}
+        meadow['geometry'] = {'type': 'Polygon', 'coordinates': [shell, hole]}
+        path = tmp_path / 'seagrass.geojsonseq'
+        path.write_text(json.dumps(meadow) + '\n')
+        digests = units.Digests([A, B])
+        units.add_geojsonseq(digests, 'seagrass', str(path), units.geometry_reach)
+        return digests.versions()
+
+    before, after = versions('x'), versions('y')
+    assert before[A.id] != after[A.id]
+    assert before[B.id] == after[B.id]

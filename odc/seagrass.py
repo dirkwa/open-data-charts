@@ -72,7 +72,7 @@ def meadow(geom, bounds_geom):
     geom = geom.MakeValid()
     if not geom.Intersects(bounds_geom):
         return None
-    geom = polygonal(geom.Intersection(bounds_geom).Simplify(SIMPLIFY_DEG).MakeValid())
+    geom = polygonal(geom.Simplify(SIMPLIFY_DEG).MakeValid().Intersection(bounds_geom))
     if geom is None or square_metres(geom.GetArea(), geom.Centroid().GetY()) < MIN_MEADOW_M2:
         return None
     return geom
