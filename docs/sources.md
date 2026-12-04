@@ -154,6 +154,12 @@ publishes through AusSeabed under CC BY 4.0 (multibeam and lidar grids of
 Tasmania's coasts, marine parks and the reefs of the Great Barrier Reef and
 the Coral Sea) are charted like Shom's surveys, newest on top, each cell
 its shoalest value, moved from mean sea level to LAT the same way.
+Tasmania's marine farm leases (salmon pens and shellfish lines in the
+Derwent, the D'Entrecasteaux Channel, Macquarie Harbour and the east coast)
+come from the LIST's register (odc.tasmania_aquaculture, State of Tasmania,
+CC BY 3.0 AU), charted as their lease outlines (`MARCUL`); an OpenSeaMap
+farm gives way to a lease where both chart it. Farms elsewhere in Australia
+come from OpenStreetMap alone.
 Canada's waters take their depths from the Canadian Hydrographic Service's
 NONNA models (non-navigational bathymetry compiled from CHS surveys, about
 10 m where surveys are dense and 100 m elsewhere, on chart datum), NONNA-10

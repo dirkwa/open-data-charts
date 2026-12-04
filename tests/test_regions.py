@@ -126,3 +126,10 @@ def test_a_region_with_canada_aquaculture_credits_a_province():
         region = load(path)
         credits = [a for a in region.get('attribution', []) if 'Open Government Licence -' in a]
         assert ('canada-aquaculture' in region['sources']) == bool(credits)
+
+
+def test_a_region_with_tasmania_aquaculture_credits_the_list():
+    for path in REGIONS:
+        region = load(path)
+        credits = [a for a in region.get('attribution', []) if 'State of Tasmania' in a]
+        assert ('tasmania-aquaculture' in region['sources']) == bool(credits)
