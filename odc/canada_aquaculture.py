@@ -91,9 +91,12 @@ def bc_farms(collection):
 
 def farms(ns, nb, bc, bounds):
     """MARCUL features of the three provinces' collections reaching bounds.
-    A lease may be drawn as several features: each keeps an id of its own."""
+    A lease may be drawn as several features: each part is numbered within its
+    lease, so a lease coming or going elsewhere leaves the others' ids alone."""
     out = []
+    parts = {}
     for f in (*ns_farms(ns), *nb_farms(nb), *bc_farms(bc)):
         if shom.intersects(shom.bbox_of(f['geometry']), bounds):
-            out.append({**f, 'id': f'{f["id"]}.{len(out)}'})
+            part = parts[f['id']] = parts.get(f['id'], -1) + 1
+            out.append({**f, 'id': f'{f["id"]}.{part}'})
     return out

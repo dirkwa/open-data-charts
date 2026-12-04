@@ -42,3 +42,11 @@ def test_only_granted_sites_are_charted_with_their_category():
 def test_the_bc_query_asks_for_aquaculture_in_the_box():
     url = ca.bc_url(BOUNDS)
     assert 'AQUACULTURE' in url and 'BBOX' in url and '-64.0' in url
+
+
+def test_a_lease_keeps_its_ids_when_another_lease_goes():
+    lease = ({'sitestatus': 'Issued', 'license_le': 'AQ9'}, SQUARE)
+    other = ({'sitestatus': 'Issued', 'license_le': 'AQ1'}, SQUARE)
+    before = ca.farms(collection(other, lease, lease), collection(), collection(), BOUNDS)
+    after = ca.farms(collection(lease, lease), collection(), collection(), BOUNDS)
+    assert [f['id'] for f in before][1:] == [f['id'] for f in after] == ['ns-AQ9.0', 'ns-AQ9.1']
