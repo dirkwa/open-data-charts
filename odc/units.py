@@ -33,16 +33,20 @@ BUILDER_FILES = (
     'odc/build_unit.py',
     'odc/chart.py',
     'odc/hillshade.py',
-    'odc/linz_hydro_layers.json',
     'odc/grid.py',
     'odc/human_activities.py',
     'odc/osm.py',
     'odc/tile.py',
     'odc/run_unit.py',
-    'odc/seagrass.py',
     'odc/seamarks.py',
-    'odc/vta_his.py',
 )
+# Builder files only a region listing the source runs, so a change to one
+# rebuilds only those regions.
+SOURCE_BUILDER_FILES = {
+    'emodnet-seagrass': ('odc/seagrass.py',),
+    'linz-hydro': ('odc/linz_hydro_layers.json',),
+    'vta-his': ('odc/vta_his.py',),
+}
 
 
 def bounds_polygon(minlon, minlat, maxlon, maxlat):
@@ -368,9 +372,16 @@ def attribution_texts(region, inputs):
     return attribution.of_region(region), attribution.of_region(region, attribution.dataset_dates(inputs))
 
 
-def builder_id(root=ROOT):
+def builder_files(region):
+    listed = set(region.get('sources', []))
+    return BUILDER_FILES + tuple(
+        name for source, names in sorted(SOURCE_BUILDER_FILES.items()) if source in listed for name in names
+    )
+
+
+def builder_id(region, root=ROOT):
     digest = hashlib.sha256()
-    for name in BUILDER_FILES:
+    for name in builder_files(region):
         with open(os.path.join(root, name), 'rb') as fh:
             digest.update(name.encode() + b'\0' + fh.read())
     return digest.hexdigest()
@@ -401,7 +412,7 @@ def main():
     old_index = None if old_path == '-' else json.load(open(old_path, encoding='utf-8'))
     units = discover(region, inputs)
     hashed, dated = attribution_texts(region, inputs)
-    versions = unit_versions(units, inputs, mirror_index, builder_id(), hashed)
+    versions = unit_versions(units, inputs, mirror_index, builder_id(region), hashed)
     result = plan(region, units, versions, old_index, int(rest[0]) if rest else BATCH, dated)
     with open(out, 'w', encoding='utf-8') as fh:
         json.dump(result, fh, indent=1)
