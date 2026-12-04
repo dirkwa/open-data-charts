@@ -6,6 +6,7 @@ import pytest
 pytest.importorskip('osgeo')
 from osgeo import ogr  # noqa: E402
 
+from odc import seamarks  # noqa: E402
 from odc.build_unit import (  # noqa: E402
     CONTOUR_WINDOW_CELLS,
     ETOPO_PIXEL_DEG,
@@ -23,6 +24,7 @@ from odc.build_unit import (  # noqa: E402
     linestring,
     model_soundings,
     osm_bridges,
+    osm_power_lines,
     prepare_dem,
     sounding_squares,
     submerge_reefs,
@@ -685,3 +687,19 @@ def test_osm_bridge_outlines_are_charted_where_they_cross_water():
     # A chart's bridge that only touches the outline's edge leaves it.
     beside = [(ogr.CreateGeometryFromJson(json.dumps(square(25.052, 60.01, 0.002))), {}, None)]
     assert len(osm_bridges(items, water, charted + beside, box)) == 1
+
+
+def test_osm_power_lines_are_charted_over_water_where_no_other_source_has_them():
+    box = bbox_polygon(25.0, 60.0, 25.1, 60.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(25.0, 60.0, 0.05)))
+    charted = [(ogr.CreateGeometryFromWkt('LINESTRING (25.0 60.04, 25.06 60.04)'), {}, None)]
+    uncharted = seamarks.outlined_in({'CBLOHD': charted})
+    items = [
+        ({'power': 'line', 'name': 'Strait'}, ogr.CreateGeometryFromWkt('LINESTRING (25.04 60.01, 25.07 60.01)')),
+        ({'power': 'line'}, ogr.CreateGeometryFromWkt('LINESTRING (25.06 60.08, 25.09 60.08)')),  # over land
+        ({'power': 'minor_line'}, ogr.CreateGeometryFromWkt('LINESTRING (25.0 60.04, 25.06 60.04)')),  # charted
+        ({'power': 'cable'}, ogr.CreateGeometryFromWkt('LINESTRING (25.01 60.02, 25.02 60.02)')),
+    ]
+    [(geom, attrs, _)] = osm_power_lines(items, water, uncharted, box)
+    assert attrs == {'CATCBL': 1, 'INFORM': 'OpenStreetMap contributors (ODbL)', 'OBJNAM': 'Strait'}
+    assert geom.Length() == pytest.approx(0.01)

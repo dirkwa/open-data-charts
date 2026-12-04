@@ -149,3 +149,37 @@ def test_a_closed_way_of_an_area_seamark_type_is_an_area_and_a_closed_cable_a_li
     assert not osm.is_area({'seamark:type': 'cable_submarine'}, False)
     assert osm.is_area({'man_made': 'bridge'}, False)
     assert osm.is_area({'landuse': 'aquaculture'}, False)
+
+
+def test_power_lines_are_kept_only_where_they_may_cross_water(tmp_path):
+    write_land(tmp_path / 'land.gpkg', 'POLYGON((0.05 0,0.1 0,0.1 0.1,0.05 0.1,0.05 0))')
+    near = sources.near_sea(str(tmp_path / 'land.gpkg'), BOUNDS)
+    lake = {
+        'type': 'Feature',
+        'id': 'a4',
+        'properties': {'natural': 'water'},
+        'geometry': {'type': 'Polygon', 'coordinates': [[[0.08, 0.02], [0.085, 0.02], [0.085, 0.025], [0.08, 0.02]]]},
+    }
+    (tmp_path / 'water.geojsonseq').write_text(json.dumps(lake) + '\n')
+
+    def power(name, *coords):
+        return {
+            'type': 'Feature',
+            'id': 'w9',
+            'properties': {'power': 'line', 'name': name},
+            'geometry': {'type': 'LineString', 'coordinates': [list(c) for c in coords]},
+        }
+
+    features = [
+        power('coast', (0.049, 0.05), (0.06, 0.05)),
+        power('lake', (0.078, 0.022), (0.09, 0.022)),
+        power('inland', (0.08, 0.08), (0.09, 0.09)),
+    ]
+    src = tmp_path / 'in.geojsonseq'
+    src.write_text(''.join(json.dumps(f) + '\n' for f in features))
+    water = osm.water_boxes(str(tmp_path / 'water.geojsonseq'))
+    kept, dropped = osm.drop_inland_buildings(
+        str(src), str(tmp_path / 'out.geojsonseq'), near, BOUNDS, sources.NEAR_SEA_STEP, water
+    )
+    out = [json.loads(line)['properties']['name'] for line in (tmp_path / 'out.geojsonseq').read_text().splitlines()]
+    assert (kept, dropped, out) == (2, 1, ['coast', 'lake'])

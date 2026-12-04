@@ -7,6 +7,7 @@ the prototype's Overpass reader chose it (`is_area`).
 """
 
 import json
+import math
 import os
 
 from osgeo import ogr
@@ -20,7 +21,12 @@ OSMIUM_FILTER = (
     'nwr/natural=reef,peak,volcano',
     'w/building',
     'r/building',
+    'w/power=line,minor_line',
 )
+# Overhead power lines are kept only where they may cross water: most of a
+# country's grid runs over land.
+POWER_LINES = ('line', 'minor_line')
+WATER_BOX_DEG = 0.1
 # Kept apart from the filter above: only regions without Shom's aids to
 # navigation chart them (odc.seamarks).
 # Submarine cables and pipelines, wind turbines, fish farms, wrecks and
@@ -75,24 +81,61 @@ def is_area(tags, from_relation):
     )
 
 
-def drop_inland_buildings(src, dst, near, bounds, step):
+def water_boxes(path):
+    """The bboxes of a WATER_FILTER export's water areas, by the
+    WATER_BOX_DEG squares they meet."""
+    index = {}
+    if path is None or not os.path.exists(path):
+        return index
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            feature = json.loads(line.lstrip('\x1e'))
+            if not is_water(feature.get('properties') or {}):
+                continue
+            box = bbox_of(feature['geometry'])
+            for key in squares_of(box):
+                index.setdefault(key, []).append(box)
+    return index
+
+
+def squares_of(box):
+    x0, y0, x1, y1 = box
+    for i in range(math.floor(x0 / WATER_BOX_DEG), math.floor(x1 / WATER_BOX_DEG) + 1):
+        for j in range(math.floor(y0 / WATER_BOX_DEG), math.floor(y1 / WATER_BOX_DEG) + 1):
+            yield i, j
+
+
+def drop_inland_buildings(src, dst, near, bounds, step, water=None):
     """Copies the export, leaving out buildings whose bbox covers no True cell
-    of near (see sources.near_sea)."""
+    of near (see sources.near_sea), and power lines that also meet no water
+    area's bbox in water (see water_boxes)."""
     minlon, _, _, maxlat = bounds
     nrows, ncols = near.shape
+    water = water or {}
     kept = dropped = 0
+
+    def near_sea(box):
+        x0, y0, x1, y1 = box
+        r0 = max(int((maxlat - y1) / step), 0)
+        r1 = min(int((maxlat - y0) / step), nrows - 1)
+        c0 = max(int((x0 - minlon) / step), 0)
+        c1 = min(int((x1 - minlon) / step), ncols - 1)
+        return r0 <= r1 and c0 <= c1 and near[r0 : r1 + 1, c0 : c1 + 1].any()
+
+    def meets_water(box):
+        return any(intersects(box, other) for key in squares_of(box) for other in water.get(key, ()))
+
     with open(src, encoding='utf-8') as fh, open(dst + '.part', 'w', encoding='utf-8') as out:
         for line in fh:
             feature = json.loads(line.lstrip('\x1e'))
-            if building_only(feature.get('properties') or {}):
-                x0, y0, x1, y1 = bbox_of(feature['geometry'])
-                r0 = max(int((maxlat - y1) / step), 0)
-                r1 = min(int((maxlat - y0) / step), nrows - 1)
-                c0 = max(int((x0 - minlon) / step), 0)
-                c1 = min(int((x1 - minlon) / step), ncols - 1)
-                if r0 > r1 or c0 > c1 or not near[r0 : r1 + 1, c0 : c1 + 1].any():
-                    dropped += 1
-                    continue
+            tags = feature.get('properties') or {}
+            box = bbox_of(feature['geometry'])
+            if building_only(tags) and not near_sea(box):
+                dropped += 1
+                continue
+            if tags.get('power') in POWER_LINES and not near_sea(box) and not meets_water(box):
+                dropped += 1
+                continue
             out.write(line)
             kept += 1
     os.replace(dst + '.part', dst)
