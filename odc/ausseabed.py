@@ -55,6 +55,13 @@ MAX_SEPARATION_M = 20.0
 TECSOU = {'multibeam': 'multi-beam', 'singlebeam': 'single-beam'}
 NOT_DEPTHS = re.compile(r'backscatter|intensity|_hs\.|hillshade', re.IGNORECASE)
 LABELLED_LAT = re.compile(r'_LAT_')
+# Register links that lead nowhere, and the archive Geoscience Australia's
+# catalogue gives for the same survey (eCat record 7c71d08e-aee2-4b98-92c3-1672aa817599).
+DATA_URL_FIXES = {
+    'https://files.ausseabed.gov.au/survey/KeppelBay-Bathymetry-1m-2004.zipnloads/KeppelBay-Bathymetry-1m-2004.zip': (
+        'https://files.ausseabed.gov.au/survey/Keppel%20Bay%20Bathymetry%202004%201m.zip'
+    ),
+}
 HEAD_THREADS = 8
 HEAD_ATTEMPTS = 4
 # Request timeout and rate limit: the archive is there, the server is busy.
@@ -135,6 +142,9 @@ def entries(features, bboxes):
     found = {}
     for feature in features:
         properties = feature['properties']
+        url = properties.get('DATA_URL')
+        if url in DATA_URL_FIXES:
+            properties = {**properties, 'DATA_URL': DATA_URL_FIXES[url]}
         if wanted(properties) or not feature.get('geometry'):
             continue
         bbox = geometry_bbox(feature['geometry'])
