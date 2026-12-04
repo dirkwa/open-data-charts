@@ -24,6 +24,8 @@
                                   data beyond them, if asked for
   dem/icgc_*.tif                  ICGC's Catalan coastal topobathymetric model on mean sea level,
                                   no data beyond it (odc.lat_model), if asked for
+  dem/rion_*.tif                  the University of Patras' 5 m multibeam model of the Rion-Antirion
+                                  strait on mean sea level (CC BY 4.0), no data beyond it, if asked for
   dem/ausseabed_*.tif             Geoscience Australia's AusBathyTopo models and NSW's 5 m model
                                   on LAT (CC BY 4.0, CC BY 3.0 AU), no data beyond them nor in deep
                                   water (odc.lat_model), if asked for
@@ -307,6 +309,15 @@ ICGC_RELEASE = 'icgc'
 ICGC_BOUNDS = (0.513995, 40.406269, 3.335166, 42.440739)
 # The chart grid, so a channel a few cells wide survives.
 ICGC_GRID = lat_model.Grid(GRID_STEP, 1)
+# The University of Patras' multibeam survey of the Rion-Antirion strait,
+# the sills between the Gulfs of Patras and Corinth, May 2019: a 5 m grid of
+# whole metres, negative under water, on mean sea level from Patras' tide
+# curves (Christodoulou et al. 2021, PANGAEA, CC BY 4.0). The strait's tide
+# is a few decimetres, so mean sea level lies close to the chart datum of
+# EMODnet's Mediterranean depths around it.
+RION_URL = 'https://download.pangaea.de/dataset/938342/files/MBES_Rion_Rubi_2020.tif'
+RION_BOUNDS = (21.714811, 38.249066, 21.8922, 38.37427)
+RION_GRID = lat_model.Grid(GRID_STEP, 1)
 # The Spanish Fisheries Secretariat's bathymetry of the continental shelf
 # (Batimetría de la Plataforma Continental, MAPA, CC BY 4.0): 5 m depth
 # contours from its multibeam surveys of the mainland and Balearic shelf,
@@ -1043,6 +1054,7 @@ def dem_grids(inputs):
         sorted(glob.glob(os.path.join(dem, 'emodnet_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'mapa_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'icgc_*.tif')))
+        + sorted(glob.glob(os.path.join(dem, 'rion_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ausseabed_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ddm_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'vaklodingen_*.tif')))
@@ -1886,6 +1898,21 @@ def fetch_icgc(bounds, target, tmp):
     os.remove(model)
 
 
+def fetch_rion(bounds, target, tmp):
+    """The survey's shoalest metre in each chart cell; the region's EMODnet
+    stands beyond it."""
+    minlon, minlat, maxlon, maxlat = RION_BOUNDS
+    covered = (max(bounds[0], minlon), max(bounds[1], minlat), min(bounds[2], maxlon), min(bounds[3], maxlat))
+    if covered[0] >= covered[2] or covered[1] >= covered[3]:
+        return
+    model = os.path.join(tmp, 'rion.tif')
+    save_url(RION_URL, model)
+    for s, w in RION_GRID.chunks(covered):
+        path = os.path.join(target, f'rion_{s:+03d}_{w:+04d}.tif')
+        lat_model.write_chunk(model, None, None, RION_GRID, s, w, path, depths=False, resample='max')
+    os.remove(model)
+
+
 def mapa_pages(bounds):
     """The contours reaching `bounds`, a page of the service at a time."""
     w, s, e, n = bounds
@@ -2010,6 +2037,9 @@ def fetch_dem(region, out):
                 continue
             if dem.get('source') == 'icgc':
                 fetch_icgc(fetch_bounds(region), target, tmp)
+                continue
+            if dem.get('source') == 'rion-antirion':
+                fetch_rion(fetch_bounds(region), target, tmp)
                 continue
             if dem.get('source') == 'mapa':
                 land = os.path.join(out, 'land.gpkg')

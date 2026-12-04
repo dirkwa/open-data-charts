@@ -811,6 +811,46 @@ def test_a_region_away_from_catalonia_fetches_no_catalan_model(monkeypatch, tmp_
     sources.fetch_icgc((10.0, 40.0, 12.0, 42.0), str(tmp_path), str(tmp_path))
 
 
+def test_the_rion_survey_keeps_the_shoalest_metre_of_each_chart_cell(tmp_path, monkeypatch):
+    import numpy as np
+    from osgeo import gdal, osr
+
+    from odc import lat_model
+
+    # The survey's 5 m grid of whole metres over the strait: a 60 m sill
+    # with a 52 m crest in every second row and column, and no data along
+    # its western edge, where EMODnet stands.
+    step_lon, step_lat = 0.0000576686, 0.0000446520
+    depths = np.full((600, 600), -60, dtype='int16')
+    depths[::2, ::2] = -52
+    depths[:, :20] = -9999
+    model = tmp_path / 'source.tif'
+    ds = gdal.GetDriverByName('GTiff').Create(str(model), 600, 600, 1, gdal.GDT_Int16)
+    ds.SetGeoTransform((21.75, step_lon, 0.0, 38.32, 0.0, -step_lat))
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(4326)
+    ds.SetProjection(srs.ExportToWkt())
+    ds.GetRasterBand(1).SetNoDataValue(-9999)
+    ds.GetRasterBand(1).WriteArray(depths)
+    ds = None
+    monkeypatch.setattr(sources, 'save_url', lambda url, path, **kw: shutil.copy(model, path))
+    target = tmp_path / 'dem'
+    target.mkdir()
+    sources.fetch_rion((21.08, 34.3, 31.66, 42.05), str(target), str(tmp_path))
+    assert sorted(p.name for p in target.iterdir()) == ['rion_+38_+021.tif']
+    out = gdal.Open(str(target / 'rion_+38_+021.tif')).ReadAsArray()
+    water = out[out != lat_model.NODATA]
+    assert water.size and set(np.unique(water)) <= {-52.0, -60.0}
+    # Only a cell that the survey's edge cuts to a sliver can miss its crest.
+    assert (water == -52.0).mean() > 0.95
+    assert not (tmp_path / 'rion.tif').exists()
+
+
+def test_a_region_away_from_the_strait_fetches_no_rion_survey(monkeypatch, tmp_path):
+    monkeypatch.setattr(sources, 'save_url', lambda url, path, **kw: pytest.fail('fetched'))
+    sources.fetch_rion((9.8, 34.3, 21.1, 39.9), str(tmp_path), str(tmp_path))
+
+
 def test_ausseabed_models_go_on_lat_newer_on_top_and_deep_chunks_left_to_etopo(monkeypatch, tmp_path):
     from osgeo import gdal
 
