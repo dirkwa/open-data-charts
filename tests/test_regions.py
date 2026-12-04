@@ -77,6 +77,11 @@ def test_every_region_names_its_extracts_and_dems():
             text.startswith(FTIA_NOTICE) for text in region.get('attribution', [])
         )
         assert ('vta-his' in region['sources']) == any(VTA_NOTICE in text for text in region.get('attribution', []))
+        assert ('emodnet-seagrass' in region['sources']) == any(
+            text.startswith('EMODnet Seabed Habitats (2025): Seagrass cover') for text in region.get('attribution', [])
+        )
+        # The product's Caribbean part is CC BY-NC.
+        assert 'emodnet-seagrass' not in region['sources'] or region['bbox'][0] > -30
         # The soundings come under the same notice, which then names the WMS they are read from.
         assert ('vta-his-depth' in region['sources']) == any(
             VTA_NOTICE in text and '/HIS/WMS' in text for text in region.get('attribution', [])

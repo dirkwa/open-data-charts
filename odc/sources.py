@@ -52,6 +52,8 @@
   aca/reefs_*.geojsonseq          Allen Coral Atlas reef geomorphology (CC BY 4.0), per 1-degree square
   aca-depth/depth_*.tif           Allen Coral Atlas satellite-derived bathymetry (CC BY 4.0), the
                                   1-degree squares the aca-depth release has (odc.aca_depth)
+  seagrass.geojsonseq             EMODnet Seabed Habitats' seagrass meadows of European waters
+                                  (CC BY 4.0), if asked for (odc.seagrass)
 
 Usage: python3 -m odc.sources <region.json> <out dir> [source ...]
 """
@@ -91,6 +93,7 @@ from odc import (
     lat_model,
     osm,
     rws_fis,
+    seagrass,
     seamarks,
     shom,
     vta_his,
@@ -2519,6 +2522,27 @@ def fetch_aca_depth(region, out):
     print('aca-depth:', sorted(assets), flush=True)
 
 
+def fetch_seagrass(region, out):
+    target = os.path.join(out, 'seagrass.geojsonseq')
+    if 'emodnet-seagrass' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        archive = os.path.join(tmp, 'seagrass.zip')
+        save_url(seagrass.URL, archive, timeout=1800)
+        # Read in place, the archive would be inflated again from the start
+        # for every feature the spatial filter seeks to.
+        stem = os.path.splitext(seagrass.SHAPEFILE)[0]
+        with zipfile.ZipFile(archive) as zf:
+            for name in zf.namelist():
+                if os.path.splitext(name)[0] == stem:
+                    zf.extract(name, tmp)
+        os.remove(archive)
+        count = seagrass.write(os.path.join(tmp, seagrass.SHAPEFILE), target, fetch_bounds(region))
+    print(f'seagrass: {count} meadows', flush=True)
+
+
 FETCHERS = {
     'wfs': fetch_wfs,
     'human-activities': fetch_human_activities,
@@ -2533,6 +2557,7 @@ FETCHERS = {
     'arcgis': fetch_arcgis,
     'aca': fetch_aca,
     'aca-depth': fetch_aca_depth,
+    'seagrass': fetch_seagrass,
 }
 
 

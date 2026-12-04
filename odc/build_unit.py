@@ -21,6 +21,7 @@ Sources (all open):
   - Gouvernement de la Nouvelle-Calédonie (Licence Ouverte): reef
     geomorphology (IRD / DINUM) and OBLIC coastal structures 2016 of Nouméa
   - Allen Coral Atlas reef geomorphology (CC BY 4.0)
+  - EMODnet Seabed Habitats seagrass cover (CC BY 4.0)
 None of it is meant for navigation.
 """
 
@@ -35,7 +36,7 @@ import time
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import chart, human_activities, osm, seamarks, vta_his
+from odc import chart, human_activities, osm, seagrass, seamarks, vta_his
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel
 
 gdal.UseExceptions()
@@ -1450,6 +1451,19 @@ def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
     return items
 
 
+def seagrass_areas(path, bbox, land_index):
+    """WEDKLP sea grass areas inside the box. Source maps overlap, so the
+    meadows are merged; their outlines meet OSM's coast only roughly, so
+    the land is cut out."""
+    bbox_geom = bbox_polygon(*bbox)
+    meadows = [g for g in (clip_to(geom, bbox_geom) for geom in seagrass.read(path, bbox)) if g is not None]
+    if not meadows:
+        return []
+    merged = multipolygon([g.MakeValid() for g in meadows]).UnionCascaded().MakeValid()
+    attrs = {'CATWED': seagrass.CATWED_SEA_GRASS, 'INFORM': seagrass.SOURCE}
+    return [(part, attrs, None) for part in polygon_parts(minus(merged, land_index)) if part.GetArea() >= MIN_AREA_DEG2]
+
+
 def dilate(mask, cells):
     out = mask.copy()
     for _ in range(cells):
@@ -1855,6 +1869,7 @@ def main():
     ap.add_argument('--deep-dem', nargs='*', help='ETOPO 2022 15 arc-second tiles, for deep water only')
     ap.add_argument('--nc-reefs', help='reef geomorphology GeoJSON (odc.sources)')
     ap.add_argument('--aca-reefs', help='directory of Allen Coral Atlas reef GeoJSONSeq squares (odc.sources)')
+    ap.add_argument('--seagrass', help='GeoJSONSeq of seagrass meadows (odc.seagrass)')
     ap.add_argument('--satellite-depth', nargs='*', help='satellite-derived bathymetry squares (odc.aca_depth)')
     ap.add_argument('--nc-structures', help='OBLIC coastal structures GeoJSON (odc.sources)')
     ap.add_argument('--chart', help='directory of chart object layers (odc.chart); they replace the computed depths')
@@ -1976,6 +1991,9 @@ def main():
         land_index = tiled_parts(land, args.bbox)
         reefs = build_reefs(args.nc_reefs, args.aca_reefs, osm_reefs, land_index, bbox_geom)
         layers.setdefault('OBSTRN', []).extend(submerge_reefs(reefs, layers.get('DEPARE', [])))
+    if args.seagrass:
+        step('Seagrass meadows')
+        layers.setdefault('WEDKLP', []).extend(seagrass_areas(args.seagrass, args.bbox, tiled_parts(land, args.bbox)))
     if osm_items:
         step('Buildings near the sea')
         layers.setdefault('BUISGL', []).extend(osm_buildings(osm_items, land_cells, args.bbox))

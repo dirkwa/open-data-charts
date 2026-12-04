@@ -36,6 +36,16 @@ Shom's soundings in the Tuamotus its median reads 1 to 4 m too deep,
 depending on the depth, and single readings differ more. The index marks
 the water as satellite-derived.
 
+The European regions chart seagrass meadows as sea grass areas from
+EMODnet Seabed Habitats' seagrass cover product, which collates national
+and research habitat maps: Posidonia oceanica meadows along the French,
+Italian, Greek and Cypriot coasts, Zostera beds in the United Kingdom,
+Ireland, France, Norway, Germany and Denmark. Dead Posidonia matte is left
+out, and so are the product's UNEP-WCMC polygons, which may not be used
+commercially. The maps were made by different surveys over decades, from
+satellite images to diver transects, so coverage is uneven and outlines are
+approximate; where a coast has no meadow charted, none may have been mapped.
+
 The United Kingdom (the Isles of Scilly and Land's End, England and Wales
 with the Irish Sea, and Scotland with Northern Ireland and North East
 England) is built for coasts without Shom data: its depths come from the

@@ -89,6 +89,22 @@ the reef flats, reef crests, patch reefs, back-reef slopes and shallow
 lagoons of the regions whose file lists `allen-coral-atlas`, where a finer
 reef map has none. Outlines are approximate.
 
+## EMODnet Seabed Habitats
+
+Seagrass cover (Essential Ocean Variable) in Europe and the Caribbean,
+version 2025, metadata `39746d9c-4220-425c-bc26-7cb3056c36a5`, downloaded
+from `https://files.emodnet-seabedhabitats.eu/data/SeagrassBeds_EOV_2025.zip`.
+Its European subset is under Creative Commons Attribution 4.0 International
+(CC BY 4.0); its Caribbean subset and every polygon from UNEP-WCMC's Global
+Distribution of Seagrasses (map ids starting `WC`) are CC BY-NC 4.0 and are
+not used. Attribution: "EMODnet Seabed Habitats (2025): Seagrass cover
+(Essential Ocean Variable) in Europe, version 2025, contains information
+sourced from multiple organisations through EMODnet Seabed Habitats, CC BY
+4.0 (https://creativecommons.org/licenses/by/4.0/)". Modified: dead
+Posidonia matte left out, outlines simplified, merged and cut back to the
+OpenStreetMap coast. Gives the sea grass areas of the European regions whose
+file lists `emodnet-seagrass`.
+
 ## NOAA NCEI ETOPO 2022
 
 NOAA National Centers for Environmental Information, 2022: ETOPO 2022

@@ -124,6 +124,10 @@ the index and the docs say so.
 - `odc/aca_depth.py`: an Allen Coral Atlas download package's satellite-derived
   bathymetry, cut into 1-degree squares on the chart grid for the release
   `aca-depth`.
+- `odc/seagrass.py`: EMODnet Seabed Habitats' seagrass cover of European
+  waters (CC BY 4.0; its CC BY-NC UNEP-WCMC polygons left out), for regions
+  listing `emodnet-seagrass`, merged into sea grass areas (`WEDKLP`,
+  `CATWED` 3) with the land cut out.
 - `odc/units.py`: which units a region has (those with land or model data)
   and each unit's version, a hash of the builder and of every input reaching
   the unit's build box.
