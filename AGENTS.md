@@ -146,6 +146,9 @@ the index and the docs say so.
 - `odc/overview.py` and `overviews/<id>.json`: a sea's overview chart,
   zooms 4 to 8, made from the z9 tiles of its regions' published units.
 - `odc/index.py`: the published index, coverage and the retirement ledger.
+- `odc/publish_check.py`: the check a build passes before publishing: every
+  built unit has all zooms, land or depth areas and at least half the size
+  it replaces, and few published units leave the region.
 - `schema/open-data-index.schema.json` and `docs/index-format.md`: the
   index contract. `docs/pipeline.md`: pipeline notes and measurements.
 - `builder/Dockerfile`: the build runtime, the charts-toolbox image
@@ -159,7 +162,8 @@ the index and the docs say so.
 - `build-units.yml` (daily, one region a day in turn, once all of the
   region's surveys are mirrored): plans the units whose version changed, builds
   them in a matrix and, when publishing is on (`ODC_PUBLISH` or a manual
-  run with `publish`), uploads them to `units-<region>-<0-f>` (by the
+  run with `publish`) and the publish check passes (a manual run with `force`
+  publishes anyway), uploads them to `units-<region>-<0-f>` (by the
   version's first hex digit) and deploys the index to Pages.
 - `aca-depth.yml` (manual, with the link of an Allen Coral Atlas download
   package): adds the package's satellite depths to the `aca-depth` release.

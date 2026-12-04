@@ -22,6 +22,10 @@ on:
         description: Upload the units and publish the index
         type: boolean
         default: false
+      force:
+        description: Publish even where the publish check finds shrunken, empty or dropped units
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -196,6 +200,17 @@ jobs:
           merge-multiple: true
       - name: Build the builder image
         run: docker build -f builder/Dockerfile -t odc-builder .
+      # Before any upload: a source that answered with nothing fails no fetch.
+      - name: Check the build before publishing
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          old=-
+          [ -f old/open-data-index.json ] && old=old/open-data-index.json
+          mkdir -p built
+          # shellcheck disable=SC2086 # FORCE is empty or one flag
+          docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src \
+            odc-builder python3 -m odc.publish_check plan.json built "$old" $FORCE
       - name: Upload the new units
         run: |
           shopt -s nullglob
