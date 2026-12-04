@@ -178,6 +178,8 @@ def test_a_bridge_signed_with_its_fairway_s_name_takes_the_register_s_name_near_
         # A sign's own name stands where the register names nothing.
         'ftia-bridge.sign-4': 'Sattisilta',
     }
+    # The fairway's name is read from its label with or without the link.
+    assert ftia.sign_name({'nimifi': 'Herttoniemen väylä', 'vaylan_nimi': '[ 4860 : Herttoniemen väylä]'}) is None
 
 
 def test_a_bridge_far_from_any_line_is_a_disk_round_it():

@@ -115,7 +115,6 @@ FILTERS = {
     + ' OR '.join(f"kayttotarkoitukset_nimi LIKE '%{use}%'" for use in NAMING_USES)
     + '))',
 }
-FAIRWAY_NAME = re.compile(r'^\[\d+:\s*(.*?)\]\(')
 # Signs and register entries this close are one bridge, held to the lowest
 # clearance any of them states.
 SAME_BRIDGE_M = 150.0
