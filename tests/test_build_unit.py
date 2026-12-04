@@ -716,7 +716,10 @@ def test_osm_lock_gates_weirs_and_dams_are_charted_in_water_where_no_other_sourc
         ({'waterway': 'weir'}, ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.02, 5.021 52.02)')),
         ({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.07 52.07, 5.08 52.07)')),  # on land
         ({'waterway': 'canal'}, ogr.CreateGeometryFromWkt('LINESTRING (5.01 52.04, 5.02 52.04)')),
+        ({'waterway': 'lock_gate', 'seamark:type': 'gate'}, ogr.CreateGeometryFromWkt('POINT (5.02 52.03)')),
     ]
+    # Without the seamarks the seamark-tagged gate is charted here.
+    assert len(osm_water_structures(items, water, layers, box, with_seamarks=False)['GATCON']) == 2
     found = osm_water_structures(items, water, layers, box)
     assert [(objl, [a.get('CATGAT') or a.get('CATDAM') for _, a, _ in items]) for objl, items in found.items()] == [
         ('GATCON', ['4']),

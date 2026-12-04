@@ -30,6 +30,9 @@ POWER_LINES = ('line', 'minor_line')
 # Lock gates, weirs and dams are kept only where they may meet water: most
 # dams and weirs stand on streams far from it.
 WATER_STRUCTURES = {'lock_gate', 'weir', 'dam'}
+# A structure this close to water stands in it, a gate at a canal's mapped
+# edge included.
+WATER_REACH_DEG = 0.0002
 WATER_BOX_DEG = 0.1
 # Kept apart from the filter above: only regions without Shom's aids to
 # navigation chart them (odc.seamarks).
@@ -128,6 +131,8 @@ def drop_inland_buildings(src, dst, near, bounds, step, water=None):
         return r0 <= r1 and c0 <= c1 and near[r0 : r1 + 1, c0 : c1 + 1].any()
 
     def meets_water(box):
+        x0, y0, x1, y1 = box
+        box = (x0 - WATER_REACH_DEG, y0 - WATER_REACH_DEG, x1 + WATER_REACH_DEG, y1 + WATER_REACH_DEG)
         return any(intersects(box, other) for key in squares_of(box) for other in water.get(key, ()))
 
     with open(src, encoding='utf-8') as fh, open(dst + '.part', 'w', encoding='utf-8') as out:

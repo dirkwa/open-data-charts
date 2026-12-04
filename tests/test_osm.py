@@ -209,6 +209,8 @@ def test_weirs_and_dams_are_kept_only_where_they_may_meet_water(tmp_path):
         structure('lock_gate', 'coast', 0.0505, 0.05),
         structure('weir', 'lake', 0.082, 0.021),
         structure('dam', 'stream', 0.09, 0.09),
+        # Beside the lake's mapped edge, within the builder's reach.
+        structure('lock_gate', 'lake edge', 0.0851, 0.0251),
     ]
     src = tmp_path / 'in.geojsonseq'
     src.write_text(''.join(json.dumps(f) + '\n' for f in features))
@@ -217,4 +219,4 @@ def test_weirs_and_dams_are_kept_only_where_they_may_meet_water(tmp_path):
         str(src), str(tmp_path / 'out.geojsonseq'), near, BOUNDS, sources.NEAR_SEA_STEP, water
     )
     out = [json.loads(line)['properties']['name'] for line in (tmp_path / 'out.geojsonseq').read_text().splitlines()]
-    assert (kept, dropped, out) == (2, 1, ['coast', 'lake'])
+    assert (kept, dropped, out) == (3, 1, ['coast', 'lake', 'lake edge'])

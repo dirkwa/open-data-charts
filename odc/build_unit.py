@@ -147,8 +147,7 @@ WATER_STRUCTURES = {
     'weir': ('DAMCON', 'CATDAM', '1'),
     'dam': ('DAMCON', 'CATDAM', '2'),
 }
-# A structure this close to water stands in it, a gate at a canal's mapped
-# edge included; one this close to another source's is that one.
+# A structure this close to another source's is that one.
 SAME_STRUCTURE_DEG = 0.0002
 # Buildings (BUISGL) and land relief (LNDELV) are S-52 display category
 # "Other": Freeboard-SK 3.5 does not draw them yet; they are in the chart
@@ -1375,20 +1374,21 @@ def osm_power_lines(osm_items, water, uncharted, bbox_geom):
     return out
 
 
-def osm_water_structures(osm_items, water, layers, bbox_geom):
+def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True):
     """Lock gates (GATCON), weirs and dams (DAMCON) from OSM's waterway tags
     that meet water, giving way to one another source charts within
-    SAME_STRUCTURE_DEG: OpenSeaMap's gates and a chart's."""
+    SAME_STRUCTURE_DEG: OpenSeaMap's gates and a chart's. One tagged as a
+    seamark is charted with the seamarks when the unit charts them."""
     uncharted = seamarks.outlined_in(layers)
     charted = {objl: [geom for geom, _, _ in layers.get(objl, ())] for objl in ('GATCON', 'DAMCON')}
     out = {}
     for t, geom in osm_items:
         found = WATER_STRUCTURES.get(t.get('waterway'))
-        if found is None or 'seamark:type' in t:
+        if found is None or (with_seamarks and 'seamark:type' in t):
             continue
         objl, attr, value = found
         geom = clip_to(geom, bbox_geom)
-        if geom is None or not geom.Buffer(SAME_STRUCTURE_DEG).Intersects(water):
+        if geom is None or not geom.Buffer(osm.WATER_REACH_DEG).Intersects(water):
             continue
         if geom.GetDimension() == 0:
             if any(geom.Distance(other) <= SAME_STRUCTURE_DEG for other in charted[objl]):
@@ -2150,7 +2150,7 @@ def main():
         found = osm_power_lines(osm_items, water, seamarks.outlined_in(layers), bbox_geom)
         layers.setdefault('CBLOHD', []).extend(found)
         step('OSM lock gates, weirs and dams')
-        for objl, items in osm_water_structures(osm_items, water, layers, bbox_geom).items():
+        for objl, items in osm_water_structures(osm_items, water, layers, bbox_geom, bool(args.seamarks)).items():
             layers.setdefault(objl, []).extend(items)
     if args.nc_structures:
         step('OBLIC coastal structures')
