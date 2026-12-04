@@ -157,6 +157,10 @@ REEF_SRC = (
 )
 ACA_SRC = 'Allen Coral Atlas (CC BY 4.0), mapped from satellite imagery, position approximate'
 SDB_SRC = 'Allen Coral Atlas satellite-derived bathymetry (CC BY 4.0), unsurveyed, depth band approximate'
+DEP_SDB_SRC = (
+    'Digital Earth Pacific satellite-derived bathymetry (Pacific Community, CC BY 4.0), '
+    'unsurveyed, depth band approximate'
+)
 
 WRECK_QUASOU = {
     'brassiage minimal connu': '6',  # least depth known
@@ -899,11 +903,19 @@ def min_ring_length(valdco):
     return DEPCNT_MIN_RING[-1][1]
 
 
-# Satellite-derived bathymetry reads deep: against Shom soundings in the
-# Tuamotus the true depth's 5th percentile is ~1.5 m at SDB < 4 m, ~3 m at
-# 4-8 m and ~5 m beyond. Each band starts at that depth. Deeper than that the
-# satellite cannot tell 8 m from 20 m.
-SATELLITE_BANDS = ((4, 0.0, 2.0), (8, 2.0, 5.0), (None, 5.0, None))  # SDB m, DRVAL1, DRVAL2
+# Satellite-derived bathymetry reads deep, so each source has its own SDB
+# limits (m) for the bands. Allen Coral Atlas, against Shom soundings in the
+# Tuamotus: the true depth's 5th percentile is ~1.5 m at SDB < 4 m, ~3 m at
+# 4-8 m and ~5 m beyond. Digital Earth Pacific, against Shom soundings at
+# Noumea and Tahanea: SDB under 6 m can be drying ground, and the true
+# depth's 1st percentile reaches 2 m only at SDB 8 m and 5 m at 12 m.
+# Each band starts at that depth. Deeper than that the satellite cannot
+# tell 8 m from 20 m.
+SATELLITE_BANDS = ((0.0, 2.0), (2.0, 5.0), (5.0, None))  # DRVAL1, DRVAL2
+SATELLITE_SOURCES = {  # input directory: (SDB upper limit of each band but the last, INFORM)
+    'aca-depth': ((4, 8), SDB_SRC),
+    'dep-depth': ((8, 12), DEP_SDB_SRC),
+}
 SATELLITE_MIN_CELLS = 6
 # In the deepest band the satellite's noise draws thousands of specks that
 # tell a skipper nothing: there, only patches of about 100 m across stay.
@@ -911,44 +923,63 @@ SATELLITE_DEEP_BAND = 3
 SATELLITE_DEEP_MIN_CELLS = 50  # ~1200 m2; a lone pixel is noise, a 40 m bommie is not
 
 
+def satellite_source(path):
+    source = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    if source not in SATELLITE_SOURCES:
+        raise ValueError(f'{path}: not in the directory of a satellite depth source ({", ".join(SATELLITE_SOURCES)})')
+    return source
+
+
 def satellite_bands(sdb_paths, bbox):
-    """Chart-grid cells numbered by their SATELLITE_BANDS index + 1 (0: no
-    satellite depth), or None. The squares (odc.aca_depth) are on the chart
-    grid already, in metres."""
+    """(bands, origin) on the chart grid, or None: bands numbers each cell by
+    its SATELLITE_BANDS index + 1 (0: no satellite depth), origin by the
+    index in SATELLITE_SOURCES of the source it comes from. Where sources
+    overlap, the shallower band wins. The squares (odc.aca_depth,
+    odc.dep_depth) are on the chart grid already, in metres, each source's
+    in its own directory."""
     minlon, minlat, maxlon, maxlat = bbox
-    squares = []
+    by_source = {}
     for path in sdb_paths or []:
         ds = gdal.Open(path)
         x0, dx, _, y0, _, dy = ds.GetGeoTransform()
         if x0 < maxlon and x0 + dx * ds.RasterXSize > minlon and y0 > minlat and y0 + dy * ds.RasterYSize < maxlat:
-            squares.append(square_bands(ds))
-    if not squares:
+            source = satellite_source(path)
+            by_source.setdefault(source, []).append(square_bands(ds, SATELLITE_SOURCES[source][0]))
+    if not by_source:
         return None
     ncols, nrows, _ = chart_grid(bbox)
-    ds = gdal.Warp(
-        '',
-        squares,
-        format='MEM',
-        outputBounds=list(bbox),
-        width=ncols,
-        height=nrows,
-        resampleAlg='nearest',
-        srcNodata=0,
-        dstNodata=0,
-        outputType=gdal.GDT_Byte,
-    )
-    bands = ds.GetRasterBand(1).ReadAsArray()
-    return bands if bands.any() else None
+    bands = np.zeros((nrows, ncols), np.uint8)
+    origin = np.zeros((nrows, ncols), np.uint8)
+    for index, source in enumerate(SATELLITE_SOURCES):
+        if source not in by_source:
+            continue
+        ds = gdal.Warp(
+            '',
+            by_source[source],
+            format='MEM',
+            outputBounds=list(bbox),
+            width=ncols,
+            height=nrows,
+            resampleAlg='nearest',
+            srcNodata=0,
+            dstNodata=0,
+            outputType=gdal.GDT_Byte,
+        )
+        these = ds.GetRasterBand(1).ReadAsArray()
+        wins = (these > 0) & ((bands == 0) | (these < bands))
+        bands[wins] = these[wins]
+        origin[wins] = index
+    return (bands, origin) if bands.any() else None
 
 
-def square_bands(ds):
+def square_bands(ds, limits):
     """A whole square's cells in bands, specks removed. Sieving the whole
     square, never a unit's box, gives every unit the same band in a cell."""
     gt = ds.GetGeoTransform()
     sdb = ds.GetRasterBand(1).ReadAsArray()
     bands = np.zeros(sdb.shape, np.uint8)
     lower = 0
-    for i, (upper, _, _) in enumerate(SATELLITE_BANDS):
+    for i, upper in enumerate((*limits, None)):
         cells = sdb > lower if upper is None else (sdb > lower) & (sdb <= upper)
         bands[cells] = i + 1
         lower = upper
@@ -1089,18 +1120,23 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
     gt = ds.GetGeoTransform()
     covered = ogr.Geometry(ogr.wkbMultiPolygon)
     if satellite is not None:
-        for i, (_, drval1, drval2) in enumerate(SATELLITE_BANDS):
-            area = gap_polygons(gaps & (satellite == i + 1), gt, water).Difference(covered)
-            attrs = {'DRVAL1': drval1, 'INFORM': SDB_SRC}
-            if drval2 is not None:
-                attrs['DRVAL2'] = drval2
-            # Only what is drawn: a dropped sliver stays unsurveyed.
-            drawn = ogr.Geometry(ogr.wkbMultiPolygon)
-            for part in polygon_parts(area):
-                if part.GetArea() >= MIN_AREA_DEG2:
-                    depare.append((part, attrs))
-                    drawn.AddGeometry(part)
-            covered = covered.Union(drawn)
+        bands, origin = satellite
+        for i, (drval1, drval2) in enumerate(SATELLITE_BANDS):
+            for index, (_, inform) in enumerate(SATELLITE_SOURCES.values()):
+                cells = gaps & (bands == i + 1) & (origin == index)
+                if not cells.any():
+                    continue
+                area = gap_polygons(cells, gt, water).Difference(covered)
+                attrs = {'DRVAL1': drval1, 'INFORM': inform}
+                if drval2 is not None:
+                    attrs['DRVAL2'] = drval2
+                # Only what is drawn: a dropped sliver stays unsurveyed.
+                drawn = ogr.Geometry(ogr.wkbMultiPolygon)
+                for part in polygon_parts(area):
+                    if part.GetArea() >= MIN_AREA_DEG2:
+                        depare.append((part, attrs))
+                        drawn.AddGeometry(part)
+                covered = covered.Union(drawn)
     unsare = [(p, {}) for p in polygon_parts(unsurveyed(gaps, narrow, gt, water, inland, covered))]
     return depare, depcnt, unsare
 
@@ -1786,7 +1822,7 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     land_cells = land_mask(land, args.bbox)
     from_model = gdal.Open(os.path.join(args.work, 'dem_grid.tif')).ReadAsArray() != NODATA
     satellite = satellite_bands(args.satellite_depth, args.bbox)
-    in_sdb = None if satellite is None else satellite > 0
+    in_sdb = None if satellite is None else satellite[0] > 0
     quality, used = depth_quality(
         entries, rank, from_survey, from_model, land_cells, box, unit, from_deep, in_sdb, charted
     )
@@ -1870,7 +1906,11 @@ def main():
     ap.add_argument('--nc-reefs', help='reef geomorphology GeoJSON (odc.sources)')
     ap.add_argument('--aca-reefs', help='directory of Allen Coral Atlas reef GeoJSONSeq squares (odc.sources)')
     ap.add_argument('--seagrass', help='GeoJSONSeq of seagrass meadows (odc.seagrass)')
-    ap.add_argument('--satellite-depth', nargs='*', help='satellite-derived bathymetry squares (odc.aca_depth)')
+    ap.add_argument(
+        '--satellite-depth',
+        nargs='*',
+        help='satellite-derived bathymetry squares (odc.aca_depth, odc.dep_depth), each source in its own directory',
+    )
     ap.add_argument('--nc-structures', help='OBLIC coastal structures GeoJSON (odc.sources)')
     ap.add_argument('--chart', help='directory of chart object layers (odc.chart); they replace the computed depths')
     ap.add_argument('--work', required=True)
