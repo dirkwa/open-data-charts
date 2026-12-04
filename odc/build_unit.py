@@ -923,6 +923,10 @@ SATELLITE_DEEP_BAND = 3
 SATELLITE_DEEP_MIN_CELLS = 50  # ~1200 m2; a lone pixel is noise, a 40 m bommie is not
 
 
+# origin, from satellite_bands, numbers a cell's source by its place here.
+SATELLITE_ORDER = tuple(SATELLITE_SOURCES)
+
+
 def satellite_source(path):
     source = os.path.basename(os.path.dirname(os.path.abspath(path)))
     if source not in SATELLITE_SOURCES:
@@ -933,7 +937,7 @@ def satellite_source(path):
 def satellite_bands(sdb_paths, bbox):
     """(bands, origin) on the chart grid, or None: bands numbers each cell by
     its SATELLITE_BANDS index + 1 (0: no satellite depth), origin by the
-    index in SATELLITE_SOURCES of the source it comes from. Where sources
+    index in SATELLITE_ORDER of the source it comes from. Where sources
     overlap, the shallower band wins. The squares (odc.aca_depth,
     odc.dep_depth) are on the chart grid already, in metres, each source's
     in its own directory."""
@@ -950,7 +954,7 @@ def satellite_bands(sdb_paths, bbox):
     ncols, nrows, _ = chart_grid(bbox)
     bands = np.zeros((nrows, ncols), np.uint8)
     origin = np.zeros((nrows, ncols), np.uint8)
-    for index, source in enumerate(SATELLITE_SOURCES):
+    for index, source in enumerate(SATELLITE_ORDER):
         if source not in by_source:
             continue
         ds = gdal.Warp(
@@ -1122,7 +1126,8 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
     if satellite is not None:
         bands, origin = satellite
         for i, (drval1, drval2) in enumerate(SATELLITE_BANDS):
-            for index, (_, inform) in enumerate(SATELLITE_SOURCES.values()):
+            for index, source in enumerate(SATELLITE_ORDER):
+                inform = SATELLITE_SOURCES[source][1]
                 cells = gaps & (bands == i + 1) & (origin == index)
                 if not cells.any():
                     continue

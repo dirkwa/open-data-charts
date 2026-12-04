@@ -13,6 +13,7 @@ from odc.build_unit import (  # noqa: E402
     GRID_STEP,
     NODATA,
     SATELLITE_BANDS,
+    SATELLITE_ORDER,
     SDB_SRC,
     bbox_polygon,
     build_depths,
@@ -92,6 +93,8 @@ def test_overlapping_tiles_keep_the_shoaler_depth_and_old_squares_go(tmp_path):
     out = tmp_path / 'dep-depth'
     out.mkdir()
     (out / square_name(-30, -150)).write_text('stale')
+    (out / '.run-killed').mkdir()
+    (out / '.run-killed' / 'tile.tif').write_text('left behind')
     names = dep_depth.cut(tiles(a, b), str(out), copy)
     assert sorted(p.name for p in out.iterdir()) == names
     ds = gdal.Open(str(out / names[0]))
@@ -137,20 +140,20 @@ def square(tmp_path, source, metres):
 def test_pacific_depths_start_a_band_only_where_the_ground_cannot_be_shallower(tmp_path, metres, band):
     bands, origin = satellite_bands([square(tmp_path, 'dep-depth', metres)], BBOX)
     assert set(np.unique(bands)) == {band}
-    assert set(np.unique(origin)) == {1}
+    assert set(np.unique(origin)) == {SATELLITE_ORDER.index('dep-depth')}
 
 
 def test_the_atlas_keeps_its_own_limits(tmp_path):
     bands, origin = satellite_bands([square(tmp_path, 'aca-depth', 7)], BBOX)
     assert set(np.unique(bands)) == {2}
-    assert set(np.unique(origin)) == {0}
+    assert set(np.unique(origin)) == {SATELLITE_ORDER.index('aca-depth')}
 
 
 def test_where_sources_overlap_the_shallower_band_wins(tmp_path):
     paths = [square(tmp_path, 'aca-depth', 7), square(tmp_path, 'dep-depth', 7)]
     bands, origin = satellite_bands(paths, BBOX)
     assert set(np.unique(bands)) == {1}
-    assert set(np.unique(origin)) == {1}
+    assert set(np.unique(origin)) == {SATELLITE_ORDER.index('dep-depth')}
 
 
 def test_a_square_outside_a_source_directory_is_refused(tmp_path):
@@ -164,8 +167,8 @@ def test_each_depth_area_names_its_source(tmp_path):
     grid = str(tmp_path / 'depth.tif')
     gdal.Translate(grid, mem_raster(np.full((nrows, ncols), NODATA, np.float32), gt))
     bands = np.full((nrows, ncols), 1, np.uint8)
-    origin = np.zeros_like(bands)
-    origin[:, ncols // 2 :] = 1
+    origin = np.full_like(bands, SATELLITE_ORDER.index('aca-depth'))
+    origin[:, ncols // 2 :] = SATELLITE_ORDER.index('dep-depth')
     water = bbox_polygon(*box.bbox)
     depare, _, _ = build_depths(grid, box, water, np.zeros_like(bands, bool), (bands, origin))
     assert {a['INFORM'] for _, a in depare} == {SDB_SRC, DEP_SDB_SRC}

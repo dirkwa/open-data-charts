@@ -120,7 +120,12 @@ def cut(tiles, out_dir, fetch):
                 write_square(staged, data, south, west)
             os.remove(path)
         for stale in set(os.listdir(out_dir)) - squares - {os.path.basename(staging)}:
-            os.remove(os.path.join(out_dir, stale))
+            # A run killed midway leaves its staging directory behind.
+            stale = os.path.join(out_dir, stale)
+            if os.path.isdir(stale):
+                shutil.rmtree(stale)
+            else:
+                os.remove(stale)
         for name in squares:
             os.replace(os.path.join(staging, name), os.path.join(out_dir, name))
         return sorted(squares)
