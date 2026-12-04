@@ -632,7 +632,7 @@ def test_nonna_asks_for_nonna_10_only_where_nonna_100_has_data(monkeypatch, tmp_
     assert heights[0, -1] == -12.0
 
 
-def test_nonna_waits_out_a_service_that_is_down_and_then_stops_the_region(monkeypatch, tmp_path):
+def test_nonna_waits_out_a_service_that_is_down_or_refuses_and_then_stops_the_region(monkeypatch, tmp_path):
     import http.client
     import urllib.error
 
@@ -646,6 +646,10 @@ def test_nonna_waits_out_a_service_that_is_down_and_then_stops_the_region(monkey
         answer = answers.pop(0)
         if answer == 'cut':
             raise http.client.IncompleteRead(b'', 1000)
+        if answer == 'refused':
+            raise urllib.error.HTTPError(url, 403, 'Forbidden', {}, None)
+        if answer == 'bad':
+            raise urllib.error.HTTPError(url, 400, 'Bad Request', {}, None)
         if not answer:
             raise urllib.error.HTTPError(url, 503, 'Service Unavailable', {}, None)
         ds = gdal.GetDriverByName('GTiff').Create(path, 4, 4, 1, gdal.GDT_Float32)
@@ -656,8 +660,12 @@ def test_nonna_waits_out_a_service_that_is_down_and_then_stops_the_region(monkey
 
     monkeypatch.setattr(sources, 'save_url', save_url)
     path = str(tmp_path / 'nonna.tif')
-    answers[:] = [False, 'cut', True]
+    answers[:] = [False, 'cut', 'refused', True]
     assert sources.nonna_coverage('100', (-124.0, 49.0, -123.0, 50.0), path, wait=0).all()
+    # Any other refusal would get the same answer again.
+    answers[:] = ['bad', True]
+    with pytest.raises(urllib.error.HTTPError):
+        sources.nonna_coverage('100', (-124.0, 49.0, -123.0, 50.0), path, wait=0)
     answers[:] = [False] * sources.NONNA_ATTEMPTS
     with pytest.raises(sources.ServiceDown, match='not built'):
         sources.nonna_coverage('100', (-124.0, 49.0, -123.0, 50.0), path, wait=0)
