@@ -2225,7 +2225,7 @@ def fetch_osm(region, out):
         target = os.path.join(out, 'osm.geojsonseq')
         water = osm.water_boxes(os.path.join(out, 'water.geojsonseq'))
         kept, dropped = osm.drop_inland_buildings(exported, target, near, bounds, NEAR_SEA_STEP, water)
-        print(f'osm: {kept} features kept, {dropped} inland buildings and power lines dropped', flush=True)
+        print(f'osm: {kept} features kept, {dropped} inland buildings, power lines, weirs and dams dropped', flush=True)
 
 
 def seamark_filter_of(region):

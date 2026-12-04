@@ -22,10 +22,14 @@ OSMIUM_FILTER = (
     'w/building',
     'r/building',
     'w/power=line,minor_line',
+    'nw/waterway=lock_gate,weir,dam',
 )
 # Overhead power lines are kept only where they may cross water: most of a
 # country's grid runs over land.
 POWER_LINES = ('line', 'minor_line')
+# Lock gates, weirs and dams are kept only where they may meet water: most
+# dams and weirs stand on streams far from it.
+WATER_STRUCTURES = {'lock_gate', 'weir', 'dam'}
 WATER_BOX_DEG = 0.1
 # Kept apart from the filter above: only regions without Shom's aids to
 # navigation chart them (odc.seamarks).
@@ -75,6 +79,7 @@ def is_area(tags, from_relation):
         or tags.get('area') == 'yes'
         or tags.get('natural') == 'reef'
         or tags.get('man_made') in AREA_MAN_MADE
+        or tags.get('waterway') == 'dam'
         or tags.get('seamark:type') in SEAMARK_AREAS
         or tags.get('landuse') == 'aquaculture'
         or 'building' in tags
@@ -107,8 +112,8 @@ def squares_of(box):
 
 def drop_inland_buildings(src, dst, near, bounds, step, water=None):
     """Copies the export, leaving out buildings whose bbox covers no True cell
-    of near (see sources.near_sea), and power lines that also meet no water
-    area's bbox in water (see water_boxes)."""
+    of near (see sources.near_sea), and power lines, lock gates, weirs and
+    dams that also meet no water area's bbox in water (see water_boxes)."""
     minlon, _, _, maxlat = bounds
     nrows, ncols = near.shape
     water = water or {}
@@ -133,7 +138,8 @@ def drop_inland_buildings(src, dst, near, bounds, step, water=None):
             if building_only(tags) and not near_sea(box):
                 dropped += 1
                 continue
-            if tags.get('power') in POWER_LINES and not near_sea(box) and not meets_water(box):
+            in_water = tags.get('power') in POWER_LINES or tags.get('waterway') in WATER_STRUCTURES
+            if in_water and not near_sea(box) and not meets_water(box):
                 dropped += 1
                 continue
             out.write(line)

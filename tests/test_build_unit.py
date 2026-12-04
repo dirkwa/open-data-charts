@@ -25,6 +25,7 @@ from odc.build_unit import (  # noqa: E402
     model_soundings,
     osm_bridges,
     osm_power_lines,
+    osm_water_structures,
     prepare_dem,
     sounding_squares,
     submerge_reefs,
@@ -703,3 +704,22 @@ def test_osm_power_lines_are_charted_over_water_where_no_other_source_has_them()
     [(geom, attrs, _)] = osm_power_lines(items, water, uncharted, box)
     assert attrs == {'CATCBL': 1, 'INFORM': 'OpenStreetMap contributors (ODbL)', 'OBJNAM': 'Strait'}
     assert geom.Length() == pytest.approx(0.01)
+
+
+def test_osm_lock_gates_weirs_and_dams_are_charted_in_water_where_no_other_source_has_them():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    layers = {'GATCON': [(ogr.CreateGeometryFromWkt('POINT (5.03 52.03)'), {}, None)]}
+    items = [
+        ({'waterway': 'lock_gate', 'name': 'Buitenhoofd'}, ogr.CreateGeometryFromWkt('POINT (5.01 52.01)')),
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('POINT (5.0301 52.03)')),  # charted already
+        ({'waterway': 'weir'}, ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.02, 5.021 52.02)')),
+        ({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.07 52.07, 5.08 52.07)')),  # on land
+        ({'waterway': 'canal'}, ogr.CreateGeometryFromWkt('LINESTRING (5.01 52.04, 5.02 52.04)')),
+    ]
+    found = osm_water_structures(items, water, layers, box)
+    assert [(objl, [a.get('CATGAT') or a.get('CATDAM') for _, a, _ in items]) for objl, items in found.items()] == [
+        ('GATCON', ['4']),
+        ('DAMCON', ['1']),
+    ]
+    assert found['GATCON'][0][1]['OBJNAM'] == 'Buitenhoofd'

@@ -140,6 +140,16 @@ STRUCTURE_MINZOOM = 13
 # lies over water: one that only touches the shore crosses none.
 MIN_BRIDGE_WATER_DEG2 = 1e-9
 POWER_CABLE = 1
+# OSM waterway -> (class, category attribute, value): a lock gate (CATGAT 4),
+# a weir (CATDAM 1) and a dam (CATDAM 2).
+WATER_STRUCTURES = {
+    'lock_gate': ('GATCON', 'CATGAT', '4'),
+    'weir': ('DAMCON', 'CATDAM', '1'),
+    'dam': ('DAMCON', 'CATDAM', '2'),
+}
+# A structure this close to water stands in it, a gate at a canal's mapped
+# edge included; one this close to another source's is that one.
+SAME_STRUCTURE_DEG = 0.0002
 # Buildings (BUISGL) and land relief (LNDELV) are S-52 display category
 # "Other": Freeboard-SK 3.5 does not draw them yet; they are in the chart
 # for when it does (and for other viewers).
@@ -1365,6 +1375,35 @@ def osm_power_lines(osm_items, water, uncharted, bbox_geom):
     return out
 
 
+def osm_water_structures(osm_items, water, layers, bbox_geom):
+    """Lock gates (GATCON), weirs and dams (DAMCON) from OSM's waterway tags
+    that meet water, giving way to one another source charts within
+    SAME_STRUCTURE_DEG: OpenSeaMap's gates and a chart's."""
+    uncharted = seamarks.outlined_in(layers)
+    charted = {objl: [geom for geom, _, _ in layers.get(objl, ())] for objl in ('GATCON', 'DAMCON')}
+    out = {}
+    for t, geom in osm_items:
+        found = WATER_STRUCTURES.get(t.get('waterway'))
+        if found is None or 'seamark:type' in t:
+            continue
+        objl, attr, value = found
+        geom = clip_to(geom, bbox_geom)
+        if geom is None or not geom.Buffer(SAME_STRUCTURE_DEG).Intersects(water):
+            continue
+        if geom.GetDimension() == 0:
+            if any(geom.Distance(other) <= SAME_STRUCTURE_DEG for other in charted[objl]):
+                continue
+        else:
+            geom = uncharted(objl, geom)
+            if geom is None:
+                continue
+        attrs = {attr: value, 'INFORM': OSM_SRC, '_minzoom': STRUCTURE_MINZOOM}
+        if t.get('name'):
+            attrs['OBJNAM'] = t['name']
+        out.setdefault(objl, []).append((geom, attrs, None))
+    return out
+
+
 def oblic_structures(path, bbox_geom):
     """Wharves, rip-rap, slipways and sea walls traced on the 2016 orthophoto
     of Nouméa (OBLIC), drawn as shoreline-construction outlines."""
@@ -2110,6 +2149,9 @@ def main():
         step('OSM overhead power lines over water')
         found = osm_power_lines(osm_items, water, seamarks.outlined_in(layers), bbox_geom)
         layers.setdefault('CBLOHD', []).extend(found)
+        step('OSM lock gates, weirs and dams')
+        for objl, items in osm_water_structures(osm_items, water, layers, bbox_geom).items():
+            layers.setdefault(objl, []).extend(items)
     if args.nc_structures:
         step('OBLIC coastal structures')
         layers.setdefault('SLCONS', []).extend(oblic_structures(args.nc_structures, bbox_geom))
