@@ -1318,21 +1318,22 @@ def osm_marine(osm_items, bbox_geom):
     return solid, layers, reefs
 
 
-def osm_bridges(osm_items, water, charted, bbox_geom):
+def osm_bridges(osm_items, water, charted, bbox_geom, with_seamarks=True):
     """BRIDGE areas from OSM's bridge outlines (man_made=bridge) that cross
-    water. One tagged as a seamark is charted with the seamarks, and one
-    overlapping a bridge area charted already gives way to it."""
+    water. One tagged as a seamark is charted with the seamarks when the
+    unit charts them, and one overlapping a bridge area charted already
+    gives way to it."""
     taken = [geom for geom, _, _ in charted if geom.GetDimension() == 2]
     out = []
     for t, geom in osm_items:
-        if t.get('man_made') != 'bridge' or 'seamark:type' in t or geom.GetDimension() != 2:
+        if t.get('man_made') != 'bridge' or (with_seamarks and 'seamark:type' in t) or geom.GetDimension() != 2:
             continue
         geom = clip_to(geom, bbox_geom)
         if geom is None or geom.GetDimension() != 2 or not geom.Intersects(water):
             continue
         if geom.Intersection(water).GetArea() < MIN_BRIDGE_WATER_DEG2:
             continue
-        if any(geom.Intersects(other) for other in taken):
+        if any(geom.Intersects(other) and geom.Intersection(other).GetArea() > 0 for other in taken):
             continue
         attrs = {'INFORM': OSM_SRC, '_minzoom': STRUCTURE_MINZOOM}
         if t.get('name'):
@@ -2056,7 +2057,8 @@ def main():
             layers.setdefault(objl, []).extend(items)
     if osm_items:
         step('OSM bridge outlines')
-        layers.setdefault('BRIDGE', []).extend(osm_bridges(osm_items, water, layers.get('BRIDGE', ()), bbox_geom))
+        found = osm_bridges(osm_items, water, layers.get('BRIDGE', ()), bbox_geom, bool(args.seamarks))
+        layers.setdefault('BRIDGE', []).extend(found)
     if args.nc_structures:
         step('OBLIC coastal structures')
         layers.setdefault('SLCONS', []).extend(oblic_structures(args.nc_structures, bbox_geom))

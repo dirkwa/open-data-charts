@@ -680,3 +680,8 @@ def test_osm_bridge_outlines_are_charted_where_they_cross_water():
     [(geom, attrs, _)] = osm_bridges(items, water, charted, box)
     assert attrs['OBJNAM'] == 'Kruunuvuorensilta' and attrs['INFORM'].startswith('OpenStreetMap')
     assert geom.GetArea() == pytest.approx(0.004**2)
+    # Without the seamarks the seamark-tagged outline is charted here.
+    assert len(osm_bridges(items, water, charted, box, with_seamarks=False)) == 2
+    # A chart's bridge that only touches the outline's edge leaves it.
+    beside = [(ogr.CreateGeometryFromJson(json.dumps(square(25.052, 60.01, 0.002))), {}, None)]
+    assert len(osm_bridges(items, water, charted + beside, box)) == 1
