@@ -8,6 +8,7 @@ says what may be farmed only in its schedule, so no category is given.
 import urllib.parse
 
 from odc import shom
+from odc.canada_aquaculture import part_id
 
 LAYER = 'https://services.thelist.tas.gov.au/arcgis/rest/services/Public/CadastreAndAdministrative/MapServer/19'
 SOURCE = 'Tasmania Marine Farm Leases, the LIST (c) State of Tasmania (CC BY 3.0 AU)'
@@ -43,7 +44,7 @@ def fetch(bounds):
 
 def farms(collection):
     out = []
-    parts = {}
+    seen = {}
     for f in collection.get('features') or ():
         p = f.get('properties') or {}
         if not f.get('geometry'):
@@ -51,12 +52,10 @@ def farms(collection):
         props = {'OBJL': 'MARCUL', 'INFORM': SOURCE}
         if p.get('LOCALITY'):
             props['OBJNAM'] = p['LOCALITY']
-        lease = f'tas-{p.get("M_LEASE_NO")}'
-        part = parts[lease] = parts.get(lease, -1) + 1
         out.append(
             {
                 'type': 'Feature',
-                'id': f'{lease}.{part}',
+                'id': part_id(f'tas-{p.get("M_LEASE_NO")}', f['geometry'], seen),
                 'properties': props,
                 'geometry': f['geometry'],
             }

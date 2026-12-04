@@ -13,7 +13,8 @@ def test_each_lease_is_a_farm_with_an_id_of_its_own():
         ]
     }
     found = tas.farms(collection)
-    assert [f['id'] for f in found] == ['tas-058.0', 'tas-058.1', 'tas-101.0']
+    assert [f['id'].split('.')[0] for f in found] == ['tas-058', 'tas-058', 'tas-101']
+    assert len({f['id'] for f in found}) == 3
     assert [f['properties'].get('OBJNAM') for f in found] == ['Little Boomer', 'Little Boomer', None]
     assert all(f['properties']['OBJL'] == 'MARCUL' and 'CATMFA' not in f['properties'] for f in found)
 
