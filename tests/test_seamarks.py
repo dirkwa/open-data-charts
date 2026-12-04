@@ -103,8 +103,9 @@ def test_layers_put_area_objects_on_a_point_inside_and_drop_what_lies_outside():
     assert len(layers['BOYSAW']) == 1
 
 
-def test_only_mooring_buoys_are_charted():
-    assert classes({'seamark:type': 'mooring', 'seamark:mooring:category': 'post'}) == []
+def test_only_mooring_buoys_dolphins_and_posts_are_charted():
+    assert classes({'seamark:type': 'mooring', 'seamark:mooring:category': 'bollard'}) == []
+    assert classes({'seamark:type': 'mooring', 'seamark:mooring:category': 'post'}) == ['MORFAC']
     tags = {'seamark:type': 'mooring', 'seamark:mooring:category': 'buoy', 'seamark:mooring:shape': 'spherical'}
     assert seamarks.objects(tags) == [('MORFAC', {'CATMOR': '7', 'BOYSHP': 3})]
 
@@ -539,3 +540,12 @@ def test_overhead_cables_take_the_documented_keys_and_may_be_mapped_on_a_node():
     drawbridge = {'seamark:type': 'bridge', 'seamark:bridge:category': 'drawbridge'}
     [(_, bridge, _)] = seamarks.seamark_layers([(drawbridge, node(0.4, 0.4))], BBOX, 'OSM')['BRIDGE']
     assert bridge['CATBRG'] == '7'
+
+
+def test_a_dolphin_is_charted_only_in_open_water():
+    dolphin = {'seamark:type': 'mooring', 'seamark:mooring:category': 'dolphin'}
+    quay = build_unit.bbox_polygon(0.0, 0.8, 1.0, 1.0)
+    items = [(dolphin, node(0.5, 0.5)), (dolphin, node(0.5, 0.8 - 10 / 111320)), (dolphin, node(0.5, 0.9))]
+    kept = seamarks.seamark_layers(items, BBOX, 'OSM', on_land=quay.Intersects)['MORFAC']
+    assert [(g.GetX(), g.GetY(), a['CATMOR']) for g, a, _ in kept] == [(0.5, 0.5, '1')]
+    assert seamarks.seamark_layers(items, BBOX, 'OSM') == {}

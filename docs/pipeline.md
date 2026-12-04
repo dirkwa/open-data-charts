@@ -105,8 +105,11 @@ lacks, and the wind turbines, each giving way to a Shom landmark within
 onto the class and attributes Shom's WFS gives French waters; its lights
 (one per sector), topmark, daymark, fog signal and racon become objects of
 their own at its position, as in an ENC. Mooring posts, dolphins and
-bollards are left out: in the Dutch extracts they are about 7,500 of 9,000
-moorings and line every quay and canal, so only mooring buoys are kept. In
+bollards line every quay and canal: in the Dutch extracts they are about
+7,500 of 9,000 moorings. Bollards and tie-up walls are left out, and a post
+or dolphin is kept only 30 m or more from the land, where a boat meets it
+in open water (a waiting berth in a river, a dolphin off a terminal);
+mooring buoys are always kept. In
 the Wadden unit z9-263-166 (Harlingen, Vlieland) this gives 876 lateral
 buoys, 265 lights, 497 topmarks and some 460 other aids.
 

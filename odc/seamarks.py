@@ -435,6 +435,10 @@ PARTS = {
     'radar_transponder': 'RTPBCN',
 }
 WATER_LOCATIONS = {'underwater', 'submarine'}
+# Dolphins and posts line quays and canals too: one is charted only this far
+# from the land, where a boat can meet it in open water.
+OPEN_WATER_MOORINGS = ('dolphin', 'deviation_dolphin', 'post')
+QUAY_CLEAR_M = 30.0
 TURBINE = 'odc:wind_turbine'
 # A farm, wreck or platform mapped without seamark tags is charted only off
 # the land: OSM maps fish ponds, beached hulks and platforms on land alike.
@@ -653,8 +657,8 @@ def objects(tags):
     """(S-57 class, attributes) for every object one seamark-tagged OSM object stands for."""
     kind = tags.get('seamark:type')
     out = []
-    if kind == 'mooring' and tags.get('seamark:mooring:category') != 'buoy':
-        return out  # posts, dolphins and bollards line every quay and canal
+    if kind == 'mooring' and tags.get('seamark:mooring:category') not in ('buoy', *OPEN_WATER_MOORINGS):
+        return out  # bollards and tie-up walls line every quay and canal
     if kind in TYPES:
         out.append(main_object(kind, tags))
     elif kind in PARTS:
@@ -782,7 +786,9 @@ def seamark_layers(
     out on_land or without turbines; a farm, wreck or platform without
     seamark tags is left out on_land too, an untagged farm's outline cut
     to off_land(geom), the part of it off the land, so two units agree on
-    the water both see; with untagged False none of them is read.
+    the water both see; with untagged False none of them is read. A
+    mooring dolphin or post is left out within QUAY_CLEAR_M of the land,
+    or wherever the land is not known.
     Outlined objects keep their geometry, cut to bbox_geom, less what
     outlined_elsewhere(objl, geom) says another source charts."""
     layers = {}
@@ -815,6 +821,9 @@ def seamark_layers(
             continue
         if at_sea and on_land is not None and on_land(where):
             continue
+        if kind == 'mooring' and tags.get('seamark:mooring:category') in OPEN_WATER_MOORINGS:
+            if on_land is None or on_land(where.Buffer(QUAY_CLEAR_M / METRES_PER_DEGREE)):
+                continue
         if TURBINE in tags:
             if not turbines or (on_land is not None and on_land(where)):
                 continue
