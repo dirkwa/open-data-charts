@@ -81,7 +81,8 @@ the index and the docs say so.
   `ftia-clearances` and `ftia-aids`, as S-57 objects in the chart squares:
   navigation lines (`RECTRC` with `DRAUGHT` and `FAIRWAY_CLASS`), leading
   lines, restriction areas, bridges at their lowest stated clearance drawn
-  across the line under them, opening bridges, locks, and the aids, lights
+  across the line under them and named after the register's bridge over
+  water near them, opening bridges, locks, and the aids, lights
   and racons in service, which OpenSeaMap's give way to. Lines,
   restrictions and clearances are a contract with signalk-underkeel:
   `tests/data/ftia-contract.json` is a fixture in both repositories.

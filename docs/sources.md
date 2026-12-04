@@ -197,7 +197,8 @@ swept and the draught designed for), leading lines (`NAVLNE`), speed,
 wake, anchoring and motor-power restrictions (`RESARE`), bridge
 clearances from the bridge register and the waterway signs (`BRIDGE`,
 drawn across the navigation line under the bridge, or as a disk round it
-off the lines), opening bridges, locks, and the buoys, beacons, daymarks,
+off the lines, and named after the register's bridge over water within
+300 m where a sign carries only its fairway's name), opening bridges, locks, and the buoys, beacons, daymarks,
 lights by sector and racons in service, which OpenSeaMap's marks within a
 mile give way to. Traficom charts Finnish waters only:
 the Swedish side of the Bothnian Bay, the Quark and the Åland Sea, and

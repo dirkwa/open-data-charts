@@ -18,6 +18,7 @@ Only the attributes the charts use are kept. Every layer carries its export
 time (`irrotus_pvm`), which changes every day and would rebuild every unit.
 """
 
+import bisect
 import itertools
 import math
 import re
@@ -95,9 +96,26 @@ PERIOD = re.compile(r'(\d{1,2})\.(\d{1,2})\.?\s*[-–]\s*(\d{1,2})\.(\d{1,2})\.'
 # cable, in metres: at 217 of the 244 register bridges with one within 300 m
 # it states the register's own clearance, and a lower one at the rest.
 CLEARANCE_SIGN = 15
-# The nationwide layers read only where they state a clearance: the code
-# still reads each value.
-FILTERS = {'signs': f'vlmlajityyppi={CLEARANCE_SIGN}', 'bridges': "alittav_vayla_korkraj_vesiv <> ''"}
+# The register's bridges in use over water or carrying a railway (its uses,
+# `kayttotarkoitukset_nimi`, one or several): a clearance sign's own name is
+# often its fairway's, and such a bridge near it names it.
+NAMING_USES = ('Vesistösilta', 'Raittisilta', 'Ratasilta')
+IN_USE = 'kaytossa'
+# A sign this close to such a bridge's point (the register gives its middle)
+# is under it. Farther, a city's footbridge beside the fairway is as near as
+# the far span of a long bridge.
+NAME_REACH_M = 300.0
+# The nationwide layers read only where they state a clearance or may name
+# one: the code still reads each value.
+FILTERS = {
+    'signs': f'vlmlajityyppi={CLEARANCE_SIGN}',
+    'bridges': "alittav_vayla_korkraj_vesiv <> '' OR (tila = '"
+    + IN_USE
+    + "' AND ("
+    + ' OR '.join(f"kayttotarkoitukset_nimi LIKE '%{use}%'" for use in NAMING_USES)
+    + '))',
+}
+FAIRWAY_NAME = re.compile(r'^\[\d+:\s*(.*?)\]\(')
 # Signs and register entries this close are one bridge, held to the lowest
 # clearance any of them states.
 SAME_BRIDGE_M = 150.0
@@ -554,9 +572,47 @@ def clearance_points(signs, bridges):
         clearance = positive(p.get('rajoitusarvo'))
         if p.get('vlmlajityyppi') != CLEARANCE_SIGN or clearance is None or not f.get('geometry'):
             continue
-        name = (p.get('nimifi') or '').strip().rstrip('?').strip() or None
-        found.append((1, 'sign', str(p.get('id')), first_point(f['geometry']), clearance, name))
+        found.append((1, 'sign', str(p.get('id')), first_point(f['geometry']), clearance, sign_name(p)))
     return sorted(found, key=lambda c: (c[0], c[1], c[2]))
+
+
+def sign_name(p):
+    """A sign's name, unless it is only its fairway's."""
+    name = (p.get('nimifi') or '').strip().rstrip('?').strip()
+    fairway = FAIRWAY_NAME.match(p.get('vaylan_nimi') or '')
+    if not name or (fairway and fairway.group(1).strip() == name):
+        return None
+    return name
+
+
+def naming_bridges(bridges):
+    """(point, name) of the register's named bridges in use over water or
+    carrying a railway, in latitude order."""
+    found = []
+    for f in bridges:
+        p = f.get('properties') or {}
+        name = (p.get('nimi') or '').strip()
+        uses = p.get('kayttotarkoitukset_nimi') or ''
+        if name and f.get('geometry') and p.get('tila') == IN_USE and any(use in uses for use in NAMING_USES):
+            found.append((first_point(f['geometry']), name))
+    return sorted(found, key=lambda item: (item[0][1], item[0][0], item[1]))
+
+
+def nearest_name(group, named):
+    """The name of the naming bridge nearest any of the group's clearances,
+    within NAME_REACH_M."""
+    reach = NAME_REACH_M / METRES_PER_DEGREE
+    lats = [point[1] for point, _ in named]
+    best = None
+    for c in group:
+        frame = Frame(*c[3])
+        for point, name in named[
+            bisect.bisect_left(lats, c[3][1] - reach) : bisect.bisect_right(lats, c[3][1] + reach)
+        ]:
+            d = distance(c[3], point, frame)
+            if d <= NAME_REACH_M and (best is None or (d, name) < best):
+                best = (d, name)
+    return best[1] if best else None
 
 
 def bridges_of(points):
@@ -637,6 +693,7 @@ def clearance_objects(signs, bridges, opening, lines):
     )
     ordered = [(ident, g) for ident, g in ordered if g.get('type') in ('LineString', 'MultiLineString')]
     groups = bridges_of(clearance_points(signs, bridges))
+    named = naming_bridges(bridges)
     used = set()
     out = []
     for f in sorted(opening, key=lambda f: str((f.get('properties') or {}).get('id'))):
@@ -664,7 +721,8 @@ def clearance_objects(signs, bridges, opening, lines):
             continue
         _, source, ident, point, _, _ = group[0]
         attrs = {'VERCLR': tidy(lowest(group))}
-        name = next((c[5] for c in group if c[5]), None)
+        name = next((c[5] for c in group if c[1] == 'register' and c[5]), None)
+        name = name or nearest_name(group, named) or next((c[5] for c in group if c[5]), None)
         if name:
             attrs['OBJNAM'] = name
         stated = ' and '.join(sorted({'bridge register' if c[1] == 'register' else 'waterway sign' for c in group}))
