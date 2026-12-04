@@ -14,7 +14,7 @@ an OpenSeaMap bridge or cable within SAME_OUTLINE_DEG gives way to. One with
 no route through it is charted as a point.
 """
 
-from odc import ftia
+from odc import ftia, shom
 
 WFS = 'https://geo.rijkswaterstaat.nl/services/ogc/gdr/fis_vnds/ows'
 LAYERS = {
@@ -183,12 +183,9 @@ def objects(layers):
 
 
 def within(geometry, bounds):
-    minlon, minlat, maxlon, maxlat = bounds
-    coords = geometry['coordinates']
-    while not isinstance(coords[0], (int, float)):
-        coords = coords[0]
-    lon, lat = coords[0], coords[1]
-    return minlon <= lon <= maxlon and minlat <= lat <= maxlat
+    """Whether the geometry's envelope meets bounds: a bridge across a
+    region's edge is kept for the units on either side to clip."""
+    return shom.intersects(shom.bbox_of(geometry), bounds)
 
 
 def feature_line(objl, feature):

@@ -74,3 +74,13 @@ def test_a_barrier_opening_is_no_bridge_and_cables_and_chambers_keep_their_figur
         'HORWID': 12.5,
         'INFORM': 'Rijkswaterstaat FIS',
     }
+
+
+def test_an_object_across_the_region_edge_is_kept_whichever_end_lies_outside():
+    bounds = (4.0, 52.0, 5.0, 53.0)
+    across = {'type': 'LineString', 'coordinates': [[3.999, 52.5], [4.001, 52.5]]}
+    reversed_ = {'type': 'LineString', 'coordinates': [[4.001, 52.5], [3.999, 52.5]]}
+    outside = {'type': 'Point', 'coordinates': [3.9, 52.5]}
+    assert rws_fis.within(across, bounds)
+    assert rws_fis.within(reversed_, bounds)
+    assert not rws_fis.within(outside, bounds)

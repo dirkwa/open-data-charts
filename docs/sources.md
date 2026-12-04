@@ -167,7 +167,8 @@ overhead cables and lock chambers come from Rijkswaterstaat's Fairway
 Information Services (FIS, CC0): each opening of a bridge with its
 clearance above the waterway's design high water (closed and open for a
 movable one) and its width, drawn across the FIS route through it or as a
-point where none passes, and OpenSeaMap's give way to them. New Zealand is charted from LINZ's chart data
+point where none passes. An OpenSeaMap bridge or cable gives way to a FIS
+line across it; beside a FIS point it stays, since a point covers nothing. New Zealand is charted from LINZ's chart data
 (the New Zealand Hydrographic Authority's Hydro layers, as of April 2023):
 its depth areas, contours, soundings, aids, hazards and areas come from the
 charts themselves, each chart scale from its own zoom, with land and
