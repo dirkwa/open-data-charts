@@ -1813,7 +1813,9 @@ def fill_pass(heights, nodata, max_cells, level=True):
 def nonna_coverage(name, bounds, path, wait=NONNA_RETRY_WAIT_S):
     """Where the coverage has data over `bounds`; its heights (negative
     under water) are left at `path` on its own cells. The service answers
-    an overloaded request with an exception report, not an error status."""
+    an overloaded request with an exception report, not an error status,
+    and refuses GitHub's runners now and then with a 403 that the same
+    request from elsewhere never gets, so a 403 is waited out too."""
     west, south, east, north = bounds
     url = (
         f'{NONNA_WCS}&coverageId={urllib.parse.quote(f"nonna__NONNA {name} Coverage")}'
@@ -1825,9 +1827,10 @@ def nonna_coverage(name, bounds, path, wait=NONNA_RETRY_WAIT_S):
         try:
             save_url(url, path, timeout=900)
         except (OSError, http.client.HTTPException) as error:
-            if shom.is_client_error(error):
+            refused = isinstance(error, urllib.error.HTTPError) and error.code == 403
+            if shom.is_client_error(error) and not refused:
                 raise
-            print(f'NONNA-{name} {bounds}: {error}', flush=True)
+            print(f'NONNA-{name} {bounds}: {error} ({url})', flush=True)
             continue
         try:
             ds = gdal.Open(path, gdal.GA_Update)
