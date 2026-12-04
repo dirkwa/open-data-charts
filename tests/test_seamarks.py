@@ -344,6 +344,24 @@ def test_cables_pipelines_and_turbines_without_seamark_tags_are_charted_in_the_w
     assert [(g.GetX(), g.GetY(), attrs['CATLMK']) for g, attrs, _ in turbines] == [(0.5, 0.5, '19')]
 
 
+def test_farms_wrecks_and_platforms_without_seamark_tags_are_charted_off_the_land():
+    items = [
+        ({'landuse': 'aquaculture', 'aquaculture': 'mussels', 'name': 'Moules'}, square(0.1, 0.1, 0.15, 0.15)),
+        ({'landuse': 'aquaculture', 'aquaculture': 'shrimp'}, square(0.1, 0.85, 0.15, 0.9)),  # a pond on land
+        ({'historic': 'wreck', 'name': 'Hulk'}, node(0.3, 0.3)),
+        ({'historic': 'wreck'}, node(0.3, 0.9)),  # beached
+        ({'man_made': 'offshore_platform'}, square(0.6, 0.6, 0.601, 0.601)),
+        ({'landuse': 'farmland'}, square(0.4, 0.4, 0.45, 0.45)),
+    ]
+    land = build_unit.bbox_polygon(0.0, 0.8, 1.0, 1.0)
+    layers = seamarks.seamark_layers(items, BBOX, 'OSM', on_land=land.Intersects)
+    assert sorted(layers) == ['MARCUL', 'OFSPLF', 'WRECKS']
+    [(farm, attrs, _)] = layers['MARCUL']
+    assert attrs == {'OBJNAM': 'Moules', 'CATMFA': '2', 'INFORM': 'OSM'} and farm.GetArea() > 0
+    assert [(g.GetX(), g.GetY(), a.get('OBJNAM')) for g, a, _ in layers['WRECKS']] == [(0.3, 0.3, 'Hulk')]
+    assert len(layers['OFSPLF']) == 1
+
+
 def test_a_turbine_gives_way_only_to_the_shom_landmark_at_its_place():
     charted = seamarks.shom_aids({'BOYLAT': [(node(0.5, 0.5), {}, None)], 'LNDMRK': [(node(0.5, 0.6), {}, None)]})
     turbine = {'power': 'generator', 'generator:source': 'wind'}

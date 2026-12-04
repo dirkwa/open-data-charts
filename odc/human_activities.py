@@ -372,7 +372,8 @@ def wreck_positions(items):
 
 
 def not_charted_wrecks(items, charted):
-    """The wreck items not within SAME_WRECK_M of a charted one."""
+    """The point items (wrecks, platforms) not within SAME_WRECK_M of a
+    charted one of the same class."""
     near = wreck_positions(charted)
     return [item for item in items if item[0].GetDimension() > 0 or not near(item[0].GetX(), item[0].GetY())]
 
@@ -489,6 +490,9 @@ def give_way_window(bbox, radius=None):
 def gives_way_within(tags):
     """How near an EMODnet lighthouse or farm must be to the OSM object with
     these tags to give way to it, or None for an object none gives way to."""
+    tags = seamarks.as_seamark(tags)
+    if tags is None:
+        return None
     if tags.get('seamark:type') == 'marine_farm':
         found = {'MARCUL'}
     else:

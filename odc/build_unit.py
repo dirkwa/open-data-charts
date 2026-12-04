@@ -2038,8 +2038,10 @@ def main():
         marks = seamarks.seamark_layers(
             osm.read_features(args.seamarks, args.bbox), bbox_geom, OSM_SRC, charted, elsewhere, on_land
         )
-        if 'WRECKS' in marks:
-            marks['WRECKS'] = human_activities.not_charted_wrecks(marks['WRECKS'], layers.get('WRECKS', ()))
+        # A wreck or platform another source charts within SAME_WRECK_M is that one.
+        for objl in ('WRECKS', 'OFSPLF'):
+            if objl in marks:
+                marks[objl] = human_activities.not_charted_wrecks(marks[objl], layers.get(objl, ()))
         window = human_activities.give_way_window(args.bbox)
         # The OSM marks EMODnet gives way to are the ones charted, read wider.
         near = seamarks.seamark_layers(

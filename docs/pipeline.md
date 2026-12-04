@@ -132,6 +132,14 @@ cables and pipelines on land. A turbine gives way only to a Shom landmark
 within 150 m, the same turbine, not to any Shom aid within a mile as other
 aids do, and never makes an EMODnet lighthouse give way.
 
+Fish and shellfish farms (`landuse=aquaculture`, with `aquaculture=*` as
+the category), wrecks (`historic=wreck`) and offshore platforms
+(`man_made=offshore_platform`) without seamark tags read as `marine_farm`,
+`wreck` and `platform`, charted only off the land: OSM maps fish ponds,
+beached hulks and platforms on land the same way. Such a farm makes an
+EMODnet farm give way like a seamark-tagged one, and a wreck or platform
+within 150 m of one another source charts is left out as that one.
+
 A region with both, the Channel with England's south coast, charts Shom's
 aids and OpenStreetMap's on the other coast: an OSM aid within a nautical
 mile of a Shom aid, inside the unit or just beyond it, is left out as one
