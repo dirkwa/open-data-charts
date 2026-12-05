@@ -32,6 +32,21 @@ def test_an_answer_that_ran_out_of_time_is_not_complete(tmp_path):
     assert not osm_offshore.complete(str(truncated))
 
 
+def test_an_incomplete_answer_says_what_went_wrong(tmp_path):
+    cut = tmp_path / 'cut.osm'
+    cut.write_text('<osm version="0.6"><remark> runtime error: Query timed out </remark></osm>')
+    down = tmp_path / 'down.osm'
+    down.write_text(
+        '<html><body><p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file'
+        ' or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7 </p></body></html>'
+    )
+    truncated = tmp_path / 'truncated.osm'
+    truncated.write_text('<osm version="0.6"><node id="1"')
+    assert osm_offshore.problem(str(cut)) == 'runtime error: Query timed out'
+    assert osm_offshore.problem(str(down)).startswith('runtime error: open64: 2 No such file')
+    assert osm_offshore.problem(str(truncated)) == 'cut off'
+
+
 def test_a_failing_instance_is_followed_by_the_next(tmp_path, monkeypatch):
     asked = []
 

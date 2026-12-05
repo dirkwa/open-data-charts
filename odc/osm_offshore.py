@@ -16,6 +16,7 @@ import http.client
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,7 +36,9 @@ ENDPOINTS = (
 )
 SQUARE_DEG = 2.0
 QUERY_TIMEOUT_S = 300
-ROUNDS = 3
+# An instance whose database is down answers at once with an error, often
+# for a quarter of an hour or more; the rounds wait that out.
+ROUNDS = 6
 ROUND_WAIT_S = 120
 # What the region builds read from OSM out there: the seamarks and what
 # odc.seamarks reads as one without their tags (osm.SEAMARK_FILTER).
@@ -81,6 +84,18 @@ def complete(path):
     return tail.rstrip().endswith(b'</osm>') and b'<remark>' not in tail
 
 
+def problem(path):
+    """What an incomplete answer says went wrong: the remark of an answer
+    that ran out of time, or the error of Overpass's HTML error page."""
+    with open(path, 'rb') as fh:
+        fh.seek(max(0, os.path.getsize(path) - 4096))
+        tail = fh.read().decode('utf-8', 'replace')
+    found = re.search(r'<remark>(.*?)</remark>|Error</strong>:(.*?)</p>', tail, re.S)
+    if not found:
+        return 'cut off'
+    return ' '.join((found.group(1) or found.group(2)).split())
+
+
 def fetch_square(square, path, endpoints=ENDPOINTS, rounds=ROUNDS, wait=ROUND_WAIT_S):
     data = urllib.parse.urlencode({'data': query(square)})
     for attempt in range(rounds):
@@ -97,7 +112,7 @@ def fetch_square(square, path, endpoints=ENDPOINTS, rounds=ROUNDS, wait=ROUND_WA
                 continue
             if complete(path):
                 return
-            print(f'osm-offshore: {endpoint} {square} answered incompletely', flush=True)
+            print(f'osm-offshore: {endpoint} {square} answered incompletely ({problem(path)})', flush=True)
     raise RuntimeError(f'no Overpass instance answered for {square}')
 
 
