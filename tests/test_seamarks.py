@@ -1,4 +1,5 @@
 import json
+import math
 
 from osgeo import ogr
 
@@ -549,3 +550,14 @@ def test_a_dolphin_is_charted_only_in_open_water():
     kept = seamarks.seamark_layers(items, BBOX, 'OSM', on_land=quay.Intersects)['MORFAC']
     assert [(g.GetX(), g.GetY(), a['CATMOR']) for g, a, _ in kept] == [(0.5, 0.5, '1')]
     assert seamarks.seamark_layers(items, BBOX, 'OSM') == {}
+
+
+def test_a_dolphins_clearance_is_measured_in_metres_far_north():
+    dolphin = {'seamark:type': 'mooring', 'seamark:mooring:category': 'dolphin'}
+    metres_east = 111320 * math.cos(math.radians(60.0))
+    quay = build_unit.bbox_polygon(10.0, 59.9, 10.01, 60.1)
+    near, clear = 10.0 - 20 / metres_east, 10.0 - 40 / metres_east
+    items = [(dolphin, node(near, 60.0)), (dolphin, node(clear, 60.0))]
+    box = build_unit.bbox_polygon(9.9, 59.9, 10.1, 60.1)
+    kept = seamarks.seamark_layers(items, box, 'OSM', on_land=quay.Intersects)['MORFAC']
+    assert [round(g.GetX(), 9) for g, _, _ in kept] == [round(clear, 9)]

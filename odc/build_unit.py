@@ -2067,8 +2067,9 @@ def main():
                 land_index = tiled_parts(land, args.bbox)
             return land_index
 
-        def on_land(point):
-            return any(overlapping(land_parts(), point))
+        # Land is known only inside the build box: whatever reaches beyond it counts as land.
+        def on_land(geom):
+            return not bbox_geom.Contains(geom) or any(overlapping(land_parts(), geom))
 
         def off_land(geom):
             return minus(geom, land_parts())
@@ -2094,6 +2095,8 @@ def main():
             OSM_SRC,
             shom_aids_near(args.wfs, attributes, classes, window, args.chart),
             elsewhere,
+            # The light of a dolphin charted in open water stands in for a lighthouse too.
+            on_land,
             # A turbine is no lighthouse, and the land an untagged farm must keep off
             # is known only inside the build box.
             turbines=False,
