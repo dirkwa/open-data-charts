@@ -435,6 +435,11 @@ PARTS = {
     'radar_transponder': 'RTPBCN',
 }
 WATER_LOCATIONS = {'underwater', 'submarine'}
+# Dolphins and posts line quays and canals too: one is charted only this far
+# from the land, where a boat can meet it in open water.
+OPEN_WATER_MOORINGS = ('dolphin', 'deviation_dolphin', 'post')
+QUAY_CLEAR_M = 30.0
+AROUND_VERTICES = 32
 TURBINE = 'odc:wind_turbine'
 # A farm, wreck or platform mapped without seamark tags is charted only off
 # the land: OSM maps fish ponds, beached hulks and platforms on land alike.
@@ -649,12 +654,27 @@ def lights(tags):
     return out
 
 
+def around(point, metres):
+    """At least the area within metres of point, in degrees: a degree of
+    longitude shrinks with latitude, so a plain buffer would reach less far
+    east and west. The polygon's edges, not its corners, lie at metres."""
+    dlat = metres / METRES_PER_DEGREE / math.cos(math.pi / AROUND_VERTICES)
+    dlon = dlat / max(math.cos(math.radians(point.GetY())), 0.01)
+    ring = ogr.Geometry(ogr.wkbLinearRing)
+    for i in range(AROUND_VERTICES + 1):
+        angle = 2 * math.pi * (i % AROUND_VERTICES) / AROUND_VERTICES
+        ring.AddPoint_2D(point.GetX() + dlon * math.cos(angle), point.GetY() + dlat * math.sin(angle))
+    area = ogr.Geometry(ogr.wkbPolygon)
+    area.AddGeometry(ring)
+    return area
+
+
 def objects(tags):
     """(S-57 class, attributes) for every object one seamark-tagged OSM object stands for."""
     kind = tags.get('seamark:type')
     out = []
-    if kind == 'mooring' and tags.get('seamark:mooring:category') != 'buoy':
-        return out  # posts, dolphins and bollards line every quay and canal
+    if kind == 'mooring' and tags.get('seamark:mooring:category') not in ('buoy', *OPEN_WATER_MOORINGS):
+        return out  # bollards and tie-up walls line every quay and canal
     if kind in TYPES:
         out.append(main_object(kind, tags))
     elif kind in PARTS:
@@ -782,7 +802,9 @@ def seamark_layers(
     out on_land or without turbines; a farm, wreck or platform without
     seamark tags is left out on_land too, an untagged farm's outline cut
     to off_land(geom), the part of it off the land, so two units agree on
-    the water both see; with untagged False none of them is read.
+    the water both see; with untagged False none of them is read. A
+    mooring dolphin or post is left out within QUAY_CLEAR_M of the land,
+    or wherever the land is not known.
     Outlined objects keep their geometry, cut to bbox_geom, less what
     outlined_elsewhere(objl, geom) says another source charts."""
     layers = {}
@@ -815,6 +837,9 @@ def seamark_layers(
             continue
         if at_sea and on_land is not None and on_land(where):
             continue
+        if kind == 'mooring' and tags.get('seamark:mooring:category') in OPEN_WATER_MOORINGS:
+            if on_land is None or on_land(around(where, QUAY_CLEAR_M)):
+                continue
         if TURBINE in tags:
             if not turbines or (on_land is not None and on_land(where)):
                 continue

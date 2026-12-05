@@ -1,4 +1,5 @@
 import json
+import math
 
 from osgeo import ogr
 
@@ -103,8 +104,9 @@ def test_layers_put_area_objects_on_a_point_inside_and_drop_what_lies_outside():
     assert len(layers['BOYSAW']) == 1
 
 
-def test_only_mooring_buoys_are_charted():
-    assert classes({'seamark:type': 'mooring', 'seamark:mooring:category': 'post'}) == []
+def test_only_mooring_buoys_dolphins_and_posts_are_charted():
+    assert classes({'seamark:type': 'mooring', 'seamark:mooring:category': 'bollard'}) == []
+    assert classes({'seamark:type': 'mooring', 'seamark:mooring:category': 'post'}) == ['MORFAC']
     tags = {'seamark:type': 'mooring', 'seamark:mooring:category': 'buoy', 'seamark:mooring:shape': 'spherical'}
     assert seamarks.objects(tags) == [('MORFAC', {'CATMOR': '7', 'BOYSHP': 3})]
 
@@ -539,3 +541,32 @@ def test_overhead_cables_take_the_documented_keys_and_may_be_mapped_on_a_node():
     drawbridge = {'seamark:type': 'bridge', 'seamark:bridge:category': 'drawbridge'}
     [(_, bridge, _)] = seamarks.seamark_layers([(drawbridge, node(0.4, 0.4))], BBOX, 'OSM')['BRIDGE']
     assert bridge['CATBRG'] == '7'
+
+
+def test_a_dolphin_is_charted_only_in_open_water():
+    dolphin = {'seamark:type': 'mooring', 'seamark:mooring:category': 'dolphin'}
+    quay = build_unit.bbox_polygon(0.0, 0.8, 1.0, 1.0)
+    items = [(dolphin, node(0.5, 0.5)), (dolphin, node(0.5, 0.8 - 10 / 111320)), (dolphin, node(0.5, 0.9))]
+    kept = seamarks.seamark_layers(items, BBOX, 'OSM', on_land=quay.Intersects)['MORFAC']
+    assert [(g.GetX(), g.GetY(), a['CATMOR']) for g, a, _ in kept] == [(0.5, 0.5, '1')]
+    assert seamarks.seamark_layers(items, BBOX, 'OSM') == {}
+
+
+def test_a_dolphins_clearance_is_measured_in_metres_far_north():
+    dolphin = {'seamark:type': 'mooring', 'seamark:mooring:category': 'dolphin'}
+    metres_east = 111320 * math.cos(math.radians(60.0))
+    quay = build_unit.bbox_polygon(10.0, 59.9, 10.01, 60.1)
+    near, clear = 10.0 - 20 / metres_east, 10.0 - 40 / metres_east
+    items = [(dolphin, node(near, 60.0)), (dolphin, node(clear, 60.0))]
+    box = build_unit.bbox_polygon(9.9, 59.9, 10.1, 60.1)
+    kept = seamarks.seamark_layers(items, box, 'OSM', on_land=quay.Intersects)['MORFAC']
+    assert [round(g.GetX(), 9) for g, _, _ in kept] == [round(clear, 9)]
+
+
+def test_a_dolphins_clearance_reaches_the_full_distance_between_corners():
+    point = node(0.0, 0.0)
+    area = seamarks.around(point, 30.0)
+    for i in range(64):
+        angle = 2 * math.pi * i / 64
+        reach = 29.99 / 111320
+        assert area.Contains(node(reach * math.cos(angle), reach * math.sin(angle)))
