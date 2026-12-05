@@ -177,15 +177,16 @@ def geometry_reach(feature, bbox):
 
 
 def has_aids(seamarks_path):
-    """Whether the OSM seamarks hold anything but structures, which give
-    way to no other source's aid."""
+    """Whether the OSM seamarks hold an aid that gives way to another
+    source's, anything but structures and untagged hazards."""
     if not os.path.exists(seamarks_path):
         return False
     with open(seamarks_path, encoding='utf-8') as fh:
         for line in fh:
             # The export keeps the tagged nodes of a structure's way too (a pylon): no seamark, no aid.
             tags = seamarks.as_seamark(json.loads(line.lstrip('\x1e')).get('properties') or {})
-            if tags is not None and tags['seamark:type'] not in seamarks.STRUCTURES:
+            # An untagged farm, wreck or platform is outlined or a danger: no aid either.
+            if tags is not None and tags['seamark:type'] not in seamarks.STRUCTURES and seamarks.AT_SEA not in tags:
                 return True
     return False
 

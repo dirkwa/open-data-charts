@@ -762,7 +762,17 @@ def point_of(geom):
     return geom if geom.GetDimension() == 0 else geom.PointOnSurface()
 
 
-def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=None, on_land=None, turbines=True):
+def seamark_layers(
+    items,
+    bbox_geom,
+    source,
+    charted=None,
+    outlined_elsewhere=None,
+    on_land=None,
+    turbines=True,
+    off_land=None,
+    untagged=True,
+):
     """S-57 items per class from (tags, geometry) of seamark-tagged OSM objects
     inside bbox_geom, each at a point of its object, leaving out aids
     charted(lon, lat) says another source has. Dangers are always kept: an
@@ -770,7 +780,9 @@ def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=No
     turbine without seamark tags gives way only to the landmark
     charted.turbine(lon, lat) finds, when charted has that test, and is left
     out on_land or without turbines; a farm, wreck or platform without
-    seamark tags is left out on_land too.
+    seamark tags is left out on_land too, an untagged farm's outline cut
+    to off_land(geom), the part of it off the land, so two units agree on
+    the water both see; with untagged False none of them is read.
     Outlined objects keep their geometry, cut to bbox_geom, less what
     outlined_elsewhere(objl, geom) says another source charts."""
     layers = {}
@@ -779,17 +791,16 @@ def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=No
         if tags is None:
             continue
         kind = tags.get('seamark:type')
-        if (
-            AT_SEA in tags
-            and on_land is not None
-            and on_land(geom if geom.GetDimension() == 0 else geom.PointOnSurface())
-        ):
+        at_sea = AT_SEA in tags
+        if at_sea and not untagged:
             continue
         if kind in OUTLINED:
             if not fits(kind, geom):
                 continue
             objl, attrs = outlined_object(kind, tags)
             geom = clip(geom, bbox_geom)
+            if geom is not None and at_sea and off_land is not None:
+                geom = off_land(geom)
             if geom is not None and outlined_elsewhere is not None:
                 geom = outlined_elsewhere(objl, geom)
             if geom is None:
@@ -801,6 +812,8 @@ def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=No
             continue
         where = geom if geom.GetDimension() == 0 else geom.PointOnSurface()
         if where is None or where.IsEmpty() or not bbox_geom.Contains(where):
+            continue
+        if at_sea and on_land is not None and on_land(where):
             continue
         if TURBINE in tags:
             if not turbines or (on_land is not None and on_land(where)):

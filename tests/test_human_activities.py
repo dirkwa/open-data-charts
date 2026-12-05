@@ -334,6 +334,10 @@ def test_emodnet_gives_way_to_osm_lights_and_landmarks_within_500_m_and_farms_wi
     assert human_activities.gives_way_within({'seamark:type': 'buoy_lateral', 'seamark:light:colour': 'green'}) == 500
     assert human_activities.gives_way_within({'seamark:type': 'wreck'}) is None
     assert human_activities.gives_way_within({'seamark:type': 'buoy_lateral'}) is None
+    assert human_activities.gives_way_within({'landuse': 'aquaculture'}) is None
+    assert human_activities.gives_way_within({'power': 'generator', 'generator:source': 'wind'}) is None
+    tagged_turbine = {'seamark:type': 'landmark', 'generator:source': 'wind'}
+    assert human_activities.gives_way_within(tagged_turbine) == 500
 
 
 def test_a_platform_above_the_water_gets_a_500_m_safety_zone(tmp_path):

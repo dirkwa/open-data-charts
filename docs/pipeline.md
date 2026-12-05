@@ -136,8 +136,11 @@ Fish and shellfish farms (`landuse=aquaculture`, with `aquaculture=*` as
 the category), wrecks (`historic=wreck`) and offshore platforms
 (`man_made=offshore_platform`) without seamark tags read as `marine_farm`,
 `wreck` and `platform`, charted only off the land: OSM maps fish ponds,
-beached hulks and platforms on land the same way. Such a farm makes an
-EMODnet farm give way like a seamark-tagged one, and a wreck or platform
+beached hulks and platforms on land the same way. A wreck or platform
+counts by its position, a farm by its outline less the land, so two units
+agree on the water both see. Such a farm gives way to an EMODnet farm
+where both chart it, unlike a seamark-tagged one, since the land it must
+keep off is known only inside a unit's build box; a wreck or platform
 within 150 m of one another source charts is left out as that one.
 
 A region with both, the Channel with England's south coast, charts Shom's

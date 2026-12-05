@@ -490,8 +490,10 @@ def give_way_window(bbox, radius=None):
 def gives_way_within(tags):
     """How near an EMODnet lighthouse or farm must be to the OSM object with
     these tags to give way to it, or None for an object none gives way to."""
+    tagged = 'seamark:type' in tags
     tags = seamarks.as_seamark(tags)
-    if tags is None:
+    # An untagged farm or turbine is never among the marks EMODnet gives way to.
+    if tags is None or not tagged and (seamarks.AT_SEA in tags or seamarks.TURBINE in tags):
         return None
     if tags.get('seamark:type') == 'marine_farm':
         found = {'MARCUL'}

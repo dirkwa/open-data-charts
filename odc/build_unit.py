@@ -2029,14 +2029,26 @@ def main():
         )
         land_index = None
 
-        def on_land(point):
+        def land_parts():
             nonlocal land_index
             if land_index is None:
                 land_index = tiled_parts(land, args.bbox)
-            return any(overlapping(land_index, point))
+            return land_index
+
+        def on_land(point):
+            return any(overlapping(land_parts(), point))
+
+        def off_land(geom):
+            return minus(geom, land_parts())
 
         marks = seamarks.seamark_layers(
-            osm.read_features(args.seamarks, args.bbox), bbox_geom, OSM_SRC, charted, elsewhere, on_land
+            osm.read_features(args.seamarks, args.bbox),
+            bbox_geom,
+            OSM_SRC,
+            charted,
+            elsewhere,
+            on_land,
+            off_land=off_land,
         )
         # A wreck or platform another source charts within SAME_WRECK_M is that one.
         for objl in ('WRECKS', 'OFSPLF'):
@@ -2050,8 +2062,10 @@ def main():
             OSM_SRC,
             shom_aids_near(args.wfs, attributes, classes, window, args.chart),
             elsewhere,
-            # A turbine is no lighthouse, and the land is known only inside the build box.
+            # A turbine is no lighthouse, and the land an untagged farm must keep off
+            # is known only inside the build box.
             turbines=False,
+            untagged=False,
         )
         human_activities.give_way(layers, near)
         human_activities.yield_safety_zones(layers, marks.get('RESARE'))
