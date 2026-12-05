@@ -480,6 +480,14 @@ datum. Used as a bathymetric model of the regions whose file asks for it
   EOT20 – A global Empirical Ocean Tide model from multi-mission satellite
   altimetry, SEANOE, doi:10.17882/79489, CC BY 4.0". Used to move
   AusBathyTopo to LAT.
+- **Tasmania Marine Farm Leases**: the marine farm lease boundaries of the
+  LIST (<https://services.thelist.tas.gov.au/arcgis/rest/services/Public/CadastreAndAdministrative/MapServer/19>),
+  © State of Tasmania, Creative Commons Attribution 3.0 Australia
+  (CC BY 3.0 AU). Attribution: "Tasmania Marine Farm Leases, the LIST (c)
+  State of Tasmania, CC BY 3.0 AU
+  (https://creativecommons.org/licenses/by/3.0/au/); not suitable for
+  navigation". Charted as farm outlines for the regions whose file lists
+  `tasmania-aquaculture` in its sources.
 
 ## OpenStreetMap
 

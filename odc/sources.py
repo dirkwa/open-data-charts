@@ -100,6 +100,7 @@ from odc import (
     seagrass,
     seamarks,
     shom,
+    tasmania_aquaculture,
     vta_his,
 )
 from odc.grid import GRID_STEP, units_in
@@ -1068,20 +1069,25 @@ def fetch_fis(region, out):
 
 
 def fetch_aquaculture(region, out):
-    """The provinces' marine aquaculture sites over the region's units, for
-    regions listing canada-aquaculture."""
+    """Marine aquaculture leases over the region's units, for regions listing
+    canada-aquaculture (the provinces') or tasmania-aquaculture."""
     target = os.path.join(out, 'aquaculture.geojsonseq')
-    if 'canada-aquaculture' not in region.get('sources', []):
+    sources = region.get('sources', [])
+    if 'canada-aquaculture' not in sources and 'tasmania-aquaculture' not in sources:
         if os.path.exists(target):
             os.remove(target)
         return
     bounds = fetch_bounds(region)
-    ns = shom.get_json(canada_aquaculture.NS_URL, timeout=600)
-    nb = shom.get_json(canada_aquaculture.NB_URL, timeout=600)
-    bc = shom.get_json(canada_aquaculture.bc_url(bounds), timeout=600)
-    kept = canada_aquaculture.farms(ns, nb, bc, bounds)
+    kept = []
+    if 'canada-aquaculture' in sources:
+        ns = shom.get_json(canada_aquaculture.NS_URL, timeout=600)
+        nb = shom.get_json(canada_aquaculture.NB_URL, timeout=600)
+        bc = shom.get_json(canada_aquaculture.bc_url(bounds), timeout=600)
+        kept += canada_aquaculture.farms(ns, nb, bc, bounds)
+    if 'tasmania-aquaculture' in sources:
+        kept += tasmania_aquaculture.farms(tasmania_aquaculture.fetch(bounds))
     vta_his.write(target, kept)
-    print(f'{len(kept):7d}  aquaculture sites in the region', flush=True)
+    print(f'{len(kept):7d}  aquaculture leases in the region', flush=True)
 
 
 def fetch_chart(region, out):

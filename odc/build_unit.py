@@ -1932,7 +1932,10 @@ def main():
     )
     ap.add_argument('--seamarks', help='GeoJSONSeq of OSM seamark:* objects (odc.sources), for waters without Shom WFS')
     ap.add_argument('--fis', help='GeoJSONSeq of Dutch bridges, overhead cables and locks (odc.rws_fis)')
-    ap.add_argument('--aquaculture', help="GeoJSONSeq of Canada's marine aquaculture sites (odc.canada_aquaculture)")
+    ap.add_argument(
+        '--aquaculture',
+        help='GeoJSONSeq of aquaculture leases (odc.canada_aquaculture, odc.tasmania_aquaculture)',
+    )
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
     ap.add_argument('--relief-dem', nargs='*', help='Copernicus DEM GLO-30 tiles')
@@ -2011,7 +2014,7 @@ def main():
         step('FIS bridges, overhead cables and locks')
         for objl, items in fis_layers(args.fis, bbox_geom).items():
             layers.setdefault(objl, []).extend(items)
-    # A province's leases stand where OSM maps a farm too.
+    # A province's or state's leases stand where OSM maps a farm too.
     if args.aquaculture:
         step('Aquaculture sites')
         for objl, items in fis_layers(args.aquaculture, bbox_geom).items():
