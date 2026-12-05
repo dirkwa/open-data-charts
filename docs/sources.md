@@ -167,6 +167,15 @@ in two passes so that a grid of lines leaves no holes. US waters inside
 these regions (Washington, southeast Alaska, Maine) have no model depths;
 only their deep water takes ETOPO's, as everywhere (below). The Canadian
 water in Saint-Pierre and Miquelon's units is charted from Shom's data only.
+Marine fish, shellfish and seaweed farms in Canadian waters come from the
+provinces' lease registers (odc.canada_aquaculture, each under its
+province's Open Government Licence): Nova Scotia's marine aquaculture
+leases, New Brunswick's shellfish sites and British Columbia's aquaculture
+Crown tenures, charted as their lease outlines (`MARCUL`). Only granted
+sites are charted, not applications, expired or reserved areas; an
+OpenSeaMap farm gives way to a lease where both chart it. Farms in
+Newfoundland, Prince Edward Island and Quebec come from OpenStreetMap
+alone.
 Outside Shom's waters and New Zealand, buoys,
 beacons, lights and other aids to navigation come from OpenStreetMap's
 seamark tags (the OpenSeaMap scheme), which volunteers keep and which can
