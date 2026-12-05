@@ -35,11 +35,18 @@ def url(bounds, offset=0):
 
 def fetch(bounds):
     features = []
+    offset = 0
     while True:
-        batch = shom.get_json(url(bounds, len(features)), timeout=600).get('features') or []
-        features.extend(batch)
-        if len(batch) < PAGE:
+        page = shom.get_json(url(bounds, offset), timeout=600)
+        # The LIST answers a failed query with 200 and an error body; raising lets the
+        # input mirror restore the last good copy rather than keep an empty layer.
+        if 'error' in page:
+            raise RuntimeError(f'LIST query failed: {page["error"]}')
+        features.extend(page.get('features') or [])
+        # ArcGIS may return a short or empty page while more remain, so only its flag ends the paging.
+        if not (page.get('exceededTransferLimit') or (page.get('properties') or {}).get('exceededTransferLimit')):
             return {'features': features}
+        offset += PAGE
 
 
 def farms(collection):
