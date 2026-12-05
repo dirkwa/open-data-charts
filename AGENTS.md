@@ -130,6 +130,10 @@ the index and the docs say so.
   larger scale where that one has coverage. Such a unit takes its depths
   from the chart; a region that also lists a model fills only the water
   no chart covers from it.
+- `odc/depth_bands.py`: Traficom's wide depth areas (0-10, 10-20 m) split
+  at the 3 and 6 m contours drawn inside them, each part's band from the
+  contours on its edge, its soundings, the areas beside it and the parts
+  across its contours; a part nothing decides keeps the area's band.
 - `odc/aca_depth.py`: an Allen Coral Atlas download package's satellite-derived
   bathymetry, cut into 1-degree squares on the chart grid for the release
   `aca-depth`.

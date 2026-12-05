@@ -218,3 +218,39 @@ def test_a_fairway_lines_draught_and_classes_reach_the_tiles(tmp_path):
     )
     [(_, attrs, _)] = layers['RECTRC']
     assert attrs == {'DRVAL1': 2.7, 'DRAUGHT': 2.4, 'FAIRWAY_CLASS': '2,6', 'TRAFIC': 4}
+
+
+def test_traficom_depth_areas_split_at_the_contours_inside_them(tmp_path):
+    shallow_water = square(24.0, 60.0, 24.03, 60.01)
+    save(
+        tmp_path,
+        1,
+        'DEPARE',
+        'traficom-DepthArea_A-e24n60',
+        [
+            {**feature(shallow_water, drval1=0.0, drval2=10.0), 'id': 'shallow'},
+            {**feature(square(24.03, 60.0, 24.05, 60.01), drval1=10.0, drval2=20.0), 'id': 'deep'},
+        ],
+    )
+    contours = [
+        feature({'type': 'LineString', 'coordinates': [[x, 59.99], [x, 60.02]]}, valdco=value)
+        for x, value in ((24.01, 3.0), (24.02, 6.0), (24.04, 15.0))
+    ]
+    save(tmp_path, 1, 'DEPCNT', 'traficom-DepthContour_L-e24n60', contours)
+    save(tmp_path, 1, 'SOUNDG', 'traficom-Sounding_P-e24n60', [])
+    box = bbox_polygon(23.99, 59.99, 24.06, 60.02)
+    areas = chart.coverage(str(tmp_path), box)
+    layers = chart.chart_layers(
+        str(tmp_path), lambda p: {k.upper(): v for k, v in p.items()}, {'DEPARE': 42}, box, areas
+    )
+    depare = sorted(layers['DEPARE'], key=lambda item: item[0].Centroid().GetX())
+    assert [(attrs['DRVAL1'], attrs['DRVAL2']) for _, attrs, _ in depare] == [
+        (0, 3.0),
+        (3.0, 6.0),
+        (6.0, 10.0),
+        (10.0, 15.0),
+        (15.0, 20.0),
+    ]
+    assert sum(geom.GetArea() for geom, _, _ in depare[:3]) == pytest.approx(
+        ogr.CreateGeometryFromJson(json.dumps(shallow_water)).GetArea()
+    )
