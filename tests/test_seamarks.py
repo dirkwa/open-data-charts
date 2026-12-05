@@ -377,6 +377,20 @@ def test_an_untagged_farm_keeps_only_its_water_whatever_the_box():
     assert geom.GetEnvelope()[3] <= 0.8 + 1e-9 and geom.GetArea() > 0
 
 
+def test_two_units_chart_the_same_water_of_an_untagged_farm():
+    farm = ({'landuse': 'aquaculture'}, square(0.4, 0.1, 0.9, 0.3))
+    land = build_unit.bbox_polygon(0.0, 0.0, 0.5, 1.0)
+    west = build_unit.bbox_polygon(0.0, 0.0, 0.7, 1.0)
+    east = build_unit.bbox_polygon(0.6, 0.0, 1.2, 1.0)
+    shared = build_unit.bbox_polygon(0.6, 0.0, 0.7, 1.0)
+    parts = [
+        seamarks.seamark_layers([farm], box, 'OSM', off_land=off(land.Intersection(box)))['MARCUL'][0][0]
+        for box in (west, east)
+    ]
+    a, b = (p.Intersection(shared) for p in parts)
+    assert a.GetArea() > 0 and a.SymDifference(b).GetArea() < 1e-12
+
+
 def test_untagged_hazards_can_be_left_out():
     items = [
         ({'landuse': 'aquaculture'}, square(0.1, 0.1, 0.15, 0.15)),
