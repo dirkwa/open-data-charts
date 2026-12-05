@@ -22,7 +22,7 @@ OSMIUM_FILTER = (
     'w/building',
     'r/building',
     'w/power=line,minor_line',
-    'nw/waterway=lock_gate,weir,dam',
+    'nwr/waterway=lock_gate,weir,dam',
 )
 # Overhead power lines are kept only where they may cross water: most of a
 # country's grid runs over land.

@@ -1378,22 +1378,31 @@ def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True
     """Lock gates (GATCON), weirs and dams (DAMCON) from OSM's waterway tags
     that meet water, giving way to one another source charts within
     SAME_STRUCTURE_DEG: OpenSeaMap's gates and a chart's. One tagged as a
-    seamark is charted with the seamarks when the unit charts them."""
-    uncharted = seamarks.outlined_in(layers)
-    charted = {objl: [geom for geom, _, _ in layers.get(objl, ())] for objl in ('GATCON', 'DAMCON')}
+    seamark of the same class is charted with the seamarks when the unit
+    charts them."""
+    uncharted = seamarks.outlined_in(layers, SAME_STRUCTURE_DEG)
+    # An object shown at some zooms only leaves the others to the OSM one.
+    charted = {
+        objl: [geom for geom, attrs, _ in layers.get(objl, ()) if '_minzoom' not in attrs and '_maxzoom' not in attrs]
+        for objl in ('GATCON', 'DAMCON')
+    }
     out = {}
     for t, geom in osm_items:
         found = WATER_STRUCTURES.get(t.get('waterway'))
-        if found is None or (with_seamarks and 'seamark:type' in t):
+        if found is None:
             continue
         objl, attr, value = found
+        if with_seamarks and seamarks.OUTLINED.get(t.get('seamark:type'), (None,))[0] == objl:
+            continue
         geom = clip_to(geom, bbox_geom)
         if geom is None or not geom.Buffer(osm.WATER_REACH_DEG).Intersects(water):
             continue
-        if geom.GetDimension() == 0:
-            if any(geom.Distance(other) <= SAME_STRUCTURE_DEG for other in charted[objl]):
-                continue
-        else:
+        # A gate is mapped on a node across the channel as often as along it,
+        # so a point another source charts on an OSM line is the same gate.
+        points = [other for other in charted[objl] if geom.GetDimension() == 0 or other.GetDimension() == 0]
+        if any(geom.Distance(other) <= SAME_STRUCTURE_DEG for other in points):
+            continue
+        if geom.GetDimension() > 0:
             geom = uncharted(objl, geom)
             if geom is None:
                 continue

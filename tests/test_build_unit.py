@@ -726,3 +726,29 @@ def test_osm_lock_gates_weirs_and_dams_are_charted_in_water_where_no_other_sourc
         ('DAMCON', ['1']),
     ]
     assert found['GATCON'][0][1]['OBJNAM'] == 'Buitenhoofd'
+
+
+def test_osm_water_structures_give_way_only_to_the_same_structure_charted_at_every_zoom():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    layers = {
+        'GATCON': [
+            (ogr.CreateGeometryFromWkt('POINT (5.01 52.01)'), {'_minzoom': 15}, None),
+            (ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.02, 5.0203 52.02)'), {}, None),
+            (ogr.CreateGeometryFromWkt('POINT (5.03015 52.03)'), {}, None),
+        ]
+    }
+    items = [
+        # The chart shows its gate from zoom 15 only.
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('POINT (5.0101 52.01)')),
+        # The lock's other gate, 0.001 degrees from the charted one.
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.021, 5.0203 52.021)')),
+        # Mapped along the gate another source charts on a node across it.
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('LINESTRING (5.03 52.03, 5.0303 52.03)')),
+        # No seamark converter charts a dam.
+        ({'waterway': 'dam', 'seamark:type': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.04 52.04, 5.041 52.04)')),
+    ]
+    found = osm_water_structures(items, water, layers, box)
+    assert [g.GetGeometryName() for g, _, _ in found['GATCON']] == ['POINT', 'LINESTRING']
+    assert found['GATCON'][1][0].GetY(0) == pytest.approx(52.021)
+    assert [a['CATDAM'] for _, a, _ in found['DAMCON']] == ['2']
