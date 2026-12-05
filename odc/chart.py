@@ -22,6 +22,8 @@ import re
 
 from osgeo import ogr
 
+from odc import depth_bands
+
 LAYERS_FILE = os.path.join(os.path.dirname(__file__), 'linz_hydro_layers.json')
 # Bands from the smallest scale: 1:1.5M and smaller, 1:350k-1.5M,
 # 1:90k-350k, 1:22k-90k, 1:4k-22k (LINZ's usage bands).
@@ -37,6 +39,10 @@ SQUARE_DEG = 1
 # Soundings of a single scale for every zoom, thinned per zoom like a
 # survey's (odc.build_unit) rather than all shown from their band's zoom.
 THINNED_LAYERS = ('traficom-Sounding_P',)
+# Depth areas in bands wider than the contours drawn inside them, split at
+# those contours (odc.depth_bands), with the contours and soundings of
+# their chart.
+SPLIT_DEPTH_LAYERS = {'traficom-DepthArea_A': ('traficom-DepthContour_L', 'traficom-Sounding_P')}
 SQUARE = re.compile(r'-e(-?\d+)n(-?\d+)$')
 # Attributes S-57 has no acronym for that a fairway authority's line states
 # (odc.ftia): the draught it is laid out for and the classes of its fairways.
@@ -189,29 +195,99 @@ def chart_layers(chart_dir, to_attributes, classes, bbox_geom, areas):
     fairway authority's swept areas come over the depth areas that chart
     the channel with its banks."""
     dredged = dredged_areas(chart_dir, bbox_geom) if DREDGED in classes else {}
+    split = split_context(chart_dir, bbox_geom) if 'DEPARE' in classes else {}
     layers = {}
     for path in chart_files(chart_dir, geometry_bounds(bbox_geom)):
         band, objl, layer_id = parse_file_name(path)
         if objl == COVERAGE or objl not in classes:
             continue
         thinned = objl == 'SOUNDG' and SQUARE.sub('', layer_id) in THINNED_LAYERS
-        for geom, props, lnam in read_features(path, bbox_geom):
-            if objl == 'DEPARE':
-                geom = outside(geom, dredged.get(band))
-                if geom is None:
-                    continue
-            attrs = to_attributes(props)
-            attrs.update({key: props[key] for key in EXTRA_ATTRIBUTES if props.get(key) is not None})
-            if objl == 'SOUNDG' and props.get('depth') is not None:
-                attrs['DEPTH'] = props['depth']  # not an S-57 attribute: GDAL's name for the sounding's value
-            if thinned:
-                attrs['_thin'] = True
-            for part, maxzoom in zoom_parts(geom, band, areas):
-                zooms = {'_minzoom': BAND_MINZOOM[band]} if BAND_MINZOOM[band] > BAND_MINZOOM[0] else {}
-                if maxzoom is not None:
-                    zooms['_maxzoom'] = maxzoom
-                layers.setdefault(objl, []).append((part, {**attrs, **zooms}, lnam))
+        context = split.get((band, SQUARE.sub('', layer_id))) if objl == 'DEPARE' else None
+        for whole, props, lnam in read_features(path, bbox_geom):
+            for geom, bands in depth_parts(whole, props, lnam, context):
+                if objl == 'DEPARE':
+                    geom = outside(geom, dredged.get(band))
+                    if geom is None:
+                        continue
+                add_object(layers, objl, band, geom, {**to_attributes(props), **bands}, props, lnam, thinned, areas)
     return layers
+
+
+def add_object(layers, objl, band, geom, attrs, props, lnam, thinned, areas):
+    """Adds a chart object to layers, cut where larger scales take over."""
+    attrs.update({key: props[key] for key in EXTRA_ATTRIBUTES if props.get(key) is not None})
+    if objl == 'SOUNDG' and props.get('depth') is not None:
+        attrs['DEPTH'] = props['depth']  # not an S-57 attribute: GDAL's name for the sounding's value
+    if thinned:
+        attrs['_thin'] = True
+    for part, maxzoom in zoom_parts(geom, band, areas):
+        zooms = {'_minzoom': BAND_MINZOOM[band]} if BAND_MINZOOM[band] > BAND_MINZOOM[0] else {}
+        if maxzoom is not None:
+            zooms['_maxzoom'] = maxzoom
+        layers.setdefault(objl, []).append((part, {**attrs, **zooms}, lnam))
+
+
+def split_context(chart_dir, bbox_geom):
+    """Per (band, depth area layer) to split, its depth areas as
+    [(envelope, geometry, DRVAL1, DRVAL2, id)], contours [(envelope, line,
+    VALDCO)], soundings [(envelope, point, depth)] and the build box's edge."""
+    context = {}
+    edge = depth_bands.zone(bbox_geom.Boundary())
+    for path in chart_files(chart_dir, geometry_bounds(bbox_geom)):
+        band, objl, layer_id = parse_file_name(path)
+        layer = SQUARE.sub('', layer_id)
+        for area_layer, (contour_layer, sounding_layer) in SPLIT_DEPTH_LAYERS.items():
+            if layer not in (area_layer, contour_layer, sounding_layer):
+                continue
+            entry = context.setdefault((band, area_layer), {'areas': [], 'contours': [], 'soundings': [], 'edge': edge})
+            for geom, props, lnam in read_features(path, bbox_geom):
+                env = geom.GetEnvelope()
+                if layer == area_layer and objl == 'DEPARE' and 'drval1' in props and 'drval2' in props:
+                    entry['areas'].append((env, geom, props['drval1'], props['drval2'], lnam))
+                elif layer == contour_layer and props.get('valdco') is not None:
+                    entry['contours'].append((env, geom, props['valdco']))
+                elif layer == sounding_layer and props.get('depth') is not None:
+                    entry['soundings'].append((env, geom, props['depth']))
+    return {key: entry for key, entry in context.items() if entry['areas'] and entry['contours']}
+
+
+def depth_parts(geom, props, lnam, context):
+    """(part, band attributes) of a chart object: a depth area of a split
+    layer at its contours, any other object whole."""
+    drval1, drval2 = props.get('drval1'), props.get('drval2')
+    if context is None or drval1 is None or drval2 is None:
+        return [(geom, {})]
+    env = geom.GetEnvelope()
+
+    def near(o):
+        return o[0] <= env[1] and o[1] >= env[0] and o[2] <= env[3] and o[3] >= env[2]
+
+    contours = [(line, value) for o, line, value in context['contours'] if drval1 < value < drval2 and near(o)]
+    if not contours:
+        return [(geom, {})]
+    neighbours = [(other, d1, d2) for o, other, d1, d2, other_id in context['areas'] if other_id != lnam and near(o)]
+    deeper = depth_bands.union([o.Boundary() for o, d1, _ in neighbours if d1 >= drval2])
+    shallower = depth_bands.union([o.Boundary() for o, _, d2 in neighbours if d2 <= drval1])
+    coast = None
+    if drval1 <= 0:
+        coast = geom.Boundary().Difference(context['edge'])
+        for other, _, _ in neighbours:
+            if coast.IsEmpty():
+                break
+            if coast.Intersects(other):
+                coast = coast.Difference(depth_bands.zone(other.Boundary()))
+    soundings = [(point, depth) for o, point, depth in context['soundings'] if near(o)]
+    parts = depth_bands.split_depth_area(
+        geom,
+        drval1,
+        drval2,
+        contours,
+        soundings,
+        depth_bands.zone(deeper),
+        depth_bands.zone(shallower),
+        depth_bands.zone(coast),
+    )
+    return [(part, {'DRVAL1': d1, 'DRVAL2': d2}) for part, d1, d2 in parts]
 
 
 def charted(chart_dir, bounds, depth_only=False):

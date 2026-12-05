@@ -32,6 +32,7 @@ BUILDER_FILES = (
     'builder/Dockerfile',
     'odc/build_unit.py',
     'odc/chart.py',
+    'odc/depth_bands.py',
     'odc/hillshade.py',
     'odc/grid.py',
     'odc/human_activities.py',
