@@ -148,3 +148,4 @@ def test_a_closed_way_of_an_area_seamark_type_is_an_area_and_a_closed_cable_a_li
     assert osm.is_area({'seamark:type': 'production_area'}, False)
     assert not osm.is_area({'seamark:type': 'cable_submarine'}, False)
     assert osm.is_area({'man_made': 'bridge'}, False)
+    assert osm.is_area({'landuse': 'aquaculture'}, False)

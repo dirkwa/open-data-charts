@@ -368,11 +368,20 @@ def grown_for(path):
 
 
 def wreck_positions(items):
-    return seamarks.Nearby([(g.GetX(), g.GetY()) for g, _, _ in items if g.GetDimension() == 0], SAME_WRECK_M)
+    # An object shown only at some zooms leaves the others to the object it would replace.
+    return seamarks.Nearby(
+        [
+            (g.GetX(), g.GetY())
+            for g, attrs, _ in items
+            if g.GetDimension() == 0 and '_minzoom' not in attrs and '_maxzoom' not in attrs
+        ],
+        SAME_WRECK_M,
+    )
 
 
 def not_charted_wrecks(items, charted):
-    """The wreck items not within SAME_WRECK_M of a charted one."""
+    """The point items (wrecks, platforms) not within SAME_WRECK_M of a
+    charted one of the same class."""
     near = wreck_positions(charted)
     return [item for item in items if item[0].GetDimension() > 0 or not near(item[0].GetX(), item[0].GetY())]
 
@@ -489,6 +498,11 @@ def give_way_window(bbox, radius=None):
 def gives_way_within(tags):
     """How near an EMODnet lighthouse or farm must be to the OSM object with
     these tags to give way to it, or None for an object none gives way to."""
+    tagged = 'seamark:type' in tags
+    tags = seamarks.as_seamark(tags)
+    # An untagged farm or turbine is never among the marks EMODnet gives way to.
+    if tags is None or not tagged and (seamarks.AT_SEA in tags or seamarks.TURBINE in tags):
+        return None
     if tags.get('seamark:type') == 'marine_farm':
         found = {'MARCUL'}
     else:

@@ -44,6 +44,9 @@ SELECTORS = (
     'way["power"="cable"]["location"~"^(underwater|submarine)$"]',
     'way["man_made"="pipeline"]["location"~"^(underwater|submarine)$"]',
     'node["generator:source"="wind"]',
+    'nwr["landuse"="aquaculture"]',
+    'nwr["historic"="wreck"]',
+    'nwr["man_made"="offshore_platform"]',
 )
 
 

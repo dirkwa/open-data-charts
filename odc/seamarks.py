@@ -436,6 +436,22 @@ PARTS = {
 }
 WATER_LOCATIONS = {'underwater', 'submarine'}
 TURBINE = 'odc:wind_turbine'
+# A farm, wreck or platform mapped without seamark tags is charted only off
+# the land: OSM maps fish ponds, beached hulks and platforms on land alike.
+AT_SEA = 'odc:at_sea'
+# OSM's aquaculture=* -> seamark:marine_farm:category.
+AQUACULTURE = {
+    'shrimp': 'crustaceans',
+    'prawns': 'crustaceans',
+    'crustaceans': 'crustaceans',
+    'mussels': 'oysters_mussels',
+    'oysters': 'oysters_mussels',
+    'shellfish': 'oysters_mussels',
+    'fish': 'fish',
+    'salmon': 'fish',
+    'seaweed': 'seaweed',
+    'kelp': 'seaweed',
+}
 DANGERS = {'WRECKS', 'UWTROC', 'OBSTRN', 'OFSPLF', 'PILPNT', 'MORFAC'}
 AID_CLASSES = ({objl for objl, _, _ in TYPES.values()} - DANGERS) | set(PARTS.values()) | {'LIGHTS'}
 # A unit holding French and foreign coast has Shom's aids and OSM's; an OSM
@@ -715,10 +731,13 @@ def shom_aids(wfs_layers):
 
 def as_seamark(tags):
     """The tags in the seamark scheme: a cable or pipeline in the water or a
-    wind turbine mapped without seamark tags reads as the seamark it is.
-    None for an object that is no seamark (a cable on land), and a turbine
-    is marked TURBINE, with seamark tags or without, since only one off the
-    land is charted and it gives way only to a landmark at its place."""
+    wind turbine, a fish or shellfish farm (landuse=aquaculture), a wreck
+    (historic=wreck) or an offshore platform mapped without seamark tags
+    reads as the seamark it is. None for an object that is no seamark (a
+    cable on land). A turbine is marked TURBINE, with seamark tags or
+    without, since only one off the land is charted and it gives way only
+    to a landmark at its place; an untagged farm, wreck or platform is
+    marked AT_SEA, charted only off the land."""
     if 'seamark:type' in tags:
         return {**tags, TURBINE: True} if tags.get('generator:source') == 'wind' else tags
     in_water = tags.get('location') in WATER_LOCATIONS
@@ -728,17 +747,42 @@ def as_seamark(tags):
         return {**tags, 'seamark:type': 'pipeline_submarine'}
     if tags.get('generator:source') == 'wind':
         return {'seamark:landmark:category': 'windmotor', **tags, 'seamark:type': 'landmark', TURBINE: True}
+    if tags.get('landuse') == 'aquaculture':
+        category = AQUACULTURE.get(tags.get('aquaculture'))
+        found = {'seamark:marine_farm:category': category} if category else {}
+        return {**found, **tags, 'seamark:type': 'marine_farm', AT_SEA: True}
+    if tags.get('historic') == 'wreck':
+        return {**tags, 'seamark:type': 'wreck', AT_SEA: True}
+    if tags.get('man_made') == 'offshore_platform':
+        return {**tags, 'seamark:type': 'platform', AT_SEA: True}
     return None
 
 
-def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=None, on_land=None, turbines=True):
+def point_of(geom):
+    return geom if geom.GetDimension() == 0 else geom.PointOnSurface()
+
+
+def seamark_layers(
+    items,
+    bbox_geom,
+    source,
+    charted=None,
+    outlined_elsewhere=None,
+    on_land=None,
+    turbines=True,
+    off_land=None,
+    untagged=True,
+):
     """S-57 items per class from (tags, geometry) of seamark-tagged OSM objects
     inside bbox_geom, each at a point of its object, leaving out aids
     charted(lon, lat) says another source has. Dangers are always kept: an
     aid nearby does not mean the other source charts the wreck or rock. A
     turbine without seamark tags gives way only to the landmark
     charted.turbine(lon, lat) finds, when charted has that test, and is left
-    out on_land or without turbines.
+    out on_land or without turbines; a farm, wreck or platform without
+    seamark tags is left out on_land too, an untagged farm's outline cut
+    to off_land(geom), the part of it off the land, so two units agree on
+    the water both see; with untagged False none of them is read.
     Outlined objects keep their geometry, cut to bbox_geom, less what
     outlined_elsewhere(objl, geom) says another source charts."""
     layers = {}
@@ -747,11 +791,16 @@ def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=No
         if tags is None:
             continue
         kind = tags.get('seamark:type')
+        at_sea = AT_SEA in tags
+        if at_sea and not untagged:
+            continue
         if kind in OUTLINED:
             if not fits(kind, geom):
                 continue
             objl, attrs = outlined_object(kind, tags)
             geom = clip(geom, bbox_geom)
+            if geom is not None and at_sea and off_land is not None:
+                geom = off_land(geom)
             if geom is not None and outlined_elsewhere is not None:
                 geom = outlined_elsewhere(objl, geom)
             if geom is None:
@@ -763,6 +812,8 @@ def seamark_layers(items, bbox_geom, source, charted=None, outlined_elsewhere=No
             continue
         where = geom if geom.GetDimension() == 0 else geom.PointOnSurface()
         if where is None or where.IsEmpty() or not bbox_geom.Contains(where):
+            continue
+        if at_sea and on_land is not None and on_land(where):
             continue
         if TURBINE in tags:
             if not turbines or (on_land is not None and on_land(where)):

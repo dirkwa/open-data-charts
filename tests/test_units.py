@@ -545,6 +545,11 @@ def test_structures_alone_do_not_widen_the_shom_aid_digest(tmp_path):
     turbine = {'type': 'Feature', 'geometry': None, 'properties': {'generator:source': 'wind'}}
     path.write_text(json.dumps(bridge) + '\n' + json.dumps(turbine) + '\n')
     assert units.has_aids(str(path))
+    # An untagged wreck, farm or platform is a danger or an outline, no aid.
+    wreck = {'type': 'Feature', 'geometry': None, 'properties': {'historic': 'wreck'}}
+    farm = {'type': 'Feature', 'geometry': None, 'properties': {'landuse': 'aquaculture'}}
+    path.write_text(json.dumps(wreck) + '\n' + json.dumps(farm) + '\n')
+    assert not units.has_aids(str(path))
 
 
 def test_a_fis_line_counts_only_for_the_units_its_geometry_reaches(tmp_path):

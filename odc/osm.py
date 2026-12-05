@@ -23,9 +23,18 @@ OSMIUM_FILTER = (
 )
 # Kept apart from the filter above: only regions without Shom's aids to
 # navigation chart them (odc.seamarks).
-# Submarine cables and pipelines and wind turbines are mapped far more often
-# without seamark tags than with them; odc.seamarks reads them as seamarks.
-SEAMARK_FILTER = ('nwr/seamark:type', 'w/power=cable', 'w/man_made=pipeline', 'n/generator:source=wind')
+# Submarine cables and pipelines, wind turbines, fish farms, wrecks and
+# offshore platforms are mapped far more often without seamark tags than
+# with them; odc.seamarks reads them as seamarks.
+SEAMARK_FILTER = (
+    'nwr/seamark:type',
+    'w/power=cable',
+    'w/man_made=pipeline',
+    'n/generator:source=wind',
+    'nwr/landuse=aquaculture',
+    'nwr/historic=wreck',
+    'nwr/man_made=offshore_platform',
+)
 # Where a chart service gives the aids but not what a boat passes under or
 # through (Shom's WFS has no bridges, overhead cables or locks), and wind
 # turbines, which give way to the service's landmarks: Shom charts only some.
@@ -61,6 +70,7 @@ def is_area(tags, from_relation):
         or tags.get('natural') == 'reef'
         or tags.get('man_made') in AREA_MAN_MADE
         or tags.get('seamark:type') in SEAMARK_AREAS
+        or tags.get('landuse') == 'aquaculture'
         or 'building' in tags
     )
 
