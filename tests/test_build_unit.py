@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip('osgeo')
 from osgeo import ogr  # noqa: E402
 
-from odc import seamarks  # noqa: E402
+from odc import osm, seamarks  # noqa: E402
 from odc.build_unit import (  # noqa: E402
     CONTOUR_WINDOW_CELLS,
     ETOPO_PIXEL_DEG,
@@ -758,7 +758,7 @@ def test_a_point_replaces_only_a_short_osm_structure_so_neighbouring_units_agree
     from odc import build_unit, grid
 
     margin = grid.UNIT_MARGIN_CELLS * grid.GRID_STEP
-    assert build_unit.SHORT_STRUCTURE_DEG + build_unit.SAME_STRUCTURE_DEG < margin
+    assert build_unit.SHORT_STRUCTURE_DEG * 2**0.5 + build_unit.SAME_STRUCTURE_DEG < margin
     box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
     water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
     layers = {'DAMCON': [(ogr.CreateGeometryFromWkt('POINT (5.01 52.01)'), {}, None)]}
@@ -773,3 +773,12 @@ def test_a_seamark_gate_the_seamarks_cannot_chart_stays_with_the_osm_structures(
     items = [({'waterway': 'lock_gate', 'seamark:type': 'gate'}, gate)]
     [(geom, attrs, _)] = osm_water_structures(items, water, {}, box)['GATCON']
     assert geom.GetDimension() == 2 and attrs['CATGAT'] == '4'
+
+
+def test_a_long_osm_dam_is_charted_only_where_it_reaches_water():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.02)))
+    items = [({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.01 52.01, 5.05 52.01)'))]
+    [(geom, _, _)] = osm_water_structures(items, water, {}, box)['DAMCON']
+    minx, maxx, _, _ = geom.GetEnvelope()
+    assert minx == pytest.approx(5.01) and maxx == pytest.approx(5.02 + osm.WATER_REACH_DEG, abs=1e-6)

@@ -149,8 +149,9 @@ WATER_STRUCTURES = {
 }
 # A structure this close to another source's is that one.
 SAME_STRUCTURE_DEG = 0.0002
-# A line or outline no longer than this is short enough for a point to
-# stand for it, and far shorter than the units' build margin.
+# A line or outline whose envelope is no wider or taller than this is short
+# enough for a point to stand for it: every part of it lies well within the
+# units' build margin of any point on it.
 SHORT_STRUCTURE_DEG = 0.002
 # Buildings (BUISGL) and land relief (LNDELV) are S-52 display category
 # "Other": Freeboard-SK 3.5 does not draw them yet; they are in the chart
@@ -1377,6 +1378,11 @@ def osm_power_lines(osm_items, water, uncharted, bbox_geom):
     return out
 
 
+def near_water(geom, water):
+    """The area within osm.WATER_REACH_DEG of water, around geom."""
+    return water.Intersection(geom.Buffer(osm.WATER_REACH_DEG)).Buffer(osm.WATER_REACH_DEG)
+
+
 def short_structure(geom):
     minx, maxx, miny, maxy = geom.GetEnvelope()
     return max(maxx - minx, maxy - miny) <= SHORT_STRUCTURE_DEG
@@ -1419,7 +1425,10 @@ def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True
         if geom is None or not geom.Buffer(osm.WATER_REACH_DEG).Intersects(water):
             continue
         if geom.GetDimension() > 0:
-            geom = uncharted(objl, geom)
+            # Only the part that reaches water is charted, judged cell by cell,
+            # so a long dam ends where the water does in every unit alike.
+            geom = seamarks.parts_of_dimension(geom.Intersection(near_water(geom, water)), geom.GetDimension())
+            geom = uncharted(objl, geom) if geom is not None else None
             if geom is None:
                 continue
         attrs = {attr: value, 'INFORM': OSM_SRC, '_minzoom': STRUCTURE_MINZOOM}
