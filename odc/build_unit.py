@@ -1427,7 +1427,9 @@ def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True
         if geom.GetDimension() > 0:
             # Only the part that reaches water is charted, judged cell by cell,
             # so a long dam ends where the water does in every unit alike.
-            geom = seamarks.parts_of_dimension(geom.Intersection(near_water(geom, water)), geom.GetDimension())
+            dimension = geom.GetDimension()
+            geom = geom.MakeValid()
+            geom = seamarks.parts_of_dimension(geom.Intersection(near_water(geom, water)), dimension)
             geom = uncharted(objl, geom) if geom is not None else None
             if geom is None:
                 continue

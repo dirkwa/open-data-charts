@@ -782,3 +782,12 @@ def test_a_long_osm_dam_is_charted_only_where_it_reaches_water():
     [(geom, _, _)] = osm_water_structures(items, water, {}, box)['DAMCON']
     minx, maxx, _, _ = geom.GetEnvelope()
     assert minx == pytest.approx(5.01) and maxx == pytest.approx(5.02 + osm.WATER_REACH_DEG, abs=1e-6)
+
+
+def test_a_self_intersecting_osm_dam_area_is_repaired_not_dropped():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    bowtie = ogr.CreateGeometryFromWkt('POLYGON ((5.01 52.01, 5.02 52.02, 5.02 52.01, 5.01 52.02, 5.01 52.01))')
+    assert not bowtie.IsValid()
+    [(geom, _, _)] = osm_water_structures([({'waterway': 'dam'}, bowtie)], water, {}, box)['DAMCON']
+    assert geom.GetArea() == pytest.approx(0.00005)
