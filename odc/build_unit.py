@@ -1400,7 +1400,8 @@ def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True
         if found is None:
             continue
         objl, attr, value = found
-        if with_seamarks and seamarks.OUTLINED.get(t.get('seamark:type'), (None,))[0] == objl:
+        kind = t.get('seamark:type')
+        if with_seamarks and seamarks.OUTLINED.get(kind, (None,))[0] == objl and seamarks.fits(kind, geom):
             continue
         if geom.GetDimension() == 0:
             others = charted[objl]

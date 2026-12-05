@@ -764,3 +764,12 @@ def test_a_point_replaces_only_a_short_osm_structure_so_neighbouring_units_agree
     layers = {'DAMCON': [(ogr.CreateGeometryFromWkt('POINT (5.01 52.01)'), {}, None)]}
     items = [({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.0 52.01, 5.03 52.01)'))]
     assert len(osm_water_structures(items, water, layers, box)['DAMCON']) == 1
+
+
+def test_a_seamark_gate_the_seamarks_cannot_chart_stays_with_the_osm_structures():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    gate = ogr.CreateGeometryFromJson(json.dumps(square(5.02, 52.02, 0.0003)))
+    items = [({'waterway': 'lock_gate', 'seamark:type': 'gate'}, gate)]
+    [(geom, attrs, _)] = osm_water_structures(items, water, {}, box)['GATCON']
+    assert geom.GetDimension() == 2 and attrs['CATGAT'] == '4'
