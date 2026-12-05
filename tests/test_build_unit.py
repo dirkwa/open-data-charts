@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip('osgeo')
 from osgeo import ogr  # noqa: E402
 
-from odc import seamarks  # noqa: E402
+from odc import osm, seamarks  # noqa: E402
 from odc.build_unit import (  # noqa: E402
     CONTOUR_WINDOW_CELLS,
     ETOPO_PIXEL_DEG,
@@ -25,6 +25,7 @@ from odc.build_unit import (  # noqa: E402
     model_soundings,
     osm_bridges,
     osm_power_lines,
+    osm_water_structures,
     prepare_dem,
     sounding_squares,
     submerge_reefs,
@@ -703,3 +704,90 @@ def test_osm_power_lines_are_charted_over_water_where_no_other_source_has_them()
     [(geom, attrs, _)] = osm_power_lines(items, water, uncharted, box)
     assert attrs == {'CATCBL': 1, 'INFORM': 'OpenStreetMap contributors (ODbL)', 'OBJNAM': 'Strait'}
     assert geom.Length() == pytest.approx(0.01)
+
+
+def test_osm_lock_gates_weirs_and_dams_are_charted_in_water_where_no_other_source_has_them():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    layers = {'GATCON': [(ogr.CreateGeometryFromWkt('POINT (5.03 52.03)'), {}, None)]}
+    items = [
+        ({'waterway': 'lock_gate', 'name': 'Buitenhoofd'}, ogr.CreateGeometryFromWkt('POINT (5.01 52.01)')),
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('POINT (5.0301 52.03)')),  # charted already
+        ({'waterway': 'weir'}, ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.02, 5.021 52.02)')),
+        ({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.07 52.07, 5.08 52.07)')),  # on land
+        ({'waterway': 'canal'}, ogr.CreateGeometryFromWkt('LINESTRING (5.01 52.04, 5.02 52.04)')),
+        ({'waterway': 'lock_gate', 'seamark:type': 'gate'}, ogr.CreateGeometryFromWkt('POINT (5.02 52.03)')),
+    ]
+    # Without the seamarks the seamark-tagged gate is charted here.
+    assert len(osm_water_structures(items, water, layers, box, with_seamarks=False)['GATCON']) == 2
+    found = osm_water_structures(items, water, layers, box)
+    assert [(objl, [a.get('CATGAT') or a.get('CATDAM') for _, a, _ in items]) for objl, items in found.items()] == [
+        ('GATCON', ['4']),
+        ('DAMCON', ['1']),
+    ]
+    assert found['GATCON'][0][1]['OBJNAM'] == 'Buitenhoofd'
+
+
+def test_osm_water_structures_give_way_only_to_the_same_structure_charted_at_every_zoom():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    layers = {
+        'GATCON': [
+            (ogr.CreateGeometryFromWkt('POINT (5.01 52.01)'), {'_minzoom': 15}, None),
+            (ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.02, 5.0203 52.02)'), {}, None),
+            (ogr.CreateGeometryFromWkt('POINT (5.03015 52.03)'), {}, None),
+        ]
+    }
+    items = [
+        # The chart shows its gate from zoom 15 only.
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('POINT (5.0101 52.01)')),
+        # The lock's other gate, 0.001 degrees from the charted one.
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.021, 5.0203 52.021)')),
+        # Mapped along the gate another source charts on a node across it.
+        ({'waterway': 'lock_gate'}, ogr.CreateGeometryFromWkt('LINESTRING (5.03 52.03, 5.0303 52.03)')),
+        # No seamark converter charts a dam.
+        ({'waterway': 'dam', 'seamark:type': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.04 52.04, 5.041 52.04)')),
+    ]
+    found = osm_water_structures(items, water, layers, box)
+    assert [g.GetGeometryName() for g, _, _ in found['GATCON']] == ['POINT', 'LINESTRING']
+    assert found['GATCON'][1][0].GetY(0) == pytest.approx(52.021)
+    assert [a['CATDAM'] for _, a, _ in found['DAMCON']] == ['2']
+
+
+def test_a_point_replaces_only_a_short_osm_structure_so_neighbouring_units_agree():
+    from odc import build_unit, grid
+
+    margin = grid.UNIT_MARGIN_CELLS * grid.GRID_STEP
+    assert build_unit.SHORT_STRUCTURE_DEG * 2**0.5 + build_unit.SAME_STRUCTURE_DEG < margin
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    layers = {'DAMCON': [(ogr.CreateGeometryFromWkt('POINT (5.01 52.01)'), {}, None)]}
+    items = [({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.0 52.01, 5.03 52.01)'))]
+    assert len(osm_water_structures(items, water, layers, box)['DAMCON']) == 1
+
+
+def test_a_seamark_gate_the_seamarks_cannot_chart_stays_with_the_osm_structures():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    gate = ogr.CreateGeometryFromJson(json.dumps(square(5.02, 52.02, 0.0003)))
+    items = [({'waterway': 'lock_gate', 'seamark:type': 'gate'}, gate)]
+    [(geom, attrs, _)] = osm_water_structures(items, water, {}, box)['GATCON']
+    assert geom.GetDimension() == 2 and attrs['CATGAT'] == '4'
+
+
+def test_a_long_osm_dam_is_charted_only_where_it_reaches_water():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.02)))
+    items = [({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.01 52.01, 5.05 52.01)'))]
+    [(geom, _, _)] = osm_water_structures(items, water, {}, box)['DAMCON']
+    minx, maxx, _, _ = geom.GetEnvelope()
+    assert minx == pytest.approx(5.01) and maxx == pytest.approx(5.02 + osm.WATER_REACH_DEG, abs=1e-6)
+
+
+def test_a_self_intersecting_osm_dam_area_is_repaired_not_dropped():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    bowtie = ogr.CreateGeometryFromWkt('POLYGON ((5.01 52.01, 5.02 52.02, 5.02 52.01, 5.01 52.02, 5.01 52.01))')
+    assert not bowtie.IsValid()
+    [(geom, _, _)] = osm_water_structures([({'waterway': 'dam'}, bowtie)], water, {}, box)['DAMCON']
+    assert geom.GetArea() == pytest.approx(0.00005)

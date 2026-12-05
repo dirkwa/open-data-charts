@@ -828,11 +828,11 @@ def seamark_layers(
     return layers
 
 
-def outlined_in(layers):
+def outlined_in(layers, tolerance=SAME_OUTLINE_DEG):
     """outlined_elsewhere for seamark_layers: the part of geom that no
-    object of the same class among layers covers within SAME_OUTLINE_DEG,
-    or None. Judged point by point, so two units agree on every cell more
-    than SAME_OUTLINE_DEG inside both their boxes, which the build margin
+    object of the same class among layers covers within tolerance, or None.
+    Judged point by point, so two units agree on every cell more than
+    SAME_OUTLINE_DEG inside both their boxes, which the build margin
     makes every cell of each unit's own bounds. An object shown at some
     zooms only covers nothing: the other source's stays at every zoom."""
     covers = {}
@@ -843,7 +843,7 @@ def outlined_in(layers):
             for other, attrs, _ in layers.get(objl, ()):
                 if other.GetDimension() == 0 or '_minzoom' in attrs or '_maxzoom' in attrs:
                     continue
-                grown = parts_of_dimension(other.Buffer(SAME_OUTLINE_DEG), 2)
+                grown = parts_of_dimension(other.Buffer(tolerance), 2)
                 if grown is not None:
                     grown = ogr.ForceToMultiPolygon(grown)
                     for i in range(grown.GetGeometryCount()):

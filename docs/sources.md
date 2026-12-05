@@ -202,7 +202,10 @@ point where none passes. An OpenSeaMap bridge or cable gives way to a FIS
 line across it; beside a FIS point it stays, since a point covers nothing. In every region,
 OpenStreetMap's overhead power lines mapped without seamark tags are
 charted (`CBLOHD`, with no clearance) over the water they cross, where no
-other source charts a cable. New Zealand is charted from LINZ's chart data
+other source charts a cable, and its lock gates (`GATCON`), weirs and dams
+(`DAMCON`) where they meet water and no other source charts the same one at
+every zoom; a gate tagged as a seamark is charted with the seamarks where
+a region charts them. New Zealand is charted from LINZ's chart data
 (the New Zealand Hydrographic Authority's Hydro layers, as of April 2023):
 its depth areas, contours, soundings, aids, hazards and areas come from the
 charts themselves, each chart scale from its own zoom, with land and
