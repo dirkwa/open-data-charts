@@ -97,6 +97,19 @@ def test_osm_wrecks_near_a_charted_one_are_left_out():
     assert [g.GetX() for g, _, _ in kept] == [0.2]
 
 
+def test_a_wreck_charted_only_at_some_zooms_replaces_none():
+    charted = [
+        (ogr.CreateGeometryFromWkt('POINT (0.1 0.1)'), {'_minzoom': 11}, None),
+        (ogr.CreateGeometryFromWkt('POINT (0.2 0.1)'), {'_maxzoom': 12}, None),
+    ]
+    osm = [
+        (ogr.CreateGeometryFromWkt('POINT (0.1005 0.1)'), {'INFORM': 'OSM'}, None),
+        (ogr.CreateGeometryFromWkt('POINT (0.2005 0.1)'), {'INFORM': 'OSM'}, None),
+    ]
+    kept = human_activities.not_charted_wrecks(osm, charted)
+    assert [g.GetX() for g, _, _ in kept] == [0.1005, 0.2005]
+
+
 def test_cables_and_pipelines_are_cut_to_the_box_and_only_laid_ones_charted(tmp_path):
     line = {'type': 'LineString', 'coordinates': [[0.5, 0.5], [2.0, 0.5]]}
     write(

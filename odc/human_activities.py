@@ -368,7 +368,15 @@ def grown_for(path):
 
 
 def wreck_positions(items):
-    return seamarks.Nearby([(g.GetX(), g.GetY()) for g, _, _ in items if g.GetDimension() == 0], SAME_WRECK_M)
+    # An object shown only at some zooms leaves the others to the object it would replace.
+    return seamarks.Nearby(
+        [
+            (g.GetX(), g.GetY())
+            for g, attrs, _ in items
+            if g.GetDimension() == 0 and '_minzoom' not in attrs and '_maxzoom' not in attrs
+        ],
+        SAME_WRECK_M,
+    )
 
 
 def not_charted_wrecks(items, charted):

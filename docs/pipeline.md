@@ -141,7 +141,8 @@ counts by its position, a farm by its outline less the land, so two units
 agree on the water both see. Such a farm gives way to an EMODnet farm
 where both chart it, unlike a seamark-tagged one, since the land it must
 keep off is known only inside a unit's build box; a wreck or platform
-within 150 m of one another source charts is left out as that one.
+within 150 m of one another source charts at every zoom is left out as
+that one.
 
 A region with both, the Channel with England's south coast, charts Shom's
 aids and OpenStreetMap's on the other coast: an OSM aid within a nautical
