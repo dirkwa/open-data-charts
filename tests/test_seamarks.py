@@ -561,3 +561,12 @@ def test_a_dolphins_clearance_is_measured_in_metres_far_north():
     box = build_unit.bbox_polygon(9.9, 59.9, 10.1, 60.1)
     kept = seamarks.seamark_layers(items, box, 'OSM', on_land=quay.Intersects)['MORFAC']
     assert [round(g.GetX(), 9) for g, _, _ in kept] == [round(clear, 9)]
+
+
+def test_a_dolphins_clearance_reaches_the_full_distance_between_corners():
+    point = node(0.0, 0.0)
+    area = seamarks.around(point, 30.0)
+    for i in range(64):
+        angle = 2 * math.pi * i / 64
+        reach = 29.99 / 111320
+        assert area.Contains(node(reach * math.cos(angle), reach * math.sin(angle)))

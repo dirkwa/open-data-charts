@@ -655,10 +655,10 @@ def lights(tags):
 
 
 def around(point, metres):
-    """The area within metres of point, in degrees: a degree of longitude
-    shrinks with latitude, so a plain buffer would reach less far east and
-    west."""
-    dlat = metres / METRES_PER_DEGREE
+    """At least the area within metres of point, in degrees: a degree of
+    longitude shrinks with latitude, so a plain buffer would reach less far
+    east and west. The polygon's edges, not its corners, lie at metres."""
+    dlat = metres / METRES_PER_DEGREE / math.cos(math.pi / AROUND_VERTICES)
     dlon = dlat / max(math.cos(math.radians(point.GetY())), 0.01)
     ring = ogr.Geometry(ogr.wkbLinearRing)
     for i in range(AROUND_VERTICES + 1):
