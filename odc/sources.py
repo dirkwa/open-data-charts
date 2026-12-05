@@ -92,6 +92,7 @@ from odc import (
     chart,
     dep_depth,
     ftia,
+    heritage_wrecks,
     human_activities,
     input_mirror,
     lat_model,
@@ -1088,6 +1089,21 @@ def fetch_aquaculture(region, out):
         kept += tasmania_aquaculture.farms(tasmania_aquaculture.fetch(bounds))
     vta_his.write(target, kept)
     print(f'{len(kept):7d}  aquaculture leases in the region', flush=True)
+
+
+def fetch_wrecks(region, out):
+    """The Finnish Heritage Agency's wrecks over the region's units, for
+    regions listing museovirasto-wrecks."""
+    target = os.path.join(out, 'wrecks.geojsonseq')
+    if 'museovirasto-wrecks' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    bounds = fetch_bounds(region)
+    answers = [shom.get_json(heritage_wrecks.url(layer, bounds), timeout=600) for layer in heritage_wrecks.LAYERS]
+    kept = heritage_wrecks.wrecks(answers, bounds)
+    vta_his.write(target, kept)
+    print(f'{len(kept):7d}  heritage wrecks in the region', flush=True)
 
 
 def fetch_chart(region, out):
@@ -2590,6 +2606,7 @@ FETCHERS = {
     'his': fetch_his,
     'fis': fetch_fis,
     'aquaculture': fetch_aquaculture,
+    'wrecks': fetch_wrecks,
     'dem': fetch_dem,
     'land': fetch_land,
     'osm': fetch_osm,

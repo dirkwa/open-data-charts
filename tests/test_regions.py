@@ -133,3 +133,10 @@ def test_a_region_with_tasmania_aquaculture_credits_the_list():
         region = load(path)
         credits = [a for a in region.get('attribution', []) if 'State of Tasmania' in a]
         assert ('tasmania-aquaculture' in region['sources']) == bool(credits)
+
+
+def test_a_region_with_museovirasto_wrecks_credits_it():
+    for path in REGIONS:
+        region = load(path)
+        credits = [a for a in region.get('attribution', []) if a.startswith('Finnish Heritage Agency')]
+        assert ('museovirasto-wrecks' in region['sources']) == bool(credits)
