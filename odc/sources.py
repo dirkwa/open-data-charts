@@ -2223,8 +2223,9 @@ def fetch_osm(region, out):
         bounds = fetch_bounds(region)
         near = near_sea(os.path.join(out, 'land.gpkg'), bounds)
         target = os.path.join(out, 'osm.geojsonseq')
-        kept, dropped = osm.drop_inland_buildings(exported, target, near, bounds, NEAR_SEA_STEP)
-        print(f'osm: {kept} features kept, {dropped} inland buildings dropped', flush=True)
+        water = osm.water_boxes(os.path.join(out, 'water.geojsonseq'))
+        kept, dropped = osm.drop_inland_buildings(exported, target, near, bounds, NEAR_SEA_STEP, water)
+        print(f'osm: {kept} features kept, {dropped} inland buildings and power lines dropped', flush=True)
 
 
 def seamark_filter_of(region):

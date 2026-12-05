@@ -139,6 +139,7 @@ STRUCTURE_MINZOOM = 13
 # A bridge outline is charted where at least this much of it (a few m2)
 # lies over water: one that only touches the shore crosses none.
 MIN_BRIDGE_WATER_DEG2 = 1e-9
+POWER_CABLE = 1
 # Buildings (BUISGL) and land relief (LNDELV) are S-52 display category
 # "Other": Freeboard-SK 3.5 does not draw them yet; they are in the chart
 # for when it does (and for other viewers).
@@ -1343,6 +1344,27 @@ def osm_bridges(osm_items, water, charted, bbox_geom, with_seamarks=True):
     return out
 
 
+def osm_power_lines(osm_items, water, uncharted, bbox_geom):
+    """CBLOHD for the stretches of OSM's overhead power lines over water,
+    less what uncharted (seamarks.outlined_in) says another source charts."""
+    out = []
+    for t, geom in osm_items:
+        if t.get('power') not in osm.POWER_LINES or 'seamark:type' in t or geom.GetDimension() != 1:
+            continue
+        geom = clip_to(geom, bbox_geom)
+        if geom is None or not geom.Intersects(water):
+            continue
+        span = seamarks.parts_of_dimension(geom.Intersection(water), 1)
+        span = uncharted('CBLOHD', span) if span is not None else None
+        if span is None:
+            continue
+        attrs = {'CATCBL': POWER_CABLE, 'INFORM': OSM_SRC}
+        if t.get('name'):
+            attrs['OBJNAM'] = t['name']
+        out.append((span, attrs, None))
+    return out
+
+
 def oblic_structures(path, bbox_geom):
     """Wharves, rip-rap, slipways and sea walls traced on the 2016 orthophoto
     of Nouméa (OBLIC), drawn as shoreline-construction outlines."""
@@ -2085,6 +2107,9 @@ def main():
         step('OSM bridge outlines')
         found = osm_bridges(osm_items, water, layers.get('BRIDGE', ()), bbox_geom, bool(args.seamarks))
         layers.setdefault('BRIDGE', []).extend(found)
+        step('OSM overhead power lines over water')
+        found = osm_power_lines(osm_items, water, seamarks.outlined_in(layers), bbox_geom)
+        layers.setdefault('CBLOHD', []).extend(found)
     if args.nc_structures:
         step('OBLIC coastal structures')
         layers.setdefault('SLCONS', []).extend(oblic_structures(args.nc_structures, bbox_geom))

@@ -16,7 +16,7 @@ import sys
 import numpy as np
 from osgeo import gdal, ogr
 
-from odc import attribution, build_unit, chart, human_activities, seamarks, shom, sources
+from odc import attribution, build_unit, chart, human_activities, osm, seamarks, shom, sources
 from odc.grid import Unit, units_in
 from odc.mirror import MIRROR_TAG
 
@@ -171,6 +171,14 @@ def add_geojsonseq(digests, label, path, grow=None):
             digests.add(grow(feature, bbox) if grow else bbox, f'{label} {canonical(feature)}')
 
 
+def osm_reach(feature, bbox):
+    """A power line runs for kilometres, often diagonally: its geometry, not
+    its envelope, says which units it reaches."""
+    if (feature.get('properties') or {}).get('power') in osm.POWER_LINES:
+        return geometry_reach(feature, bbox)
+    return bbox
+
+
 def geometry_reach(feature, bbox):
     """A line or a meadow with a hole reaches less than its envelope."""
     return ogr.CreateGeometryFromJson(json.dumps(feature['geometry']))
@@ -316,7 +324,7 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     add_aca(digests, sorted(glob.glob(os.path.join(inputs, 'aca', '*.geojsonseq'))))
     osm_path = os.path.join(inputs, 'osm.geojsonseq')
     if os.path.exists(osm_path):
-        add_geojsonseq(digests, 'osm', osm_path)
+        add_geojsonseq(digests, 'osm', osm_path, osm_reach)
     if os.path.exists(seamarks_path):
         add_geojsonseq(digests, 'seamarks', seamarks_path, seamark_reach(with_human_activities))
     fis_path = os.path.join(inputs, 'fis.geojsonseq')

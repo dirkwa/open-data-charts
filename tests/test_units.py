@@ -573,6 +573,29 @@ def test_a_fis_line_counts_only_for_the_units_its_geometry_reaches(tmp_path):
     assert version('one') == version('two')
 
 
+def test_an_osm_power_line_counts_only_for_the_units_its_geometry_reaches(tmp_path):
+    (tmp_path / 'dem').mkdir()
+    write_land(tmp_path / 'land.gpkg', [box_wkt(166.2, -22.3, 166.21, -22.29)])
+    write_grid(tmp_path / 'dem' / 'emodnet_a.tif', A.bounds[0], A.bounds[3], 0.01, 50)
+    _, _, east, north = A.build_box.bbox
+    # Its bbox overlaps the build box's north-east corner; the line passes outside it.
+    outside = [[east - 0.001, north + 0.05], [east + 0.05, north - 0.001]]
+    inside = [[east - 0.01, north - 0.01], [east + 0.05, north + 0.05]]
+
+    def version(name, coords):
+        feature = {
+            'type': 'Feature',
+            'id': 'w1',
+            'geometry': {'type': 'LineString', 'coordinates': coords},
+            'properties': {'power': 'line', 'name': name},
+        }
+        (tmp_path / 'osm.geojsonseq').write_text(json.dumps(feature) + '\n')
+        return units.unit_versions([A], str(tmp_path), {'surveys': {}}, 'b', 'x')[A.id]
+
+    assert version('one', outside) == version('two', outside)
+    assert version('one', inside) != version('two', inside)
+
+
 def test_a_meadow_reaches_no_unit_inside_its_hole(tmp_path):
     minlon, minlat, maxlon, maxlat = B.build_box.bbox
     hole = [[minlon - 0.01, minlat - 0.01], [maxlon + 0.01, minlat - 0.01], [maxlon + 0.01, maxlat + 0.01]]
