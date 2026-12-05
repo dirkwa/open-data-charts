@@ -752,3 +752,15 @@ def test_osm_water_structures_give_way_only_to_the_same_structure_charted_at_eve
     assert [g.GetGeometryName() for g, _, _ in found['GATCON']] == ['POINT', 'LINESTRING']
     assert found['GATCON'][1][0].GetY(0) == pytest.approx(52.021)
     assert [a['CATDAM'] for _, a, _ in found['DAMCON']] == ['2']
+
+
+def test_a_point_replaces_only_a_short_osm_structure_so_neighbouring_units_agree():
+    from odc import build_unit, grid
+
+    margin = grid.UNIT_MARGIN_CELLS * grid.GRID_STEP
+    assert build_unit.SHORT_STRUCTURE_DEG + build_unit.SAME_STRUCTURE_DEG < margin
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    layers = {'DAMCON': [(ogr.CreateGeometryFromWkt('POINT (5.01 52.01)'), {}, None)]}
+    items = [({'waterway': 'dam'}, ogr.CreateGeometryFromWkt('LINESTRING (5.0 52.01, 5.03 52.01)'))]
+    assert len(osm_water_structures(items, water, layers, box)['DAMCON']) == 1

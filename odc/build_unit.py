@@ -149,6 +149,9 @@ WATER_STRUCTURES = {
 }
 # A structure this close to another source's is that one.
 SAME_STRUCTURE_DEG = 0.0002
+# A line or outline no longer than this is short enough for a point to
+# stand for it, and far shorter than the units' build margin.
+SHORT_STRUCTURE_DEG = 0.002
 # Buildings (BUISGL) and land relief (LNDELV) are S-52 display category
 # "Other": Freeboard-SK 3.5 does not draw them yet; they are in the chart
 # for when it does (and for other viewers).
@@ -1374,6 +1377,11 @@ def osm_power_lines(osm_items, water, uncharted, bbox_geom):
     return out
 
 
+def short_structure(geom):
+    minx, maxx, miny, maxy = geom.GetEnvelope()
+    return max(maxx - minx, maxy - miny) <= SHORT_STRUCTURE_DEG
+
+
 def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True):
     """Lock gates (GATCON), weirs and dams (DAMCON) from OSM's waterway tags
     that meet water, giving way to one another source charts within
@@ -1394,13 +1402,20 @@ def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True
         objl, attr, value = found
         if with_seamarks and seamarks.OUTLINED.get(t.get('seamark:type'), (None,))[0] == objl:
             continue
+        if geom.GetDimension() == 0:
+            others = charted[objl]
+        elif short_structure(geom):
+            # A gate is mapped on a node across the channel as often as along
+            # it, so a point another source charts on a short OSM line is the
+            # same gate. Judged on the whole line, which lies within every
+            # unit's margin that holds a part of it, so the units agree.
+            others = [other for other in charted[objl] if other.GetDimension() == 0]
+        else:
+            others = ()
+        if any(geom.Distance(other) <= SAME_STRUCTURE_DEG for other in others):
+            continue
         geom = clip_to(geom, bbox_geom)
         if geom is None or not geom.Buffer(osm.WATER_REACH_DEG).Intersects(water):
-            continue
-        # A gate is mapped on a node across the channel as often as along it,
-        # so a point another source charts on an OSM line is the same gate.
-        points = [other for other in charted[objl] if geom.GetDimension() == 0 or other.GetDimension() == 0]
-        if any(geom.Distance(other) <= SAME_STRUCTURE_DEG for other in points):
             continue
         if geom.GetDimension() > 0:
             geom = uncharted(objl, geom)
