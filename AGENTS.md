@@ -100,6 +100,10 @@ the index and the docs say so.
 - `odc/tasmania_aquaculture.py`: Tasmania's marine farm leases from the
   LIST (CC BY 3.0 AU), for regions listing `tasmania-aquaculture`, as farm
   outlines (`MARCUL`) the same way.
+- `odc/heritage_wrecks.py`: the Finnish Heritage Agency's register of
+  cultural heritage sites (CC BY 4.0), for regions listing
+  `museovirasto-wrecks`: its underwater wrecks as wreck points without a
+  depth, giving way to a charted wreck within 150 m.
 - `odc/vta_his.py`: the Estonian Transport Administration's rocks, wrecks
   and obstructions from its HIS WFS (GML on EPSG:3301, at most 10000
   objects a request, so asked box by box), as S-57 points, for regions

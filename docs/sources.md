@@ -228,6 +228,11 @@ the Swedish side of the Bothnian Bay, the Quark and the Åland Sea, and
 open water beyond Traficom's depth areas, take their depths from the
 EMODnet model, like any model region, and the unit's quality counts that
 water as `model`. Water neither reaches stays unsurveyed.
+Wrecks in Finnish waters, sea and lakes, come from the Finnish Heritage
+Agency's register of cultural heritage sites as well (odc.heritage_wrecks,
+CC BY 4.0): some 930 underwater wrecks, mostly old wooden hulls, charted
+without a depth, since the register gives none. One within 150 m of a wreck
+EMODnet or another source charts gives way to it.
 
 Where no survey sounding is near, depth numbers come from the bathymetric
 model's own pixels, the shoalest of each area thinned per zoom like the
