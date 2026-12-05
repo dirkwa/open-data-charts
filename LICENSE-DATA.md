@@ -242,6 +242,31 @@ Used as the bathymetric model of the regions whose file asks for it
 (`"dem": [{"source": "nonna"}]`). If CHS ends the licence, the units built
 from NONNA are withdrawn from the releases and the index.
 
+## Provincial aquaculture leases (Canada)
+
+The marine aquaculture sites of three provinces, each used under its
+province's Open Government Licence, which allows the information to be
+copied, modified and distributed, commercially included, with its
+attribution. Only granted sites are charted, as farm outlines, for the
+regions whose file lists `canada-aquaculture` in its sources.
+
+- **Nova Scotia**: Nova Scotia Marine Aquaculture Leases
+  (<https://data.novascotia.ca/d/h57h-p9mm>), Open Government Licence -
+  Nova Scotia. Attribution: "Contains information licensed under the Open
+  Government Licence - Nova Scotia: Nova Scotia Marine Aquaculture Leases;
+  not suitable for navigation".
+- **New Brunswick**: Marine Aquaculture Site Mapping Program (MASMP) -
+  Shellfish (<https://gnb.socrata.com/d/2wbf-xbqy>), Open Government
+  Licence - New Brunswick. Attribution: "Contains information licensed
+  under the Open Government Licence - New Brunswick: Marine Aquaculture
+  Site Mapping Program (MASMP) - Shellfish; not suitable for navigation".
+- **British Columbia**: the aquaculture Crown land tenures of
+  `WHSE_TANTALIS.TA_CROWN_TENURES_SVW` (BC Geographic Warehouse,
+  <https://openmaps.gov.bc.ca/geo/pub/wfs>), Open Government Licence -
+  British Columbia. Attribution: "Contains information licensed under the
+  Open Government Licence - British Columbia: Crown tenures (aquaculture);
+  not suitable for navigation".
+
 ## LINZ (New Zealand)
 
 The Hydro layers of the LINZ Data Service (<https://data.linz.govt.nz>):
