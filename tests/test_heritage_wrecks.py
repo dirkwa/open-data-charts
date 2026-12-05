@@ -28,6 +28,16 @@ def test_underwater_wrecks_in_the_box_are_charted_once():
     assert 'metal hull' in second['INFORM'] and 'OBJNAM' not in second
 
 
+def test_a_bare_accuracy_class_is_kept():
+    found = hw.wrecks([{'features': [site(5, 25.0, 60.0, paikannustarkkuus='> 1000m')]}], BOUNDS)
+    assert found[0]['properties']['INFORM'].endswith('position accuracy > 1000m')
+
+
+def test_an_unknown_accuracy_adds_nothing():
+    found = hw.wrecks([{'features': [site(6, 25.0, 60.0, paikannustarkkuus='Ei tiedossa')]}], BOUNDS)
+    assert 'position accuracy' not in found[0]['properties']['INFORM']
+
+
 def test_the_query_asks_for_wrecks_in_the_box():
     url = hw.url(hw.LAYERS[0], BOUNDS)
     assert 'alusten+hylyt' in url and 'BBOX' in url

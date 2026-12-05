@@ -18,8 +18,9 @@ WRECK_TYPE = 'alusten hylyt'
 PROPERTIES = ('mjtunnus', 'kohdenimi', 'alatyyppi', 'vedenalainen', 'paikannustarkkuus', 'Shape')
 UNDERWATER = 'k'
 SOURCE = 'Finnish Heritage Agency, register of cultural heritage sites (CC BY 4.0)'
-# 'Tarkka (< 10 m)', 'Ohjeellinen (10 - 100 m)': the metres in brackets.
-ACCURACY = re.compile(r'\(([^)]*m)\)')
+# 'Tarkka (< 10 m)', 'Ohjeellinen (10 - 100 m)': the metres in brackets;
+# the coarsest class is written bare, '> 1000m'.
+ACCURACY = re.compile(r'\(([^)]*m)\)|^\s*(>\s*\d+\s*m)\s*$')
 # The register's subtype -> what a chart says of the hull.
 MATERIAL = {'hylyt (puu)': 'wooden', 'hylyt (metalli)': 'metal'}
 
@@ -56,7 +57,7 @@ def wrecks(collections, bounds):
                 notes.insert(1, f'{MATERIAL[p["alatyyppi"]]} hull')
             accuracy = ACCURACY.search(p.get('paikannustarkkuus') or '')
             if accuracy:
-                notes.append(f'position accuracy {accuracy.group(1).strip()}')
+                notes.append(f'position accuracy {(accuracy.group(1) or accuracy.group(2)).strip()}')
             props = {'OBJL': 'WRECKS', 'INFORM': '; '.join(notes)}
             if (p.get('kohdenimi') or '').strip():
                 props['OBJNAM'] = p['kohdenimi'].strip()
