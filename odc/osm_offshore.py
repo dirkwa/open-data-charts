@@ -43,6 +43,10 @@ QUERY_TIMEOUT_S = 300
 # for a quarter of an hour or more; the rounds wait that out.
 ROUNDS = 6
 ROUND_WAIT_S = 120
+# A stalled instance costs a request's whole timeout each round: past this
+# much fetching in a run, the remaining squares come from the published
+# extract, so the run still publishes inside the job's 240 minutes.
+FETCH_BUDGET_S = 180 * 60
 # What the region builds read from OSM out there: the seamarks and what
 # odc.seamarks reads as one without their tags (osm.SEAMARK_FILTER).
 SELECTORS = (
@@ -94,17 +98,20 @@ def problem(path):
         fh.seek(max(0, os.path.getsize(path) - 4096))
         tail = fh.read().decode('utf-8', 'replace')
     found = re.search(r'<remark>(.*?)</remark>|Error</strong>:(.*?)</p>', tail, re.S)
-    if not found:
-        return 'cut off'
-    return ' '.join((found.group(1) or found.group(2)).split())
+    message = ' '.join((found.group(1) or found.group(2) or '').split()) if found else ''
+    return message or 'cut off'
 
 
-def fetch_square(square, path, endpoints=ENDPOINTS, rounds=ROUNDS, wait=ROUND_WAIT_S):
+def fetch_square(square, path, endpoints=ENDPOINTS, rounds=ROUNDS, wait=ROUND_WAIT_S, deadline=math.inf):
     data = urllib.parse.urlencode({'data': query(square)})
     for attempt in range(rounds):
         if attempt:
+            if time.monotonic() + wait * attempt > deadline:
+                break
             time.sleep(wait * attempt)
         for endpoint in endpoints:
+            if time.monotonic() > deadline:
+                break
             try:
                 with shom.get(f'{endpoint}?{data}', timeout=QUERY_TIMEOUT_S + 60, tries=1) as response:
                     with open(path, 'wb') as fh:
@@ -120,19 +127,23 @@ def fetch_square(square, path, endpoints=ENDPOINTS, rounds=ROUNDS, wait=ROUND_WA
 
 
 def published_square(square, published, path):
-    """square cut out of the published extract, with every way crossing its
-    edge whole, as Overpass gives it."""
+    """square cut out of the published extract, with every way and relation
+    crossing its edge whole, as Overpass's recursion gives them."""
     w, s, e, n = square
-    subprocess.run(['osmium', 'extract', '-O', '-b', f'{w},{s},{e},{n}', '-o', path, published], check=True)
+    subprocess.run(
+        ['osmium', 'extract', '-O', '-s', 'smart', '-S', 'types=any', '-b', f'{w},{s},{e},{n}', '-o', path, published],
+        check=True,
+    )
 
 
-def build(sea, out, published=None):
+def build(sea, out, published=None, budget=FETCH_BUDGET_S):
+    deadline = time.monotonic() + budget
     with tempfile.TemporaryDirectory() as tmp:
         parts = []
         for i, square in enumerate(squares(sea['bbox'])):
             path = os.path.join(tmp, f'square{i}.osm')
             try:
-                fetch_square(square, path)
+                fetch_square(square, path, deadline=deadline)
             except RuntimeError:
                 if not published:
                     raise

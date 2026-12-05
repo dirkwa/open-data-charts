@@ -47,6 +47,17 @@ def test_an_incomplete_answer_says_what_went_wrong(tmp_path):
     assert osm_offshore.problem(str(cut)) == 'runtime error: Query timed out'
     assert osm_offshore.problem(str(down)).startswith('runtime error: open64: 2 No such file')
     assert osm_offshore.problem(str(truncated)) == 'cut off'
+    empty = tmp_path / 'empty.osm'
+    empty.write_text('<osm version="0.6"><remark></remark></osm>')
+    assert osm_offshore.problem(str(empty)) == 'cut off'
+
+
+def test_past_the_deadline_no_instance_is_asked(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(osm_offshore.shom, 'get', lambda url, **_: asked.append(url))
+    with pytest.raises(RuntimeError):
+        osm_offshore.fetch_square((0, 0, 1, 1), str(tmp_path / 'square.osm'), wait=0, deadline=0)
+    assert asked == []
 
 
 def test_a_failing_instance_is_followed_by_the_next(tmp_path, monkeypatch):
@@ -112,7 +123,7 @@ def osm(*nodes):
 
 def node_ids(path):
     found = subprocess.run(['osmium', 'cat', '-f', 'opl', path], check=True, capture_output=True, text=True).stdout
-    return sorted(int(line.split()[0][1:]) for line in found.splitlines())
+    return sorted(int(line.split()[0][1:]) for line in found.splitlines() if line.startswith('n'))
 
 
 @pytest.mark.skipif(not shutil.which('osmium'), reason='needs osmium')
@@ -120,7 +131,7 @@ def test_a_square_no_instance_answers_is_kept_from_the_published_extract(tmp_pat
     published = tmp_path / 'published.osm'
     published.write_text(osm((1, 0.5, 0.5), (2, 0.5, 2.5), (3, 0.5, 4.5)))
 
-    def fetch_square(square, path):
+    def fetch_square(square, path, deadline):
         if square[0] == 2.0:
             raise RuntimeError('no Overpass instance answered')
         with open(path, 'w') as fh:
@@ -133,9 +144,26 @@ def test_a_square_no_instance_answers_is_kept_from_the_published_extract(tmp_pat
 
 
 def test_without_a_published_extract_a_square_no_instance_answers_fails(tmp_path, monkeypatch):
-    def fetch_square(square, path):
+    def fetch_square(square, path, deadline):
         raise RuntimeError('no Overpass instance answered')
 
     monkeypatch.setattr(osm_offshore, 'fetch_square', fetch_square)
     with pytest.raises(RuntimeError):
         osm_offshore.build({'bbox': [0.0, 0.0, 2.0, 1.0]}, str(tmp_path / 'out.osm.pbf'))
+
+
+@pytest.mark.skipif(not shutil.which('osmium'), reason='needs osmium')
+def test_a_relation_crossing_the_kept_square_keeps_all_its_members(tmp_path):
+    published = tmp_path / 'published.osm'
+    published.write_text(
+        '<?xml version="1.0"?><osm version="0.6">'
+        '<node id="1" version="1" timestamp="2026-01-01T00:00:00Z" lat="0.5" lon="2.5"/>'
+        '<node id="2" version="1" timestamp="2026-01-01T00:00:00Z" lat="0.5" lon="4.5"/>'
+        '<relation id="7" version="1" timestamp="2026-01-01T00:00:00Z">'
+        '<member type="node" ref="1" role=""/><member type="node" ref="2" role=""/>'
+        '<tag k="type" v="seamark"/><tag k="seamark:type" v="light_minor"/></relation>'
+        '</osm>\n'
+    )
+    path = tmp_path / 'square.osm.pbf'
+    osm_offshore.published_square((2.0, 0.0, 4.0, 1.0), str(published), str(path))
+    assert node_ids(str(path)) == [1, 2]
