@@ -6,7 +6,8 @@ name: Offshore OSM extract
 # extracts. Country extracts end about 12 nm out; this one holds the
 # seamarks, cables, pipelines and wind turbines beyond them. An extract
 # replaces the published one only once it is whole, so a failed run leaves
-# the last one in place.
+# the last one in place; a square no Overpass instance answers is kept from
+# the published extract.
 
 on:
   schedule:
@@ -42,8 +43,14 @@ jobs:
           mkdir -p out && chmod 777 out
           for config in offshore/*.json; do
             sea=$(basename "$config" .json)
+            # The published extract stands in for squares no Overpass
+            # instance answers.
+            published=
+            if gh release download "$RELEASE" --pattern "$sea.osm.pbf" --output "out/published-$sea.osm.pbf"; then
+              published="out/published-$sea.osm.pbf"
+            fi
             docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src odc-builder \
-              python3 -m odc.osm_offshore "$config" "out/$sea.osm.pbf"
+              python3 -m odc.osm_offshore "$config" "out/$sea.osm.pbf" $published
             # An unchanged extract stays as it is: no upload, and the units
             # that read it keep their version.
             digest="sha256:$(sha256sum "out/$sea.osm.pbf" | cut -d' ' -f1)"

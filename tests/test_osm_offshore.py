@@ -1,4 +1,6 @@
 import http.client
+import shutil
+import subprocess
 
 import pytest
 
@@ -95,3 +97,45 @@ def test_an_answer_cut_off_mid_read_tries_the_next_instance(tmp_path, monkeypatc
     path = tmp_path / 'square.osm'
     osm_offshore.fetch_square((0, 0, 1, 1), str(path), endpoints=('https://a', 'https://b'), wait=0)
     assert path.read_bytes().endswith(b'</osm>')
+
+
+OSM_NODE = (
+    '<node id="{id}" version="1" timestamp="2026-01-01T00:00:00Z" lat="{lat}" lon="{lon}">'
+    '<tag k="seamark:type" v="buoy_lateral"/></node>'
+)
+
+
+def osm(*nodes):
+    body = ''.join(OSM_NODE.format(id=i, lat=lat, lon=lon) for i, lat, lon in nodes)
+    return f'<?xml version="1.0"?><osm version="0.6">{body}</osm>\n'
+
+
+def node_ids(path):
+    found = subprocess.run(['osmium', 'cat', '-f', 'opl', path], check=True, capture_output=True, text=True).stdout
+    return sorted(int(line.split()[0][1:]) for line in found.splitlines())
+
+
+@pytest.mark.skipif(not shutil.which('osmium'), reason='needs osmium')
+def test_a_square_no_instance_answers_is_kept_from_the_published_extract(tmp_path, monkeypatch):
+    published = tmp_path / 'published.osm'
+    published.write_text(osm((1, 0.5, 0.5), (2, 0.5, 2.5), (3, 0.5, 4.5)))
+
+    def fetch_square(square, path):
+        if square[0] == 2.0:
+            raise RuntimeError('no Overpass instance answered')
+        with open(path, 'w') as fh:
+            fh.write(osm((10 + int(square[0]), 0.5, square[0] + 0.5)))
+
+    monkeypatch.setattr(osm_offshore, 'fetch_square', fetch_square)
+    out = tmp_path / 'out.osm.pbf'
+    osm_offshore.build({'bbox': [0.0, 0.0, 6.0, 1.0]}, str(out), str(published))
+    assert node_ids(str(out)) == [2, 10, 14]
+
+
+def test_without_a_published_extract_a_square_no_instance_answers_fails(tmp_path, monkeypatch):
+    def fetch_square(square, path):
+        raise RuntimeError('no Overpass instance answered')
+
+    monkeypatch.setattr(osm_offshore, 'fetch_square', fetch_square)
+    with pytest.raises(RuntimeError):
+        osm_offshore.build({'bbox': [0.0, 0.0, 2.0, 1.0]}, str(tmp_path / 'out.osm.pbf'))
