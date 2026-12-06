@@ -302,24 +302,27 @@ def split_reach(path):
     if square is None:
         return None
     layer = layer_id[: square.start()]
-    for area_layer, others in SPLIT_DEPTH_LAYERS.items():
-        if layer == area_layer or layer in others:
-            area_path = os.path.join(os.path.dirname(path), file_name(band, 'DEPARE', area_layer + square[0]))
-            envelopes = area_envelopes(area_path)
-            return functools.partial(reach_of_areas, envelopes)
+    for area_layer, (contour_layer, sounding_layer) in SPLIT_DEPTH_LAYERS.items():
+        if layer in (area_layer, contour_layer, sounding_layer):
+            folder = os.path.dirname(path)
+            contour_path = os.path.join(folder, file_name(band, 'DEPCNT', contour_layer + square[0]))
+            if not envelopes(contour_path):
+                return None  # split_context leaves out a square without contours
+            area_path = os.path.join(folder, file_name(band, 'DEPARE', area_layer + square[0]))
+            return functools.partial(reach_of_areas, envelopes(area_path))
     return None
 
 
-def area_envelopes(path):
+def envelopes(path):
     if not os.path.exists(path):
         return []
     return [geom.GetEnvelope() for geom, _, _ in read_features(path)]
 
 
-def reach_of_areas(envelopes, feature, bbox):
+def reach_of_areas(areas, feature, bbox):
     minlon, minlat, maxlon, maxlat = bbox
     reach = ogr.Geometry(ogr.wkbMultiPolygon)
-    for x0, x1, y0, y1 in [(minlon, maxlon, minlat, maxlat)] + envelopes:
+    for x0, x1, y0, y1 in [(minlon, maxlon, minlat, maxlat)] + areas:
         if x0 <= maxlon and x1 >= minlon and y0 <= maxlat and y1 >= minlat:
             ring = ogr.Geometry(ogr.wkbLinearRing)
             for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)):
