@@ -119,10 +119,10 @@ def test_a_sounding_on_each_side_overrules_a_deeper_neighbour():
     assert bands(parts) == [(0, 10), (0, 10)]
 
 
-def test_a_contour_with_soundings_on_both_sides_of_it_does_not_bound_the_part():
+def test_a_part_with_soundings_on_both_sides_of_one_of_its_contours_keeps_the_areas_band():
     soundings = [(point(0.015, 0.002), 2), (point(0.015, 0.008), 5)]
     parts = depth_bands.split_depth_area(AREA, 0, 10, [THREE, SIX], soundings)
-    assert bands(parts) == [(0, 10), (0, 6), (6, 10)]
+    assert bands(parts) == [(0, 10), (0, 10), (6, 10)]
 
 
 def test_a_contour_stopping_short_of_the_shore_is_carried_on_to_it():

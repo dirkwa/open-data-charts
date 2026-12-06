@@ -292,6 +292,44 @@ def split_context(chart_dir, bbox_geom):
     return {key: entry for key, entry in context.items() if entry['areas'] and entry['contours']}
 
 
+def split_reach(path):
+    """For a file of a layer that depth areas are split by, a function
+    giving what each of its features reaches (odc.units): the depth areas
+    of its square whose envelopes meet the feature's, as each is split whole
+    with everything near it in view. None for any other file."""
+    band, _, layer_id = parse_file_name(path)
+    square = SQUARE.search(layer_id)
+    if square is None:
+        return None
+    layer = layer_id[: square.start()]
+    for area_layer, others in SPLIT_DEPTH_LAYERS.items():
+        if layer == area_layer or layer in others:
+            area_path = os.path.join(os.path.dirname(path), file_name(band, 'DEPARE', area_layer + square[0]))
+            envelopes = area_envelopes(area_path)
+            return functools.partial(reach_of_areas, envelopes)
+    return None
+
+
+def area_envelopes(path):
+    if not os.path.exists(path):
+        return []
+    return [geom.GetEnvelope() for geom, _, _ in read_features(path)]
+
+
+def reach_of_areas(envelopes, feature, bbox):
+    minlon, minlat, maxlon, maxlat = bbox
+    reach = ogr.Geometry(ogr.wkbMultiPolygon)
+    for x0, x1, y0, y1 in [(minlon, maxlon, minlat, maxlat)] + envelopes:
+        if x0 <= maxlon and x1 >= minlon and y0 <= maxlat and y1 >= minlat:
+            ring = ogr.Geometry(ogr.wkbLinearRing)
+            for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)):
+                ring.AddPoint_2D(x, y)
+            box = ogr.Geometry(ogr.wkbPolygon)
+            box.AddGeometry(ring)
+            reach.AddGeometry(box)
+    return reach
+
+
 def square_edge(west, south):
     edge = ogr.Geometry(ogr.wkbLineString)
     for x, y in ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0)):

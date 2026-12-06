@@ -13,10 +13,10 @@ say which. A part edged by several values takes its band only from what
 shows the side of each, never from their order alone: the water around a
 3 m and a 6 m shoal is edged by both contours without lying between them
 when the chart leaves out the 6 m contour around the first. Soundings
-overrule the rest: a part with a sounding on each side
-of its contour misses a contour the chart did not draw. A part nothing
-decides, or whose soundings fall outside its band, keeps the area's own
-band, which is never deeper than the truth.
+overrule the rest: a part with a sounding on each side of one of its
+contours misses a contour the chart did not draw. Such a part, a part
+nothing decides, and a part whose soundings fall outside its band keep the
+area's own band, which is never deeper than the truth.
 """
 
 import math
@@ -199,7 +199,10 @@ def split_depth_area(area, drval1, drval2, contours, soundings=(), deeper=None, 
                         break
 
     return [
-        (part, *sounded_band(band(sides[i], drval1, drval2), depths[i], drval1, drval2)) for i, part in enumerate(parts)
+        (part, *sounded_band(band(sides[i], drval1, drval2), depths[i], drval1, drval2))
+        if len(sides[i]) == len(edged[i])
+        else (part, drval1, drval2)
+        for i, part in enumerate(parts)
     ]
 
 
