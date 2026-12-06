@@ -220,8 +220,11 @@ def test_a_fairway_lines_draught_and_classes_reach_the_tiles(tmp_path):
     assert attrs == {'DRVAL1': 2.7, 'DRAUGHT': 2.4, 'FAIRWAY_CLASS': '2,6', 'TRAFIC': 4}
 
 
-def test_traficom_depth_areas_split_at_the_contours_inside_them(tmp_path):
-    shallow_water = square(24.0, 60.0, 24.03, 60.01)
+def save_traficom_depths(tmp_path):
+    """A 0-10 m area from the coast at 24.1 E with 3 and 6 m contours inside
+    it, and a 10-20 m area beyond with a 15 m contour, both across the whole
+    square from south to north; returns the first."""
+    shallow_water = square(24.1, 60.0, 24.13, 61.0)
     save(
         tmp_path,
         1,
@@ -229,21 +232,29 @@ def test_traficom_depth_areas_split_at_the_contours_inside_them(tmp_path):
         'traficom-DepthArea_A-e24n60',
         [
             {**feature(shallow_water, drval1=0.0, drval2=10.0), 'id': 'shallow'},
-            {**feature(square(24.03, 60.0, 24.05, 60.01), drval1=10.0, drval2=20.0), 'id': 'deep'},
+            {**feature(square(24.13, 60.0, 24.15, 61.0), drval1=10.0, drval2=20.0), 'id': 'deep'},
         ],
     )
     contours = [
-        feature({'type': 'LineString', 'coordinates': [[x, 59.99], [x, 60.02]]}, valdco=value)
-        for x, value in ((24.01, 3.0), (24.02, 6.0), (24.04, 15.0))
+        feature({'type': 'LineString', 'coordinates': [[x, 59.99], [x, 61.01]]}, valdco=value)
+        for x, value in ((24.11, 3.0), (24.12, 6.0), (24.14, 15.0))
     ]
     save(tmp_path, 1, 'DEPCNT', 'traficom-DepthContour_L-e24n60', contours)
     save(tmp_path, 1, 'SOUNDG', 'traficom-Sounding_P-e24n60', [])
-    box = bbox_polygon(23.99, 59.99, 24.06, 60.02)
+    return shallow_water
+
+
+def depth_area_bands(tmp_path, box):
     areas = chart.coverage(str(tmp_path), box)
     layers = chart.chart_layers(
         str(tmp_path), lambda p: {k.upper(): v for k, v in p.items()}, {'DEPARE': 42}, box, areas
     )
-    depare = sorted(layers['DEPARE'], key=lambda item: item[0].Centroid().GetX())
+    return sorted(layers['DEPARE'], key=lambda item: item[0].Centroid().GetX())
+
+
+def test_traficom_depth_areas_split_at_the_contours_inside_them(tmp_path):
+    shallow_water = save_traficom_depths(tmp_path)
+    depare = depth_area_bands(tmp_path, bbox_polygon(24.09, 59.99, 24.16, 61.01))
     assert [(attrs['DRVAL1'], attrs['DRVAL2']) for _, attrs, _ in depare] == [
         (0, 3.0),
         (3.0, 6.0),
@@ -254,3 +265,16 @@ def test_traficom_depth_areas_split_at_the_contours_inside_them(tmp_path):
     assert sum(geom.GetArea() for geom, _, _ in depare[:3]) == pytest.approx(
         ogr.CreateGeometryFromJson(json.dumps(shallow_water)).GetArea()
     )
+
+
+def test_a_split_depth_area_gets_the_same_bands_in_every_unit_that_sees_it(tmp_path):
+    save_traficom_depths(tmp_path)
+    # This box leaves out the coast that puts the westernmost part on the shallow side.
+    depare = depth_area_bands(tmp_path, bbox_polygon(24.115, 60.4, 24.16, 60.6))
+    assert [(attrs['DRVAL1'], attrs['DRVAL2']) for _, attrs, _ in depare] == [
+        (3.0, 6.0),
+        (6.0, 10.0),
+        (10.0, 15.0),
+        (15.0, 20.0),
+    ]
+    assert depare[0][0].GetEnvelope()[0] == pytest.approx(24.115)

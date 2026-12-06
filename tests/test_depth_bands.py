@@ -56,13 +56,40 @@ def test_the_coast_beside_a_part_puts_it_on_the_shallow_side():
 
 
 def test_a_part_between_two_contours_takes_the_band_between_them():
-    parts = depth_bands.split_depth_area(AREA, 0, 10, [THREE, SIX], [(point(0.005, 0.005), 2)])
+    soundings = [(point(0.005, 0.005), 2), (point(0.025, 0.005), 8)]
+    parts = depth_bands.split_depth_area(AREA, 0, 10, [THREE, SIX], soundings)
     assert bands(parts) == [(0, 3), (3, 6), (6, 10)]
 
 
 def test_a_part_across_a_contour_from_a_known_part_takes_the_other_side():
     parts = depth_bands.split_depth_area(AREA, 0, 10, [THREE, SIX], [(point(0.025, 0.005), 8)])
-    assert bands(parts) == [(0, 3), (3, 6), (6, 10)]
+    assert bands(parts) == [(0, 10), (0, 6), (6, 10)]
+
+
+def test_the_order_of_two_contours_alone_decides_nothing():
+    parts = depth_bands.split_depth_area(AREA, 0, 10, [THREE, SIX])
+    assert bands(parts) == [(0, 10), (0, 10), (0, 10)]
+
+
+def ring(x0, y0, x1, y1, value):
+    return (line((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)), value)
+
+
+def test_water_around_two_separate_shoals_does_not_put_the_deeper_one_on_its_deep_side():
+    # A 3 m shoal and a 6 m shoal with no 6 m contour drawn around the first:
+    # the water around both is edged by 3 and 6 without lying between them.
+    shoals = [ring(0.004, 0.003, 0.008, 0.007, 3), ring(0.019, 0.003, 0.025, 0.007, 6)]
+    parts = depth_bands.split_depth_area(AREA, 0, 10, shoals, [(point(0.006, 0.005), 1)])
+    found = {round(part.Centroid().GetX(), 3): (d1, d2) for part, d1, d2 in parts if part.GetArea() < 1e-4}
+    assert found == {0.006: (0, 3), 0.022: (0, 10)}
+
+
+def test_nested_contours_with_evidence_inside_and_out_band_the_water_between_them():
+    contours = [ring(0.012, 0.004, 0.018, 0.006, 3), ring(0.008, 0.002, 0.022, 0.008, 6)]
+    deeper = depth_bands.zone(AREA.Boundary())
+    parts = depth_bands.split_depth_area(AREA, 0, 10, contours, [(point(0.015, 0.005), 1)], deeper=deeper)
+    found = sorted((part.GetArea(), d1, d2) for part, d1, d2 in parts)
+    assert [(d1, d2) for _, d1, d2 in found] == [(0, 3), (3, 6), (6, 10)]
 
 
 def test_a_part_nothing_decides_keeps_the_areas_band():

@@ -9,7 +9,11 @@ part the band between the contours around it, as an ENC charts it.
 Each part takes its band from the contours on its edge. A part edged by one
 contour value lies on its shallow or its deep side; the soundings in the
 part, the depth areas or coast beside it, and the parts across its contours
-say which. Soundings overrule the rest: a part with a sounding on each side
+say which. A part edged by several values takes its band only from what
+shows the side of each, never from their order alone: the water around a
+3 m and a 6 m shoal is edged by both contours without lying between them
+when the chart leaves out the 6 m contour around the first. Soundings
+overrule the rest: a part with a sounding on each side
 of its contour misses a contour the chart did not draw. A part nothing
 decides, or whose soundings fall outside its band, keeps the area's own
 band, which is never deeper than the truth.
@@ -177,16 +181,14 @@ def split_depth_area(area, drval1, drval2, contours, soundings=(), deeper=None, 
     # sides[i]: contour value -> the side of it part i lies on, None while unknown.
     sides = [sounded_sides(edged[i], depths[i]) for i in range(len(parts))]
     for i, part in enumerate(parts):
-        unknown = [value for value, side in sides[i].items() if side is None]
-        if len(sides[i]) == 1 and unknown:
-            sides[i][unknown[0]] = neighbour_side(part, deeper, shallower, coast)
+        if sides[i]:
+            neighbour_sides(sides[i], neighbour_side(part, deeper, shallower, coast))
 
     # A part across a contour from a part known to lie on one side of it lies on the other.
     changed = True
     while changed:
         changed = False
         for i, part in enumerate(parts):
-            changed |= infer_sides(sides[i])
             for value in [value for value, side in sides[i].items() if side is None]:
                 for j, other in enumerate(parts):
                     if j == i or sides[j].get(value) is None:
@@ -234,29 +236,26 @@ def neighbour_side(part, deeper, shallower, coast):
     return found.pop() if len(found) == 1 else None
 
 
-def infer_sides(sides):
-    """Fills in the sides of a part's contours that its other contours
-    imply, and says whether it filled any. Water between contours deepens
-    from one to the next, so a part on the deep side of one contour of its
-    edge lies on the shallow side of a higher one, and of two contours
-    whose sides are unknown it lies above the lower and below the higher."""
-    unknown = sorted(value for value, side in sides.items() if side is None)
-    if len(unknown) >= 2 and len(unknown) == len(sides):
-        sides[unknown[0]], sides[unknown[-1]] = DEEP, SHALLOW
-    for value in unknown:
-        if sides[value] is not None:
-            continue
-        if any(side == DEEP and other < value for other, side in sides.items()):
-            sides[value] = SHALLOW
-        elif any(side == SHALLOW and other > value for other, side in sides.items()):
-            sides[value] = DEEP
-    return any(sides[value] is not None for value in unknown)
+def neighbour_sides(sides, found):
+    """Sets the side the depth areas or coast beside a part show: water that
+    reaches a deeper area lies on the deep side of the part's deepest
+    contour, water that reaches a shallower area or the coast on the shallow
+    side of its shallowest."""
+    if found is None:
+        return
+    value = max(sides) if found == DEEP else min(sides)
+    if sides[value] is None:
+        sides[value] = found
 
 
 def band(sides, drval1, drval2):
     """The band between the contours a part lies on the deep side of and
-    those it lies on the shallow side of."""
-    infer_sides(sides)
+    those it lies on the shallow side of. Every contour on the part's edge
+    must fall within it, as the water there is as deep as the contour; where
+    one does not, the chart misses a contour and the part keeps the area's
+    band."""
     low = max([drval1] + [value for value, side in sides.items() if side == DEEP])
     high = min([drval2] + [value for value, side in sides.items() if side == SHALLOW])
-    return (low, high) if low < high else (drval1, drval2)
+    if low < high and all(low <= value <= high for value in sides):
+        return low, high
+    return drval1, drval2

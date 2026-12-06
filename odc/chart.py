@@ -103,15 +103,16 @@ def covering(objl, layer_id, props):
     return objl == COVERAGE and available(props)
 
 
-def read_features(path, bbox_geom):
-    """(geometry clipped to bbox_geom, properties, id) of a layer file."""
+def read_features(path, bbox_geom=None):
+    """(geometry clipped to bbox_geom, properties, id) of a layer file;
+    whole without bbox_geom."""
     with open(path, encoding='utf-8') as fh:
         data = json.load(fh)
     for feat in data.get('features', []):
         if not feat.get('geometry'):
             continue
         geom = ogr.CreateGeometryFromJson(json.dumps(feat['geometry']))
-        if not bbox_geom.Contains(geom):
+        if bbox_geom is not None and not bbox_geom.Contains(geom):
             geom = geom.MakeValid().Intersection(bbox_geom)
             if geom is None or geom.IsEmpty():
                 continue
@@ -202,15 +203,47 @@ def chart_layers(chart_dir, to_attributes, classes, bbox_geom, areas):
         if objl == COVERAGE or objl not in classes:
             continue
         thinned = objl == 'SOUNDG' and SQUARE.sub('', layer_id) in THINNED_LAYERS
-        context = split.get((band, SQUARE.sub('', layer_id))) if objl == 'DEPARE' else None
-        for whole, props, lnam in read_features(path, bbox_geom):
-            for geom, bands in depth_parts(whole, props, lnam, context):
-                if objl == 'DEPARE':
-                    geom = outside(geom, dredged.get(band))
-                    if geom is None:
-                        continue
-                add_object(layers, objl, band, geom, {**to_attributes(props), **bands}, props, lnam, thinned, areas)
+        context = split.get((band, layer_id)) if objl == 'DEPARE' else None
+        for geom, props, lnam, bands in chart_objects(path, bbox_geom, context):
+            if objl == 'DEPARE':
+                geom = outside(geom, dredged.get(band))
+                if geom is None:
+                    continue
+            add_object(layers, objl, band, geom, {**to_attributes(props), **bands}, props, lnam, thinned, areas)
     return layers
+
+
+def chart_objects(path, bbox_geom, context):
+    """(geometry within bbox_geom, properties, id, band attributes) of a
+    layer file's objects. A depth area to split is split whole, from its
+    square's evidence alone, and then cut to bbox_geom, so every unit that
+    sees part of it gets the same bands there."""
+    if context is None:
+        for geom, props, lnam in read_features(path, bbox_geom):
+            yield geom, props, lnam, {}
+        return
+    for whole, props, lnam in read_features(path):
+        if not whole.Intersects(bbox_geom):
+            continue
+        for part, bands in depth_parts(whole, props, lnam, context):
+            if not bbox_geom.Contains(part):
+                part = part.Intersection(bbox_geom)
+            part = only_polygons(part)
+            if part is not None:
+                yield part, props, lnam, bands
+
+
+def only_polygons(geom):
+    """The polygons of geom, or None when a cut leaves none."""
+    if geom is None or geom.IsEmpty():
+        return None
+    if ogr.GT_Flatten(geom.GetGeometryType()) in (ogr.wkbPolygon, ogr.wkbMultiPolygon):
+        return geom
+    found = ogr.Geometry(ogr.wkbMultiPolygon)
+    for part in depth_bands.polygons(geom):
+        if part.GetArea() > 0:
+            found.AddGeometry(part)
+    return found if found.GetGeometryCount() else None
 
 
 def add_object(layers, objl, band, geom, attrs, props, lnam, thinned, areas):
@@ -228,19 +261,27 @@ def add_object(layers, objl, band, geom, attrs, props, lnam, thinned, areas):
 
 
 def split_context(chart_dir, bbox_geom):
-    """Per (band, depth area layer) to split, its depth areas as
-    [(envelope, geometry, DRVAL1, DRVAL2, id)], contours [(envelope, line,
-    VALDCO)], soundings [(envelope, point, depth)] and the build box's edge."""
+    """Per (band, depth area file) to split, the depth areas of its square
+    as [(envelope, geometry, DRVAL1, DRVAL2, id)], its contours [(envelope,
+    line, VALDCO)], its soundings [(envelope, point, depth)] and the
+    square's edge, all read whole: what the square holds, not what the build
+    box reaches, decides the bands."""
     context = {}
-    edge = depth_bands.zone(bbox_geom.Boundary())
     for path in chart_files(chart_dir, geometry_bounds(bbox_geom)):
         band, objl, layer_id = parse_file_name(path)
-        layer = SQUARE.sub('', layer_id)
+        square = SQUARE.search(layer_id)
+        if square is None:
+            continue
+        layer = layer_id[: square.start()]
         for area_layer, (contour_layer, sounding_layer) in SPLIT_DEPTH_LAYERS.items():
             if layer not in (area_layer, contour_layer, sounding_layer):
                 continue
-            entry = context.setdefault((band, area_layer), {'areas': [], 'contours': [], 'soundings': [], 'edge': edge})
-            for geom, props, lnam in read_features(path, bbox_geom):
+            west, south = int(square[1]), int(square[2])
+            entry = context.setdefault(
+                (band, area_layer + square[0]),
+                {'areas': [], 'contours': [], 'soundings': [], 'edge': square_edge(west, south)},
+            )
+            for geom, props, lnam in read_features(path):
                 env = geom.GetEnvelope()
                 if layer == area_layer and objl == 'DEPARE' and 'drval1' in props and 'drval2' in props:
                     entry['areas'].append((env, geom, props['drval1'], props['drval2'], lnam))
@@ -249,6 +290,13 @@ def split_context(chart_dir, bbox_geom):
                 elif layer == sounding_layer and props.get('depth') is not None:
                     entry['soundings'].append((env, geom, props['depth']))
     return {key: entry for key, entry in context.items() if entry['areas'] and entry['contours']}
+
+
+def square_edge(west, south):
+    edge = ogr.Geometry(ogr.wkbLineString)
+    for x, y in ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0)):
+        edge.AddPoint_2D(west + x * SQUARE_DEG, south + y * SQUARE_DEG)
+    return depth_bands.zone(edge)
 
 
 def depth_parts(geom, props, lnam, context):
