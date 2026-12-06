@@ -656,3 +656,52 @@ def test_only_build_unit_imports_a_source_builder_module():
         for module in scoped:
             imports = rf'^from odc import .*\b{module}\b|^from odc\.{module} import|^import odc\.{module}\b'
             assert not re.search(imports, text, re.MULTILINE), (name, module)
+
+
+def test_a_sounding_beside_the_build_box_reaches_it_through_a_depth_area_split_with_it(tmp_path):
+    (tmp_path / 'chart').mkdir()
+    west, south, east, north = A.build_box.bbox
+    square = chart.square_name(math.floor(west), math.floor(south))
+    # A depth area from inside the box to beyond its west edge, all in one square.
+    area = {
+        'type': 'Feature',
+        'id': 'shallow',
+        'properties': {'drval1': 0, 'drval2': 10},
+        'geometry': {
+            'type': 'Polygon',
+            'coordinates': [
+                [
+                    [west - 0.05, south + 0.01],
+                    [west + 0.05, south + 0.01],
+                    [west + 0.05, south + 0.02],
+                    [west - 0.05, south + 0.02],
+                    [west - 0.05, south + 0.01],
+                ]
+            ],
+        },
+    }
+    (tmp_path / 'chart' / chart.file_name(1, 'DEPARE', f'traficom-DepthArea_A{square}')).write_text(
+        json.dumps({'type': 'FeatureCollection', 'features': [area]})
+    )
+    contours = tmp_path / 'chart' / chart.file_name(1, 'DEPCNT', f'traficom-DepthContour_L{square}')
+    path = tmp_path / 'chart' / chart.file_name(1, 'SOUNDG', f'traficom-Sounding_P{square}')
+
+    def versions(lat, depth):
+        sounding = point(west - 0.04, lat, depth=depth)
+        path.write_text(json.dumps({'type': 'FeatureCollection', 'features': [sounding]}))
+        digests = units.Digests([A])
+        units.add_feature_collection(digests, 'chart', str(path), chart.split_reach(str(path)))
+        return digests.versions()[A.id]
+
+    inside_area = south + 0.015
+    away = south + 0.3
+    # Without contours the square's depth areas are not split: nothing outside the box counts.
+    assert versions(inside_area, 1.5) == versions(inside_area, 4.5)
+    contour = {
+        'type': 'Feature',
+        'properties': {'valdco': 3},
+        'geometry': {'type': 'LineString', 'coordinates': [[west, south], [west, north]]},
+    }
+    contours.write_text(json.dumps({'type': 'FeatureCollection', 'features': [contour]}))
+    assert versions(inside_area, 1.5) != versions(inside_area, 4.5)
+    assert versions(away, 1.5) == versions(away, 4.5)
