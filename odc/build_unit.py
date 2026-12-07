@@ -565,13 +565,19 @@ def write_s102_grid(depth_grid, land_cells, unit, path):
     ds = gdal.Open(depth_grid)
     z = ds.ReadAsArray()
     depth = np.where((z == NODATA) | land_cells, NODATA, -z).astype(np.float32)
+    # Nodes on the global S-102 grid, covering the unit: neighbours agree on their shared nodes.
     minx, miny, maxx, maxy = unit.bounds
+    snap = 1e-9
+    west = math.floor(minx / S102_STEP + snap) * S102_STEP
+    south = math.floor(miny / S102_STEP + snap) * S102_STEP
+    east = math.ceil(maxx / S102_STEP - snap) * S102_STEP
+    north = math.ceil(maxy / S102_STEP - snap) * S102_STEP
     out = gdal.Warp(
         path,
         mem_raster(depth, ds.GetGeoTransform()),
-        outputBounds=[minx, miny, maxx, maxy],
-        width=int(round((maxx - minx) / S102_STEP)),
-        height=int(round((maxy - miny) / S102_STEP)),
+        outputBounds=[west, south, east, north],
+        xRes=S102_STEP,
+        yRes=S102_STEP,
         resampleAlg='min',
         srcNodata=NODATA,
         dstNodata=NODATA,
@@ -1983,7 +1989,8 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     )
     del in_sdb
     del from_model, from_deep
-    if args.s102_grid and charted is None:
+    # Depths read from a chart (a charted area, or HIS's chart soundings) are no surface of ours.
+    if args.s102_grid and charted is None and 'chart' not in (quality or {}).get('share', {}):
         step('S-102 grid')
         write_s102_grid(depth_grid, land_cells, unit, args.s102_grid)
     step('Soundings')

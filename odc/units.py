@@ -404,6 +404,9 @@ def builder_id(region, root=ROOT):
     for name in builder_files(region):
         with open(os.path.join(root, name), 'rb') as fh:
             digest.update(name.encode() + b'\0' + fh.read())
+    # The datum is written into each unit's S-102 surface, which a new datum must replace.
+    if region.get('vertical_datum') is not None:
+        digest.update(f'vertical_datum {region["vertical_datum"]}'.encode())
     return digest.hexdigest()
 
 

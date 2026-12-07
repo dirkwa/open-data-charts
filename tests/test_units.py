@@ -645,6 +645,14 @@ def test_a_core_builder_change_changes_every_region(tmp_path):
     assert all(units.builder_id(r, root) != b for r, b in zip(regions, before, strict=True))
 
 
+def test_a_new_vertical_datum_changes_the_regions_units(tmp_path):
+    root = builder_copy(tmp_path)
+    without = units.builder_id({'sources': []}, root)
+    lat = units.builder_id({'sources': [], 'vertical_datum': 23}, root)
+    assert lat != without
+    assert units.builder_id({'sources': [], 'vertical_datum': 3}, root) != lat
+
+
 def test_only_build_unit_imports_a_source_builder_module():
     # build_unit runs a source's module only behind that source's input, so
     # another core builder file importing it would build every region from it.

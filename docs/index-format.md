@@ -165,10 +165,13 @@ and models, carries `s102`: an IHO S-102 3.0 bathymetric surface (HDF5)
 over the unit's z9 tile, written with GDAL. Its grid is WGS 84 at 0.0005°
 (about 55 m); each node holds the shoalest depth of the unit's depth grid
 under it, in metres below `verticalDatum` (an S-100 vertical datum code:
-23 LAT, 3 mean sea level, 27 lower low water large tide), negative where
+23 LAT, 27 lower low water large tide, 44 Baltic Sea Chart Datum 2000), negative where
 the ground dries. Land and water without a depth have no value. A plotter
 draws it as an S-102 chart: depth shades and its own safety contour. Units
-whose depths come from an official chart (`chart` quality) have none. The
+with depths from an official chart (any `chart` share) have none. The
+grid's nodes are multiples of 0.0005°, so neighbouring units share theirs.
+A region's datum is part of its units' version, so a new datum replaces
+the surfaces. The
 file shares the unit's `version` and is replaced with it. Like the rest of
 the unit, it is not for navigation.
 
