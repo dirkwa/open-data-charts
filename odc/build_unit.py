@@ -1928,11 +1928,13 @@ S102_MARGIN_CELLS = round(S102_STEP / GRID_STEP)
 
 def reads_chart_soundings(entries, rank, box, unit):
     """Whether a chart's soundings (HIS's) can have set a depth the S-102 grid
-    exports: any such survey with a cell within interpolation reach of the
-    unit's snapped footprint, however few cells it won."""
+    exports: any such survey with a cell within interpolation and smoothing
+    reach of the unit's snapped footprint, however few cells it won."""
     if rank is None or not entries:
         return False
-    reach = S102_MARGIN_CELLS + INTERP_CELLS
+    # The averaging blocks and the bilinear return from them carry a depth up
+    # to two blocks further than interpolation does.
+    reach = S102_MARGIN_CELLS + INTERP_CELLS + 2 * SMOOTH_CELLS
     cells = unit.cells
     near = rank[
         max(0, cells.iy0 - box.iy0 - reach) : cells.iy1 - box.iy0 + reach,

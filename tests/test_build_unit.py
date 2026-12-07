@@ -161,6 +161,10 @@ def test_chart_soundings_count_as_far_as_the_s102_grid_can_reach():
     rank[row, east + 13] = 0
     assert reads_chart_soundings(entries, rank, box, unit)
     rank[row, east + 13] = -1
+    # Further out, smoothing can still carry it into an exported depth.
+    rank[row, east + 30] = 0
+    assert reads_chart_soundings(entries, rank, box, unit)
+    rank[row, east + 30] = -1
     rank[row, east + 40] = 0
     assert not reads_chart_soundings(entries, rank, box, unit)
 
