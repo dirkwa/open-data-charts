@@ -1921,10 +1921,24 @@ def survey_doi(name, meta):
     return {'doi': f'10.17183/{name}'}
 
 
-def reads_chart_soundings(entries, used):
-    """Whether any survey reaching the unit is a chart's soundings (HIS's), however few
-    of its cells won."""
-    return any(quality_category(entries[r][4]) == 'chart' for r in used)
+# The S-102 grid snaps the unit outward to its coarser nodes, so it reaches this
+# many chart grid cells past the unit's edges.
+S102_MARGIN_CELLS = round(S102_STEP / GRID_STEP)
+
+
+def reads_chart_soundings(entries, rank, box, unit):
+    """Whether a chart's soundings (HIS's) can have set a depth the S-102 grid
+    exports: any such survey with a cell within interpolation reach of the
+    unit's snapped footprint, however few cells it won."""
+    if rank is None or not entries:
+        return False
+    reach = S102_MARGIN_CELLS + INTERP_CELLS
+    cells = unit.cells
+    near = rank[
+        max(0, cells.iy0 - box.iy0 - reach) : cells.iy1 - box.iy0 + reach,
+        max(0, cells.ix0 - box.ix0 - reach) : cells.ix1 - box.ix0 + reach,
+    ]
+    return any(quality_category(entries[r][4]) == 'chart' for r in np.unique(near[near >= 0]))
 
 
 def write_unit_info(out_dir, unit, quality, surveys):
@@ -1997,7 +2011,7 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     del from_model, from_deep
     # Depths read from a chart (a charted area, or HIS's chart soundings) are no surface of ours.
     # The survey ranks decide, not the published share, which rounds a few cells away.
-    if args.s102_grid and charted is None and not reads_chart_soundings(entries, used):
+    if args.s102_grid and charted is None and not reads_chart_soundings(entries, rank, box, unit):
         step('S-102 grid')
         write_s102_grid(depth_grid, land_cells, unit, args.s102_grid)
     step('Soundings')

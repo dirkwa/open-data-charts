@@ -145,9 +145,24 @@ def test_a_few_chart_soundings_still_count_as_read_from_a_chart():
     rank[r, c] = 0
     from_model = ~land
     entries = [(None, None, 'H', None, {'provider': 'vta-his-depth', 'end': '20261127', 'tecsou': ''})]
-    quality, used = depth_quality(entries, rank, rank >= 0, from_model, land, box, unit)
+    quality, _ = depth_quality(entries, rank, rank >= 0, from_model, land, box, unit)
     assert 'chart' not in quality['share']
-    assert reads_chart_soundings(entries, used)
+    assert reads_chart_soundings(entries, rank, box, unit)
+
+
+def test_chart_soundings_count_as_far_as_the_s102_grid_can_reach():
+    unit = Unit(492, 288)
+    box = unit.build_box
+    entries = [(None, None, 'H', None, {'provider': 'vta-his-depth', 'end': '20261127', 'tecsou': ''})]
+    east = unit.cells.ix1 - box.ix0
+    row = unit.cells.iy0 - box.iy0 + 100
+    rank = np.full((box.nrows, box.ncols), -1, np.int16)
+    # Past the unit, within the snapped margin plus interpolation reach: it can set an exported depth.
+    rank[row, east + 13] = 0
+    assert reads_chart_soundings(entries, rank, box, unit)
+    rank[row, east + 13] = -1
+    rank[row, east + 40] = 0
+    assert not reads_chart_soundings(entries, rank, box, unit)
 
 
 def test_water_without_a_survey_or_model_depth_is_not_model():
