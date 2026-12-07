@@ -7,6 +7,7 @@
     9.842,
     44.588
   ],
+  "vertical_datum": 23,
   "sources": [
     "emodnet-dtm",
     "emodnet-human-activities",

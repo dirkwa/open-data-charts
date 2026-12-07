@@ -3,7 +3,9 @@
 Usage: python3 -m odc.run_unit <inputs dir> <surveys dir> <mirror-index.json> <plan.json> <out dir> <unit id> ...
 
 Writes <out>/<unit>.<version>.mbtiles and <out>/<unit>.json for each unit,
-and <out>/<unit>.<version>.hillshade.mbtiles for a unit with terrain to shade.
+<out>/<unit>.<version>.hillshade.mbtiles for a unit with terrain to shade,
+and, in a region with a vertical datum, <out>/<unit>.<version>.s102.tif for a
+unit with a depth grid, which odc.s102 makes the unit's S-102 surface.
 """
 
 import glob
@@ -18,7 +20,7 @@ import tempfile
 import numpy as np
 from osgeo import gdal
 
-from odc import build_unit, chart, hillshade
+from odc import build_unit, chart, hillshade, s102
 from odc.build_unit import MODEL_HOLE
 from odc.grid import MAX_ZOOM, Unit
 from odc.sources import DEM_MOSAIC_OPTIONS, dem_grids
@@ -148,10 +150,13 @@ def relief_args(inputs):
     return ['--relief-dem', *relief] if relief else []
 
 
-def run_unit(inputs, surveys_dir, mirror_index, unit_id, version, attribution, out):
+def run_unit(inputs, surveys_dir, mirror_index, unit_id, version, attribution, out, vertical_datum=None):
     with tempfile.TemporaryDirectory() as tmp:
         work, geojson = os.path.join(tmp, 'work'), os.path.join(tmp, 'geojson')
-        subprocess.run(build_args(inputs, surveys_dir, mirror_index, unit_id, work, geojson), check=True)
+        args = build_args(inputs, surveys_dir, mirror_index, unit_id, work, geojson)
+        if vertical_datum is not None:
+            args += ['--s102-grid', os.path.join(out, s102.grid_name(unit_id, version))]
+        subprocess.run(args, check=True)
         mbtiles = os.path.join(out, f'{unit_id}.{version}.mbtiles')
         name = f'Open Data Charts {unit_id} (not for navigation)'
         subprocess.run(
@@ -178,7 +183,16 @@ def main():
     os.makedirs(out, exist_ok=True)
     for unit_id in unit_ids:
         print(f'== {unit_id}', flush=True)
-        run_unit(inputs, surveys_dir, mirror_index, unit_id, plan['versions'][unit_id], plan['attribution'], out)
+        run_unit(
+            inputs,
+            surveys_dir,
+            mirror_index,
+            unit_id,
+            plan['versions'][unit_id],
+            plan['attribution'],
+            out,
+            plan.get('vertical_datum'),
+        )
 
 
 if __name__ == '__main__':

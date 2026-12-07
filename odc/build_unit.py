@@ -102,6 +102,8 @@ QUALITY_ORDER = ('multibeam', 'survey-recent', 'survey-old', 'chart', 'model', '
 # slope below it never charts as deep water near a hazard.
 ETOPO_PIXEL_DEG = 1 / 240
 ETOPO_MIN_DEPTH_M = 200.0
+# ~55 m: the unit's S-102 grid, which a plotter reads whole (1406 x ~900 nodes).
+S102_STEP = 0.0005
 ETOPO_CLEAR_PIXELS = 2
 ETOPO_MARGIN_DEG = (ETOPO_CLEAR_PIXELS + 2) * ETOPO_PIXEL_DEG
 SURVEY_CATEGORIES = QUALITY_ORDER[:4]
@@ -554,6 +556,29 @@ def build_depth_grid(dem_filled, bbox, work, survey_depth, deep=None, inland=Non
     z = np.where(np.isfinite(final), -final, NODATA).astype(np.float32)
     gdal.Translate(out, mem_raster(z, gt), creationOptions=['COMPRESS=DEFLATE', 'PREDICTOR=3', 'TILED=YES'])
     return out, from_survey, from_deep
+
+
+def write_s102_grid(depth_grid, land_cells, unit, path):
+    """The unit's depths (metres, down positive) on the S-102 grid, each node
+    the shoalest water under it, land left out: what odc.s102 turns into the
+    unit's S-102 surface."""
+    ds = gdal.Open(depth_grid)
+    z = ds.ReadAsArray()
+    depth = np.where((z == NODATA) | land_cells, NODATA, -z).astype(np.float32)
+    minx, miny, maxx, maxy = unit.bounds
+    out = gdal.Warp(
+        path,
+        mem_raster(depth, ds.GetGeoTransform()),
+        outputBounds=[minx, miny, maxx, maxy],
+        width=int(round((maxx - minx) / S102_STEP)),
+        height=int(round((maxy - miny) / S102_STEP)),
+        resampleAlg='min',
+        srcNodata=NODATA,
+        dstNodata=NODATA,
+        creationOptions=['COMPRESS=DEFLATE', 'PREDICTOR=3'],
+    )
+    out.GetRasterBand(1).SetDescription('depth')
+    out = None
 
 
 def land_mask(land, bbox, all_touched=False):
@@ -1958,6 +1983,9 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     )
     del in_sdb
     del from_model, from_deep
+    if args.s102_grid and charted is None:
+        step('S-102 grid')
+        write_s102_grid(depth_grid, land_cells, unit, args.s102_grid)
     step('Soundings')
     model = model_soundings(
         clipped, depth_grid, from_survey, land_cells, inland_cells, box, unit, args.maxzoom, charted
@@ -2048,6 +2076,7 @@ def main():
     )
     ap.add_argument('--nc-structures', help='OBLIC coastal structures GeoJSON (odc.sources)')
     ap.add_argument('--chart', help='directory of chart object layers (odc.chart); they replace the computed depths')
+    ap.add_argument('--s102-grid', help='GeoTIFF to write the depths odc.s102 makes the S-102 surface of')
     ap.add_argument('--work', required=True)
     ap.add_argument('--out', required=True)
     args = ap.parse_args()

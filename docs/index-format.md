@@ -99,6 +99,12 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
         "sha256": "…",
         "minzoom": 9,
         "maxzoom": 12
+      },
+      "s102": {                               // optional, see S-102 surfaces
+        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia/z9-492-288.3f9a0c1d2e4b5a67.s102.h5",
+        "size": 3145728,
+        "sha256": "…",
+        "verticalDatum": 23
       }
     }
   ]
@@ -152,6 +158,20 @@ so a set is the union of its units' rows, served as one layer. Tiles stop at
 tile without any shading is left out, so a missing tile inside the set is
 transparent. The file shares the unit's `version` and is replaced with it.
 
+## S-102 surfaces
+
+A unit of a region with a vertical datum, whose depths come from surveys
+and models, carries `s102`: an IHO S-102 3.0 bathymetric surface (HDF5)
+over the unit's z9 tile, written with GDAL. Its grid is WGS 84 at 0.0005°
+(about 55 m); each node holds the shoalest depth of the unit's depth grid
+under it, in metres below `verticalDatum` (an S-100 vertical datum code:
+23 LAT, 3 mean sea level, 27 lower low water large tide), negative where
+the ground dries. Land and water without a depth have no value. A plotter
+draws it as an S-102 chart: depth shades and its own safety contour. Units
+whose depths come from an official chart (`chart` quality) have none. The
+file shares the unit's `version` and is replaced with it. Like the rest of
+the unit, it is not for navigation.
+
 ## Coverage
 
 `coverage.geojson`, next to the index, holds the simplified survey
@@ -162,8 +182,9 @@ optional map overlay. It can be large; fetch it only when shown.
 
 Unit files are assets of a region's long-lived releases
 `units-<region>-<digit>`, by the first hex digit of the version (GitHub allows
-1000 assets per release), named `<unit id>.<version>.mbtiles`, and their
-terrain shading `<unit id>.<version>.hillshade.mbtiles`. Units published
+1000 assets per release), named `<unit id>.<version>.mbtiles`, their
+terrain shading `<unit id>.<version>.hillshade.mbtiles` and their S-102
+surface `<unit id>.<version>.s102.h5`. Units published
 before that split stay in `units-<region>` until they are replaced; read each
 unit's `url` rather than building it. A new version is
 uploaded before the index points to it; the old asset stays at least 14 days,

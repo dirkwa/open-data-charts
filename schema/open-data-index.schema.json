@@ -102,6 +102,17 @@
             "minzoom": { "type": "integer" },
             "maxzoom": { "type": "integer" }
           }
+        },
+        "s102": {
+          "type": "object",
+          "description": "The unit's depths as an S-102 3.0 bathymetric surface (HDF5); absent where the unit has no depth grid or its region no vertical datum",
+          "required": ["url", "size", "sha256", "verticalDatum"],
+          "properties": {
+            "url": { "type": "string", "format": "uri" },
+            "size": { "type": "integer", "minimum": 0 },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "verticalDatum": { "type": "integer", "description": "S-100 vertical datum code of the depths" }
+          }
         }
       }
     }

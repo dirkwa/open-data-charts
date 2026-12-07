@@ -140,3 +140,13 @@ def test_a_region_with_museovirasto_wrecks_credits_it():
         region = load(path)
         credits = [a for a in region.get('attribution', []) if a.startswith('Finnish Heritage Agency')]
         assert ('museovirasto-wrecks' in region['sources']) == bool(credits)
+
+
+def test_a_vertical_datum_is_an_s100_code_and_charts_have_none():
+    for path in REGIONS:
+        region = load(path)
+        datum = region.get('vertical_datum')
+        if datum is not None:
+            assert datum in range(1, 31) or datum == 44, path
+        if 'linz-hydro' in region['sources'] or 'traficom-depths' in region['sources']:
+            assert datum is None, path

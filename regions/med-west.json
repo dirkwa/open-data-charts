@@ -7,6 +7,7 @@
     8.435,
     42.031
   ],
+  "vertical_datum": 23,
   "sources": [
     "emodnet-dtm",
     "mapa",

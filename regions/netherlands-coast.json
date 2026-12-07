@@ -7,6 +7,7 @@
     4.92,
     52.48
   ],
+  "vertical_datum": 23,
   "sources": [
     "vaklodingen",
     "emodnet-dtm",

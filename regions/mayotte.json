@@ -7,6 +7,7 @@
     45.4,
     -12.55
   ],
+  "vertical_datum": 23,
   "sources": [
     "shom-wfs",
     "shom-surveys",
