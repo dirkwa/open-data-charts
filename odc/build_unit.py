@@ -1921,6 +1921,12 @@ def survey_doi(name, meta):
     return {'doi': f'10.17183/{name}'}
 
 
+def reads_chart_soundings(entries, used):
+    """Whether any survey reaching the unit is a chart's soundings (HIS's), however few
+    of its cells won."""
+    return any(quality_category(entries[r][4]) == 'chart' for r in used)
+
+
 def write_unit_info(out_dir, unit, quality, surveys):
     info = {
         'unit': unit.id,
@@ -1990,7 +1996,8 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     del in_sdb
     del from_model, from_deep
     # Depths read from a chart (a charted area, or HIS's chart soundings) are no surface of ours.
-    if args.s102_grid and charted is None and 'chart' not in (quality or {}).get('share', {}):
+    # The survey ranks decide, not the published share, which rounds a few cells away.
+    if args.s102_grid and charted is None and not reads_chart_soundings(entries, used):
         step('S-102 grid')
         write_s102_grid(depth_grid, land_cells, unit, args.s102_grid)
     step('Soundings')

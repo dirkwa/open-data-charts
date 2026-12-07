@@ -27,6 +27,7 @@ from odc.build_unit import (  # noqa: E402
     osm_power_lines,
     osm_water_structures,
     prepare_dem,
+    reads_chart_soundings,
     sounding_squares,
     submerge_reefs,
     thin_soundings,
@@ -132,6 +133,21 @@ def test_his_soundings_add_to_the_chart_s_share():
     entries = [(None, None, 'H', None, {'provider': 'vta-his-depth', 'end': '20261127', 'tecsou': ''})]
     quality, _ = depth_quality(entries, rank, rank >= 0, None, land, box, unit, charted=charted)
     assert quality == {'best': 'chart', 'share': {'chart': 1.0}}
+
+
+def test_a_few_chart_soundings_still_count_as_read_from_a_chart():
+    unit = Unit(492, 288)
+    box = unit.build_box
+    r, c = unit.cells.iy0 - box.iy0 + 100, unit.cells.ix0 - box.ix0 + 100
+    land = np.ones((box.nrows, box.ncols), bool)
+    land[r : r + 100, c : c + 100] = False
+    rank = np.full(land.shape, -1, np.int16)
+    rank[r, c] = 0
+    from_model = ~land
+    entries = [(None, None, 'H', None, {'provider': 'vta-his-depth', 'end': '20261127', 'tecsou': ''})]
+    quality, used = depth_quality(entries, rank, rank >= 0, from_model, land, box, unit)
+    assert 'chart' not in quality['share']
+    assert reads_chart_soundings(entries, used)
 
 
 def test_water_without_a_survey_or_model_depth_is_not_model():
