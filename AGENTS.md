@@ -159,6 +159,9 @@ the index and the docs say so.
 - `odc/hillshade.py`: the unit's terrain shading from the Copernicus DEM, a
   second, raster MBTiles (z9 to z12, WebP) shaded per zoom on the global
   Web-Mercator pixel grid.
+- `odc/s102.py`: the unit's depths as an S-102 surface (HDF5), from the
+  grid `build_unit` writes, for a region with a `vertical_datum` (S-100
+  code). It runs in GDAL's full image, as the builder's GDAL has no HDF5.
 - `odc/run_unit.py`: builds and tiles the units of one CI job.
 - `odc/overview.py` and `overviews/<id>.json`: a sea's overview chart,
   zooms 4 to 8, made from the z9 tiles of its regions' published units.

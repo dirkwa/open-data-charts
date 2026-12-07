@@ -41,6 +41,8 @@ env:
   GH_TOKEN: ${{ github.token }}
   MIRROR_TAG: mirror
   PAGES_URL: https://dirkwa.github.io/open-data-charts
+  # GDAL with HDF5, for odc.s102 alone.
+  GDAL_FULL: ghcr.io/osgeo/gdal:ubuntu-full-3.13.3@sha256:2dd0f81ef927ff4c3d4dbe4f73c029dc86d4073974c0564f8e196f6e1412e2e0
 
 jobs:
   plan:
@@ -164,6 +166,11 @@ jobs:
           mkdir -p built && chmod 777 built
           docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src \
             odc-builder python3 -m odc.run_unit inputs surveys mirror/mirror-index.json plan.json built $units
+      # The builder's GDAL has no HDF5; GDAL's full image writes S-102.
+      - name: Write the S-102 surfaces
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src \
+            "$GDAL_FULL" python3 -m odc.s102 plan.json built
       - uses: actions/upload-artifact@v7
         with:
           name: built-${{ matrix.batch }}
@@ -216,7 +223,7 @@ jobs:
           shopt -s nullglob
           # A unit's release is units-<region>-<first hex digit of its version> (odc.index.release_tag).
           for digit in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do
-            files=(built/*."$digit"*.mbtiles)
+            files=(built/*."$digit"*.mbtiles built/*."$digit"*.s102.h5)
             [ ${#files[@]} -gt 0 ] || continue
             tag="units-$REGION-$digit"
             gh release view "$tag" >/dev/null 2>&1 ||

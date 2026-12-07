@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 
 from osgeo import ogr
 
-from odc import attribution, hillshade
+from odc import attribution, hillshade, s102
 from odc.build_unit import quality_category
 from odc.grid import MAX_ZOOM, UNIT_ZOOM, Unit
 from odc.overview import asset_name as overview_asset_name
@@ -119,6 +119,15 @@ def unit_entry(region, unit_id, version, built_dir, today):
             'minzoom': hillshade.MINZOOM,
             'maxzoom': hillshade.MAXZOOM,
         }
+    surface = s102.asset_name(unit_id, version)
+    surface_path = os.path.join(built_dir, surface)
+    if os.path.exists(surface_path):  # a region with a vertical datum and a unit with a depth grid
+        entry['s102'] = {
+            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{surface}',
+            'size': os.path.getsize(surface_path),
+            'sha256': sha256_of(surface_path),
+            'verticalDatum': region['vertical_datum'],
+        }
     return entry
 
 
@@ -127,7 +136,7 @@ def owned_assets(index):
     region, or an overview's release tag."""
     owned = {}
     for unit in index.get('units', []):
-        for url in (unit['url'], unit.get('hillshade', {}).get('url')):
+        for url in (unit['url'], unit.get('hillshade', {}).get('url'), unit.get('s102', {}).get('url')):
             if url:
                 owned[url.rsplit('/', 1)[1]] = unit['region']
     for region in index.get('regions', []):

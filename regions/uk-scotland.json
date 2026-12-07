@@ -7,6 +7,7 @@
     -0.001,
     60.929
   ],
+  "vertical_datum": 23,
   "sources": [
     "emodnet-dtm",
     "infomar",

@@ -39,6 +39,7 @@ BUILDER_FILES = (
     'odc/osm.py',
     'odc/tile.py',
     'odc/run_unit.py',
+    'odc/s102.py',
     'odc/seamarks.py',
 )
 # Builder files only a region listing the source runs, so a change to one
@@ -378,6 +379,7 @@ def plan(region, units, versions, old_index, batch=BATCH, attribution_text=None)
         'region': region['id'],
         'attribution': attribution_text or attribution.of_region(region),
         'versions': {u.id: versions[u.id] for u in units},
+        'vertical_datum': region.get('vertical_datum'),
         'build': build,
         'kept': kept,
         'removed': removed,
@@ -402,6 +404,9 @@ def builder_id(region, root=ROOT):
     for name in builder_files(region):
         with open(os.path.join(root, name), 'rb') as fh:
             digest.update(name.encode() + b'\0' + fh.read())
+    # The datum is written into each unit's S-102 surface, which a new datum must replace.
+    if region.get('vertical_datum') is not None:
+        digest.update(f'vertical_datum {region["vertical_datum"]}'.encode())
     return digest.hexdigest()
 
 
