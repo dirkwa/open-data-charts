@@ -176,6 +176,9 @@ the index and the docs say so.
 - `odc/hillshade.py`: the unit's terrain shading from the Copernicus DEM, a
   second, raster MBTiles (z9 to z12, WebP) shaded per zoom on the global
   Web-Mercator pixel grid.
+- `odc/s101.py`: the unit as an S-101 ENC cell (ISO 8211), written from
+  `build_unit`'s S-57 layers with the S-101 feature catalogue 2.0, which it
+  downloads pinned by hash and never ships (IHO material).
 - `odc/s102.py`: the unit's depths as an S-102 surface (HDF5), from the
   grid `build_unit` writes, for a region with a `vertical_datum` (S-100
   code). It runs in GDAL's full image, as the builder's GDAL has no HDF5.

@@ -100,6 +100,12 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
         "minzoom": 9,
         "maxzoom": 12
       },
+      "s101": {                               // optional, see S-101 cells
+        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia/z9-492-288.3f9a0c1d2e4b5a67.s101.000",
+        "size": 2097152,
+        "sha256": "…",
+        "dataset": "101ODCXZ9-492-288.000"
+      },
       "s102": {                               // optional, see S-102 surfaces
         "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia/z9-492-288.3f9a0c1d2e4b5a67.s102.h5",
         "size": 3145728,
@@ -158,6 +164,21 @@ so a set is the union of its units' rows, served as one layer. Tiles stop at
 tile without any shading is left out, so a missing tile inside the set is
 transparent. The file shares the unit's `version` and is replaced with it.
 
+## S-101 cells
+
+A unit carries `s101`: the same chart as an IHO S-101 2.0 ENC dataset
+(ISO 8211, S-100 Part 10a), cut to the unit's z9 tile. Its features are the
+unit's S-57 objects mapped to the S-101 feature catalogue 2.0 (`RESARE` to
+`RestrictedArea`, `ACHARE` to `AnchorageArea`, one sectored light per
+position with all its sectors, a topmark as an attribute of what carries
+it), each with the scale minimum of the zoom it is tiled from. Soundings
+stop at the density of zoom 15. A danger without a sounding carries the
+clearance depth S-52 gives it. `DataCoverage` covers the tile, with the
+dataset's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
+region's `vertical_datum` (local datum where it has none). Put it in an
+exchange set under the name `dataset`; neighbouring units' features meet on
+the tile edge. Like the rest of the unit, it is not for navigation.
+
 ## S-102 surfaces
 
 A unit of a region with a vertical datum, whose depths come from surveys
@@ -186,7 +207,8 @@ optional map overlay. It can be large; fetch it only when shown.
 Unit files are assets of a region's long-lived releases
 `units-<region>-<digit>`, by the first hex digit of the version (GitHub allows
 1000 assets per release), named `<unit id>.<version>.mbtiles`, their
-terrain shading `<unit id>.<version>.hillshade.mbtiles` and their S-102
+terrain shading `<unit id>.<version>.hillshade.mbtiles`, their S-101
+cell `<unit id>.<version>.s101.000` and their S-102
 surface `<unit id>.<version>.s102.h5`. Units published
 before that split stay in `units-<region>` until they are replaced; read each
 unit's `url` rather than building it. A new version is
