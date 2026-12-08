@@ -101,7 +101,7 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
         "maxzoom": 12
       },
       "s101": {                               // optional, see S-101 cells
-        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia/z9-492-288.3f9a0c1d2e4b5a67.s101.000",
+        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia-3/z9-492-288.3f9a0c1d2e4b5a67.s101.000",
         "size": 2097152,
         "sha256": "…",
         "dataset": "101ODCXZ9-492-288.000"
@@ -171,9 +171,11 @@ A unit carries `s101`: the same chart as an IHO S-101 2.0 ENC dataset
 unit's S-57 objects mapped to the S-101 feature catalogue 2.0 (`RESARE` to
 `RestrictedArea`, `ACHARE` to `AnchorageArea`, one sectored light per
 position with all its sectors, a topmark as an attribute of what carries
-it), each with the scale minimum of the zoom it is tiled from. Soundings
-stop at the density of zoom 15. A danger without a sounding carries the
-clearance depth S-52 gives it. `DataCoverage` covers the tile, with the
+it). Each feature's `scaleMinimum` is the first S-101 display scale band at
+or larger than the scale of the zoom it is tiled from. Soundings stop at
+the density of zoom 15, and a chart object that gives way to a larger scale
+chart's below the last zoom is left out for the one replacing it. A danger
+without a sounding carries the clearance depth S-52 gives it. `DataCoverage` covers the tile, with the
 dataset's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
 region's `vertical_datum` (local datum where it has none). Put it in an
 exchange set under the name `dataset`; neighbouring units' features meet on

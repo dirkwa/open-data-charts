@@ -25,7 +25,8 @@ from datetime import date
 
 from osgeo import gdal, ogr
 
-from odc.grid import Unit
+from odc.grid import MAX_ZOOM, Unit
+from odc.shom import USER_AGENT
 
 ogr.UseExceptions()
 
@@ -141,13 +142,16 @@ def catalogue_path():
     """The pinned S-101 feature catalogue, downloaded once per process."""
     path = os.environ.get('ODC_S101_FC') or os.path.join(tempfile.gettempdir(), f'odc-s101-fc-{FC_SHA256[:12]}.xml')
     if os.path.exists(path):
-        return path
-    with urllib.request.urlopen(FC_URL, timeout=120) as response:
+        with open(path, 'rb') as fh:
+            if hashlib.sha256(fh.read()).hexdigest() == FC_SHA256:
+                return path
+    request = urllib.request.Request(FC_URL, headers={'User-Agent': USER_AGENT})
+    with urllib.request.urlopen(request, timeout=120) as response:
         data = response.read()
     if hashlib.sha256(data).hexdigest() != FC_SHA256:
         raise RuntimeError(f'{FC_URL} does not have the pinned content')
-    tmp = path + '.tmp'
-    with open(tmp, 'wb') as fh:
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix='.odc-s101-fc-')
+    with os.fdopen(fd, 'wb') as fh:
         fh.write(data)
     os.replace(tmp, path)
     return path
@@ -231,6 +235,9 @@ FIELD_TREE = [
 DS, CS, PT, MP, CU, SU, FT_RECORD = 10, 15, 110, 115, 120, 130, 100
 INSERT = 1
 NULL_SCALE = 0xFFFFFFFF
+# A feature's identifier is unique among all units: the unit's row and the record in
+# FIDN, its column in FIDS (z9 rows and columns take 9 bits).
+RCID_BITS = 23
 
 
 def u8(v):
@@ -546,7 +553,7 @@ class Mapper:
         for acronym, sub in (('SECTR1', 'sectorLimitOne'), ('SECTR2', 'sectorLimitTwo')):
             if props.get(acronym) not in (None, ''):
                 limits.append(Attr(sub, subs=[Attr('sectorBearing', number_text(props[acronym]))]))
-        if limits and 'sectorLimit' in self.fc.complex.get('lightSector', []):
+        if len(limits) == 2 and 'sectorLimit' in self.fc.complex.get('lightSector', []):
             sector.append(Attr('sectorLimit', subs=limits))
         if props.get('VALNMR') not in (None, ''):
             sector.extend(self._sub('lightSector', 'valueOfNominalRange', props['VALNMR']))
@@ -583,11 +590,33 @@ def _int(value):
 # Geometry
 
 
+# The scale minimums S-101 allows (its display scale bands).
+SCALE_MINIMUMS = (
+    10_000_000,
+    3_500_000,
+    1_500_000,
+    700_000,
+    350_000,
+    180_000,
+    90_000,
+    45_000,
+    22_000,
+    12_000,
+    8_000,
+    4_000,
+    3_000,
+    2_000,
+    1_000,
+)
+
+
 def scale_minimum(minzoom, latitude):
-    """SCAMIN for a feature tiled from `minzoom`, the inverse of the provider's SCAMIN to minzoom."""
+    """The scaleMinimum of a feature tiled from `minzoom`: the first S-101 band at or
+    larger than the zoom's scale, so the cell shows it no sooner than the tiles do."""
     if minzoom is None:
         return None
-    return int(ZOOM0_SCALE_DENOMINATOR * math.cos(math.radians(latitude)) / 2 ** int(minzoom))
+    scale = ZOOM0_SCALE_DENOMINATOR * math.cos(math.radians(latitude)) / 2 ** int(minzoom)
+    return next((band for band in SCALE_MINIMUMS if band <= scale), SCALE_MINIMUMS[-1])
 
 
 def to_int(x, y):
@@ -706,7 +735,10 @@ class Cell:
         return refs
 
     def add(self, code, attrs, spatial, smin):
-        self.features.append((code, attrs, spatial, smin))
+        # S-101 2.0 keeps the scale minimum on the feature; the spatial association's is not used.
+        if smin is not None and 'scaleMinimum' in self.mapper.fc.features[code]['binds']:
+            attrs = [*attrs, Attr('scaleMinimum', str(smin))]
+        self.features.append((code, attrs, spatial))
 
     def records(self, title, issued):
         fields = []
@@ -753,10 +785,12 @@ class Cell:
                     ('RIAS', b''.join(u8(CU) + u32(c) + u8(o) + u8(usage) + u8(INSERT) for c, o, usage in rings)),
                 ]
             )
-        for rcid, (code, attrs, spatial, smin) in enumerate(self.features, 1):
+        if len(self.features) >= 1 << RCID_BITS:
+            raise ValueError(f'{len(self.features)} features do not fit the feature identifiers')
+        for rcid, (code, attrs, spatial) in enumerate(self.features, 1):
             fs = [
                 ('FRID', u8(FT_RECORD) + u32(rcid) + u16(self.code('FTCS', code)) + u16(1) + u8(INSERT)),
-                ('FOID', u16(PRODUCER_AGENCY) + u32(rcid) + u16(1)),
+                ('FOID', u16(PRODUCER_AGENCY) + u32(self.unit.y << RCID_BITS | rcid) + u16(self.unit.x)),
             ]
             rows = self.attr_rows(attrs)
             if rows:
@@ -766,7 +800,7 @@ class Cell:
                     (
                         'SPAS',
                         b''.join(
-                            u8(rrnm) + u32(rrid) + u8(ornt) + u32(smin or NULL_SCALE) + u32(NULL_SCALE) + u8(INSERT)
+                            u8(rrnm) + u32(rrid) + u8(ornt) + u32(NULL_SCALE) + u32(NULL_SCALE) + u8(INSERT)
                             for rrnm, rrid, ornt in spatial
                         ),
                     )
@@ -843,9 +877,11 @@ def read_layers(geojson_dir):
         with open(os.path.join(geojson_dir, name), encoding='utf-8') as fh:
             collection = json.load(fh)
         for feat in collection['features']:
-            if feat.get('geometry'):
-                zoom = (feat.get('tippecanoe') or {}).get('minzoom')
-                yield name[: -len('.geojson')], feat['properties'], feat['geometry'], zoom
+            zooms = feat.get('tippecanoe') or {}
+            # A chart object that ends below the last zoom gives way to a larger scale
+            # chart's there, which the cell holds instead: one dataset may not hold both.
+            if feat.get('geometry') and zooms.get('maxzoom', MAX_ZOOM) >= MAX_ZOOM:
+                yield name[: -len('.geojson')], feat['properties'], feat['geometry'], zooms.get('minzoom')
 
 
 def ogr_geometry(geometry):
@@ -867,14 +903,15 @@ class DepthAreas:
     def add(self, geom, drval1):
         self.areas.append((geom.GetEnvelope(), geom, drval1))
 
-    def at(self, lon, lat):
-        point = None
-        for (minx, maxx, miny, maxy), geom, drval1 in self.areas:
-            if minx <= lon <= maxx and miny <= lat <= maxy:
-                point = point or ogr.CreateGeometryFromWkt(f'POINT ({lon!r} {lat!r})')
-                if geom.Intersects(point):
-                    return drval1
-        return None
+    def under(self, danger):
+        """The shallowest depth area the danger lies in or touches, as S-52 takes it."""
+        x0, x1, y0, y1 = danger.GetEnvelope()
+        depths = [
+            drval1
+            for (minx, maxx, miny, maxy), geom, drval1 in self.areas
+            if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and geom.Intersects(danger)
+        ]
+        return min(depths, default=None)
 
 
 def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, issued=None):
@@ -888,10 +925,27 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
     latitude = max(abs(minlat), abs(maxlat))
     depth_areas = DepthAreas()
 
-    def clearance(code, props, surrounding):
-        if props.get('VALSOU') is not None or 'defaultClearanceDepth' not in catalogue.features[code]['binds']:
-            return []
-        return [Attr('defaultClearanceDepth', number_text(default_clearance_depth(props, surrounding)))]
+    def danger_depths(code, props, geom):
+        binds = catalogue.features[code]['binds']
+        depth = depth_areas.under(geom)
+        out = []
+        if depth is not None and 'surroundingDepth' in binds:
+            out.append(Attr('surroundingDepth', number_text(depth)))
+        if props.get('VALSOU') is None and 'defaultClearanceDepth' in binds:
+            out.append(Attr('defaultClearanceDepth', number_text(default_clearance_depth(props, depth))))
+        return out
+
+    def add_parts(code, attrs, geom, kind, smin):
+        for part in parts(geom, kind):
+            if kind == 'curve':
+                spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
+            else:
+                spatial = cell.surface(part)
+                spatial = [spatial] if spatial else None
+            if spatial:
+                cell.add(code, attrs, spatial, smin)
+
+    dangers = []
 
     topmarks = {}
     lights = {}
@@ -904,9 +958,8 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
             continue
         smin = scale_minimum(minzoom, latitude)
         if kind == 'point':
+            # build_unit wrote only the points this unit owns.
             lon, lat = geometry['coordinates'][:2]
-            if not unit.owns(lon, lat):
-                continue
             if name == 'TOPMAR':
                 topmark = mapper.topmark(props)
                 if topmark:
@@ -940,17 +993,14 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
             continue
         if name == 'DEPARE' and props.get('DRVAL1') is not None:
             depth_areas.add(geom, props['DRVAL1'])
-        attrs = mapper.attributes(code, props)
         if code in DANGERS:
-            attrs.extend(clearance(code, props, None))
-        for part in parts(geom, kind):
-            if kind == 'curve':
-                spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
-            else:
-                spatial = cell.surface(part)
-                spatial = [spatial] if spatial else None
-            if spatial:
-                cell.add(code, attrs, spatial, smin)
+            # Their depth comes from the depth areas, which may come later.
+            dangers.append((code, props, geom, kind, smin))
+            continue
+        add_parts(code, mapper.attributes(code, props), geom, kind, smin)
+    for code, props, geom, kind, smin in dangers:
+        attrs = mapper.attributes(code, props) + danger_depths(code, props, geom)
+        add_parts(code, attrs, geom, kind, smin)
     for name, props, lon, lat, smin in points:
         code = mapper.feature_type(name, props, 'point')
         if code is None:
@@ -965,10 +1015,7 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
         if name in TOPMARK_CARRIERS and at in topmarks and 'topmark' in catalogue.features[code]['binds']:
             attrs.append(topmarks[at])
         if code in DANGERS:
-            depth = depth_areas.at(lon, lat)
-            if depth is not None and 'surroundingDepth' in catalogue.features[code]['binds']:
-                attrs.append(Attr('surroundingDepth', number_text(depth)))
-            attrs.extend(clearance(code, props, depth))
+            attrs.extend(danger_depths(code, props, ogr.CreateGeometryFromWkt(f'POINT ({lon!r} {lat!r})')))
         if code == 'LightSectored':
             lights[at] = attrs
         cell.add(code, attrs, [cell.point(lon, lat)], smin)

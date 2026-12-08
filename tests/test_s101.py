@@ -1,5 +1,6 @@
 import json
 import struct
+from datetime import date
 
 from odc import s101
 from odc.grid import Unit
@@ -19,6 +20,7 @@ SIMPLE = {
     'nameUsage': ('enumeration', []),
     'optimumDisplayScale': ('integer', []),
     'restriction': ('enumeration', ['RESTRN']),
+    'scaleMinimum': ('integer', []),
     'sectorBearing': ('real', []),
     'surroundingDepth': ('real', []),
     'text': ('text', ['INFORM']),
@@ -41,15 +43,20 @@ COMPLEX = {
 FEATURES = {
     'DepthArea': (['DEPARE'], ['surface'], ['depthRangeMinimumValue']),
     'RestrictedArea': (['RESARE'], ['surface'], ['restriction', 'featureName', 'information']),
-    'LateralBuoy': (['BOYLAT'], ['point'], ['categoryOfLateralMark', 'colour', 'topmark', 'featureName']),
+    'LateralBuoy': (
+        ['BOYLAT'],
+        ['point'],
+        ['categoryOfLateralMark', 'colour', 'topmark', 'featureName', 'scaleMinimum'],
+    ),
     'LightSectored': ([], ['point'], ['sectorCharacteristics']),
     'LightAllAround': ([], ['point'], ['colour', 'rhythmOfLight']),
+    'Obstruction': (['OBSTRN'], ['surface'], ['valueOfSounding', 'waterLevelEffect', 'defaultClearanceDepth']),
     'Wreck': (
         ['WRECKS'],
         ['point', 'surface'],
         ['valueOfSounding', 'waterLevelEffect', 'surroundingDepth', 'defaultClearanceDepth'],
     ),
-    'Sounding': (['SOUNDG'], ['pointSet'], []),
+    'Sounding': (['SOUNDG'], ['pointSet'], ['scaleMinimum']),
     'DataCoverage': (
         [],
         ['surface'],
@@ -137,7 +144,7 @@ def code_table(field):
 
 
 def features(path):
-    """Each feature as (type, [(attribute, index, parent row, value)], SPAS scale minimum)."""
+    """Each feature as (type, [(attribute, index, parent row, value)], FIDN and FIDS)."""
     recs = records(path)
     head = dict(recs[0])
     attrs, types = code_table(head['ATCS']), code_table(head['FTCS'])
@@ -153,7 +160,8 @@ def features(path):
             value, rest = rest[7:].split(s101.UT, 1)
             rows.append((attrs[code], atix, paix, value.decode()))
         smin = struct.unpack('<I', fields['SPAS'][6:10])[0] if 'SPAS' in fields else None
-        out.append((types[struct.unpack('<H', fields['FRID'][5:7])[0]], rows, smin))
+        assert smin in (None, s101.NULL_SCALE)
+        out.append((types[struct.unpack('<H', fields['FRID'][5:7])[0]], rows, fields['FOID'][2:8]))
     return out
 
 
@@ -185,13 +193,20 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     write_layers(
         tmp_path / 'gj',
         {
-            'DEPARE': [polygon([square], {'DRVAL1': 12.5})],
+            'DEPARE': [
+                polygon([square], {'DRVAL1': 12.5}),
+                dict(polygon([square], {'DRVAL1': 2}), tippecanoe={'maxzoom': 12}),
+            ],
+            'OBSTRN': [
+                polygon([[[x / 4 + cx * 3 / 4, y / 4 + cy * 3 / 4] for x, y in square]], {'WATLEV': 3, 'EXPSOU': 1})
+            ],
             'RESARE': [polygon([square[::-1]], {'RESTRN': '1,7', 'OBJNAM': 'Reef', 'INFORM': 'No anchoring'})],
             'BOYLAT': [point(cx, cy, {'CATLAM': 1, 'COLOUR': '3'}, 12)],
             'TOPMAR': [point(cx, cy, {'TOPSHP': 3, 'COLOUR': '3'})],
             'LIGHTS': [
                 point(cx + d / 2, cy, {'SECTR1': 10, 'SECTR2': 90, 'COLOUR': '3', 'LITCHR': 2, 'VALNMR': 5}),
                 point(cx + d / 2, cy, {'SECTR1': 90, 'SECTR2': 180, 'COLOUR': '4', 'LITCHR': 2, 'VALNMR': 5}),
+                point(cx - d / 3, cy, {'SECTR1': 45, 'COLOUR': '1', 'LITCHR': 2}),
             ],
             'WRECKS': [point(cx - d / 2, cy, {'WATLEV': 3}), point(cx - d / 2, cy + d / 2, {'VALSOU': 4.2})],
             'SOUNDG': [point(cx, cy - d / 2, {'DEPTH': 3.4}, 14), point(cx, cy - d / 3, {'DEPTH': 3.5}, 17)],
@@ -201,8 +216,9 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     s101.write_cell(str(tmp_path / 'gj'), str(out), unit, 23, 'Test data', fc)
     feats = features(out)
     by_type = {}
-    for code, rows, smin in feats:
-        by_type.setdefault(code, []).append((rows, smin))
+    for code, rows, foid in feats:
+        by_type.setdefault(code, []).append((rows, foid))
+    assert len({foid for _, _, foid in feats}) == len(feats)
 
     restricted = by_type['RestrictedArea'][0][0]
     assert [r[3] for r in restricted if r[0] == 'restriction'] == ['1', '7']
@@ -213,15 +229,24 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     assert [parent(r) for r in restricted if r[3] == 'Reef'] == ['featureName']
     assert [parent(r) for r in restricted if r[3] == 'No anchoring'] == ['information']
 
-    buoy, smin = by_type['LateralBuoy'][0]
+    buoy = by_type['LateralBuoy'][0][0]
     shape = [r for r in buoy if r[0] == 'topmarkDaymarkShape']
     assert shape and buoy[shape[0][2] - 1][0] == 'topmark'
-    assert smin == s101.scale_minimum(12, max(abs(s), abs(n)))
+    scale = [r[3] for r in buoy if r[0] == 'scaleMinimum']
+    assert scale == [str(s101.scale_minimum(12, max(abs(s), abs(n))))]
+    assert int(scale[0]) in s101.SCALE_MINIMUMS
 
-    # One light with both sectors, not one light per sector.
-    assert len(by_type['LightSectored']) == 1
-    bearings = [r[3] for r in by_type['LightSectored'][0][0] if r[0] == 'sectorBearing']
-    assert bearings == ['10', '90', '90', '180']
+    # One light per position with all its sectors, not one light per sector.
+    assert len(by_type['LightSectored']) == 2
+    lights = sorted((r for r, _ in by_type['LightSectored']), key=len, reverse=True)
+    assert [r[3] for r in lights[0] if r[0] == 'sectorBearing'] == ['10', '90', '90', '180']
+    # A sector limit needs both bearings.
+    assert not [r for r in lights[1] if r[0] in ('sectorLimit', 'sectorBearing')]
+
+    # The depth area that gives way to a larger scale chart's is left out.
+    assert len(by_type['DepthArea']) == 1
+    # An area danger takes the depth around it.
+    assert ('defaultClearanceDepth', 1, 0, '12.5') in by_type['Obstruction'][0][0]
 
     wrecks = {tuple(r[:1] + r[3:] for r in rows if r[0] != 'surroundingDepth') for rows, _ in by_type['Wreck']}
     assert (('waterLevelEffect', '3'), ('defaultClearanceDepth', '0.01')) in wrecks
@@ -244,6 +269,9 @@ def test_long_lines_and_many_soundings_stay_within_a_records_length(tmp_path):
     assert sum(len(p) for p in pieces) - 2 == len(line)
     soundings = [(i, i, 10) for i in range(s101.MAX_MULTIPOINT + 1)]
     assert len(cell.multipoints(soundings)) == 2
+    path = tmp_path / 'long.000'
+    path.write_bytes(b''.join(cell.records('long', date(2026, 1, 1))))
+    assert records(path)  # which asserts each record's length
 
 
 def test_exterior_rings_are_stored_clockwise(tmp_path):
@@ -269,3 +297,33 @@ def test_the_index_owns_a_units_s101_cell():
 
     index = {'units': [{'region': 'r', 'url': 'x/a.mbtiles', 's101': {'url': 'x/a.v.s101.000'}}]}
     assert owned_assets(index)['a.v.s101.000'] == 'r'
+
+
+def test_a_stale_cached_catalogue_is_fetched_again(tmp_path, monkeypatch):
+    path = tmp_path / 'fc.xml'
+    path.write_bytes(b'stale')
+    pinned = b'<catalogue/>'
+    monkeypatch.setenv('ODC_S101_FC', str(path))
+    monkeypatch.setattr(s101, 'FC_SHA256', __import__('hashlib').sha256(pinned).hexdigest())
+    requests = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return pinned
+
+    def urlopen(request, timeout):
+        requests.append(request)
+        return Response()
+
+    monkeypatch.setattr(s101.urllib.request, 'urlopen', urlopen)
+    assert s101.catalogue_path() == str(path)
+    assert path.read_bytes() == pinned
+    assert requests[0].get_header('User-agent').startswith('open-data-charts/')
+    s101.catalogue_path()
+    assert len(requests) == 1
