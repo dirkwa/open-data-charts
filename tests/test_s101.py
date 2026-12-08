@@ -49,7 +49,7 @@ FEATURES = {
         ['point'],
         ['categoryOfLateralMark', 'colour', 'topmark', 'featureName', 'scaleMinimum'],
     ),
-    'LightSectored': ([], ['point'], ['sectorCharacteristics']),
+    'LightSectored': ([], ['point'], ['sectorCharacteristics', 'scaleMinimum']),
     'LightAllAround': ([], ['point'], ['colour', 'rhythmOfLight']),
     'Obstruction': (['OBSTRN'], ['surface'], ['valueOfSounding', 'waterLevelEffect', 'defaultClearanceDepth']),
     'Wreck': (
@@ -206,8 +206,8 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
             'BOYLAT': [point(cx, cy, {'CATLAM': 1, 'COLOUR': '3'}, 12)],
             'TOPMAR': [point(cx, cy, {'TOPSHP': 3, 'COLOUR': '3'})],
             'LIGHTS': [
-                point(cx + d / 2, cy, {'SECTR1': 10, 'SECTR2': 90, 'COLOUR': '3', 'LITCHR': 2, 'VALNMR': 5}),
-                point(cx + d / 2, cy, {'SECTR1': 90, 'SECTR2': 180, 'COLOUR': '4', 'LITCHR': 2, 'VALNMR': 5}),
+                point(cx + d / 2, cy, {'SECTR1': 10, 'SECTR2': 90, 'COLOUR': '3', 'LITCHR': 2, 'VALNMR': 5}, 12),
+                point(cx + d / 2, cy, {'SECTR1': 90, 'SECTR2': 180, 'COLOUR': '4', 'LITCHR': 2, 'VALNMR': 5}, 12),
                 point(cx - d / 3, cy, {'SECTR1': 45, 'COLOUR': '1', 'LITCHR': 2}),
             ],
             'WRECKS': [
@@ -258,6 +258,8 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     assert len(by_type['LightSectored']) == 2
     lights = sorted((r for r, _ in by_type['LightSectored']), key=len, reverse=True)
     assert [r[3] for r in lights[0] if r[0] == 'sectorBearing'] == ['10', '90', '90', '180']
+    # Merged sectors keep the light's scale minimum.
+    assert [r[0] for r in lights[0]].count('scaleMinimum') == 1
     # A sector limit needs both bearings.
     assert not [r for r in lights[1] if r[0] in ('sectorLimit', 'sectorBearing')]
 

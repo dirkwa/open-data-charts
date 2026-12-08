@@ -1015,15 +1015,19 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
         at = to_int(lon, lat)
         if code == 'LightSectored' and at in lights:
             # S-57 has one light per sector; S-101 one light with all its sectors.
-            lights[at].extend(a for a in attrs if a.code == 'sectorCharacteristics')
+            lights[at][0].extend(a for a in attrs if a.code == 'sectorCharacteristics')
             continue
         if name in TOPMARK_CARRIERS and at in topmarks and 'topmark' in catalogue.features[code]['binds']:
             attrs.append(topmarks[at])
         if code in DANGERS:
             attrs.extend(danger_depths(code, props, ogr.CreateGeometryFromWkt(f'POINT ({lon!r} {lat!r})')))
         if code == 'LightSectored':
-            lights[at] = attrs
+            # Added once all its sectors are in.
+            lights[at] = (attrs, lon, lat, smin)
+            continue
         cell.add(code, attrs, [cell.point(lon, lat)], smin)
+    for attrs, lon, lat, smin in lights.values():
+        cell.add('LightSectored', attrs, [cell.point(lon, lat)], smin)
     for attrs, smin, coords in soundings.values():
         for ref in cell.multipoints(coords):
             cell.add('Sounding', attrs, [ref], smin)
