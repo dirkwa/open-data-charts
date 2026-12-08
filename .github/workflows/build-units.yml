@@ -229,7 +229,7 @@ jobs:
             gh release view "$tag" >/dev/null 2>&1 ||
               gh release create "$tag" --latest=false --title "Open Data Charts units: $REGION ($digit)" \
                 --notes 'Chart units built from open data. NOT FOR NAVIGATION. Licence: ODbL 1.0 (see LICENSE-DATA.md).'
-            gh release upload "$tag" "${files[@]}" --clobber
+            RELEASE="$tag" bash .github/scripts/upload-units.sh "${files[@]}"
           done
       # Runs without changed units too: retired units still come due.
       - name: Write the index
