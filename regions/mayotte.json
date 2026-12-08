@@ -14,6 +14,7 @@
     "shom-dem",
     "allen-coral-atlas",
     "osm",
+    "protectedseas-navigator",
     "openseamap-structures",
     "copernicus"
   ],
@@ -31,6 +32,7 @@
   ],
   "attribution": [
     "Shom 2016, MNT bathymetrique de facade de Mayotte (Projet Homonim), doi:10.17183/MNT_MAY100m_HOMONIM_WGS84",
-    "Allen Coral Atlas (2022), Imagery, maps and monitoring of the world's tropical coral reefs, doi:10.5281/zenodo.3833242, CC BY 4.0"
+    "Allen Coral Atlas (2022), Imagery, maps and monitoring of the world's tropical coral reefs, doi:10.5281/zenodo.3833242, CC BY 4.0",
+    "ProtectedSeas Navigator: Zetterlind, V. et al. (2025), Navigator - a global database of verified marine protected and managed area regulations and boundaries, Scientific Data 12, 1212, doi:10.1038/s41597-025-05535-2, ProtectedSeas, https://navigatormap.org, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified: only areas closed to anchoring, entry, transit or stopping, cut to the water, not a legal record, not to be used for navigation"
   ]
 }
