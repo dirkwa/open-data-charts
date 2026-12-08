@@ -678,22 +678,28 @@ def his_layers(path, bbox, maxzoom):
     return layers
 
 
-ANCHORING_RESTRICTIONS = {'1', '2'}
+ANCHORING_RESTRICTIONS = {1, 2}
 
 
 def anchoring_areas_giving_way(osm_areas, areas):
     """osm_areas with those restricting anchoring alone cut to the water no
-    area among areas covers: an OSM area that closes more, entry or
-    fishing, stands as mapped beside it."""
-    uncovered = seamarks.outlined_in({'RESARE': areas})
+    area among areas closes to as much: an OSM area that closes more, entry
+    or fishing, stands as mapped beside it, and so does one forbidding
+    anchoring where an area only restricts it."""
+    closing = [(geom, attrs, navigator.closes(restrn_codes(attrs))) for geom, attrs, _ in areas]
+    covers = {}
     kept = []
     for geom, attrs, ident in osm_areas:
-        restrictions = set(str(attrs.get('RESTRN') or '').split(',')) - {''}
+        restrictions = frozenset(restrn_codes(attrs))
         if restrictions and restrictions <= ANCHORING_RESTRICTIONS:
+            if restrictions not in covers:
+                covers[restrictions] = seamarks.outlined_in(
+                    {'RESARE': [(other, a, None) for other, a, closed in closing if closed >= restrictions]}
+                )
             geom = seamarks.parts_of_dimension(geom.MakeValid(), 2)
             if geom is None:
                 continue
-            geom = uncovered('RESARE', geom)
+            geom = covers[restrictions]('RESARE', geom)
             if geom is None:
                 continue
         kept.append((geom, attrs, ident))

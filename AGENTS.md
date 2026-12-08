@@ -105,6 +105,11 @@ the index and the docs say so.
   (CC BY 4.0), for regions listing `gbrmpa-no-anchoring`, as restricted
   areas closed to anchoring (`RESARE`, `RESTRN` 1) that an OpenSeaMap area
   restricting anchoring alone gives way to (`restrictions.geojsonseq`).
+- `odc/caib_posidonia.py`: the Balearic Government's posidonia meadows
+  where Decree 25/2018 regulates anchoring (CC BY), for regions listing
+  `caib-posidonia`, as restricted areas with anchoring restricted
+  (`RESARE`, `RESTRN` 2) in `restrictions.geojsonseq`. An OpenSeaMap area
+  forbidding anchoring stands beside them.
 - `odc/navigator.py`: ProtectedSeas Navigator's verified marine area
   regulations (CC BY 4.0), for regions listing `protectedseas-navigator`
   (every region), from the regional FlatGeobuf extracts of

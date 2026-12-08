@@ -26,16 +26,21 @@ PROHIBITED = 'prohibited'
 # Navigator activity -> the S-57 restriction (RESTRN) its prohibition is.
 # Navigator codes speed `prohibited` as no transit at all.
 RESTRN = {'anchoring': 1, 'entry': 7, 'speed': 7, 'stopping': 25}
-# What a restriction closes besides itself: no entry leaves no anchoring or stopping.
-IMPLIES = {7: {1, 25}, 25: {1}}
+# What a restriction amounts to besides itself: no entry leaves no stopping,
+# no stopping no anchoring, and a prohibition is a restriction too.
+IMPLIES = {1: {2}, 7: {25}, 25: {1}}
 YEAR_ROUND = 'Year-round'
 
 
 def closes(codes):
     """Every restriction codes amount to, those they imply included."""
     out = set(codes)
-    for code in codes:
-        out |= IMPLIES.get(code, set())
+    todo = list(out)
+    while todo:
+        for implied in IMPLIES.get(todo.pop(), ()):
+            if implied not in out:
+                out.add(implied)
+                todo.append(implied)
     return out
 
 

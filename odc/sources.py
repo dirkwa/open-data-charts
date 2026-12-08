@@ -90,6 +90,7 @@ from odc import (
     aca_depth,
     attribution,
     build_unit,
+    caib_posidonia,
     canada_aquaculture,
     chart,
     dep_depth,
@@ -1096,18 +1097,23 @@ def fetch_aquaculture(region, out):
 
 
 def fetch_restrictions(region, out):
-    """Areas a marine park or authority closes to anchoring over the region's
-    units, for regions listing gbrmpa-no-anchoring."""
+    """Areas a marine park or authority closes to anchoring or restricts it in
+    over the region's units, for regions listing gbrmpa-no-anchoring or
+    caib-posidonia."""
     target = os.path.join(out, 'restrictions.geojsonseq')
-    if 'gbrmpa-no-anchoring' not in region.get('sources', []):
+    sources = region.get('sources', [])
+    if 'gbrmpa-no-anchoring' not in sources and 'caib-posidonia' not in sources:
         if os.path.exists(target):
             os.remove(target)
         return
     bounds = fetch_bounds(region)
-    kept = []
-    for layer in gbrmpa.LAYERS:
-        found = gbrmpa.areas(layer, gbrmpa.fetch(layer, bounds))
-        kept += [f for f in found if shom.intersects(shom.bbox_of(f['geometry']), bounds)]
+    found = []
+    if 'gbrmpa-no-anchoring' in sources:
+        for layer in gbrmpa.LAYERS:
+            found += gbrmpa.areas(layer, gbrmpa.fetch(layer, bounds))
+    if 'caib-posidonia' in sources:
+        found += caib_posidonia.areas(caib_posidonia.fetch())
+    kept = [f for f in found if shom.intersects(shom.bbox_of(f['geometry']), bounds)]
     vta_his.write(target, kept)
     print(f'{len(kept):7d}  restricted areas in the region', flush=True)
 

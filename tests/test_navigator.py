@@ -60,9 +60,10 @@ def test_parts_of_one_site_keep_ids_of_their_own():
 
 
 def test_no_entry_closes_the_water_to_anchoring_and_stopping_too():
-    assert navigator.closes({7}) == {1, 7, 25}
-    assert navigator.closes({25}) == {1, 25}
-    assert navigator.closes({1}) == {1}
+    assert navigator.closes({7}) == {1, 2, 7, 25}
+    assert navigator.closes({25}) == {1, 2, 25}
+    assert navigator.closes({1}) == {1, 2}
+    assert navigator.closes({2}) == {2}
 
 
 def test_only_the_extracts_of_basins_reaching_the_bounds_are_read():

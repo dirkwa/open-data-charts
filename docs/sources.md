@@ -166,6 +166,11 @@ Brook Islands) come from its geoportal (odc.gbrmpa, CC BY 4.0), charted as
 restricted areas with anchoring prohibited (`RESARE`, `RESTRN` 1); an
 OpenSeaMap area that restricts anchoring alone gives way to them where both
 chart it, one that closes more (entry, fishing) stands as mapped.
+The Balearic posidonia meadows where the Balearic Government's Decree 25/2018
+regulates anchoring come from its open data catalogue (odc.caib_posidonia, CC
+BY), charted as restricted areas with anchoring restricted (`RESARE`,
+`RESTRN` 2); an OpenSeaMap area restricting anchoring gives way to them, one
+forbidding it stands.
 Every region charts the areas ProtectedSeas Navigator (a global database of
 verified marine area regulations, CC BY 4.0) closes to anchoring, entry,
 transit or stopping, read from the regional extracts dirkwa/restricted-areas-data
