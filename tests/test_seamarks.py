@@ -570,3 +570,14 @@ def test_a_dolphins_clearance_reaches_the_full_distance_between_corners():
         angle = 2 * math.pi * i / 64
         reach = 29.99 / 111320
         assert area.Contains(node(reach * math.cos(angle), reach * math.sin(angle)))
+
+
+def test_restrictions_cover_every_s57_value_openseamap_names():
+    tags = {
+        'seamark:type': 'restricted_area',
+        'seamark:restricted_area:restriction': (
+            'no_anchoring; no_discharging;no_lightering;no_stopping;restricted_speed;no_berthing'
+        ),
+    }
+    items = [(tags, square(0.4, 0.4, 0.5, 0.5))]
+    assert seamarks.seamark_layers(items, BBOX, 'OSM')['RESARE'][0][1]['RESTRN'] == '1,16,23,25,27'

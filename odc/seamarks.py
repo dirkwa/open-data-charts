@@ -294,6 +294,18 @@ RESTRN = {
     'area_to_be_avoided': 14,
     'to_be_avoided': 14,
     'no_construction': 15,
+    'no_discharging': 16,
+    'restricted_discharging': 17,
+    'no_exploration_development': 18,
+    'restricted_exploration_development': 19,
+    'no_drilling': 20,
+    'restricted_drilling': 21,
+    'no_historical_artifacts_removal': 22,
+    'no_lightering': 23,
+    'no_dragging': 24,
+    'no_stopping': 25,
+    'no_landing': 26,
+    'restricted_speed': 27,
 }
 CATMPA = {
     'torpedo_exercise': 2,
