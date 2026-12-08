@@ -877,3 +877,12 @@ def test_a_navigator_area_stands_over_a_zone_drawn_round_a_platform():
         [no_entry], [{'RESARE': [zone]}], tiled_parts(bbox_polygon(5.0, 5.0, 6.0, 6.0), (5.0, 5.0, 6.0, 6.0))
     )
     assert [ident for _, _, ident in kept] == ['navigator-A']
+
+
+def test_an_osm_area_forbidding_anchoring_stands_where_an_area_only_restricts_it():
+    regulated = (bbox_polygon(0.0, 0.0, 1.0, 1.0), {'RESTRN': '2'}, 'caib-posidonia-1')
+    forbidden = (bbox_polygon(0.2, 0.2, 0.4, 0.4), {'RESTRN': '1'}, 'osm-1')
+    restricted = (bbox_polygon(0.6, 0.6, 0.8, 0.8), {'RESTRN': '2'}, 'osm-2')
+    kept = anchoring_areas_giving_way([forbidden, restricted], [regulated])
+    assert [ident for _, _, ident in kept] == ['osm-1']
+    assert kept[0][0].Area() == pytest.approx(0.04)

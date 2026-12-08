@@ -164,3 +164,10 @@ def test_a_region_with_protectedseas_navigator_credits_it():
         region = load(path)
         credits = [a for a in region.get('attribution', []) if a.startswith('ProtectedSeas Navigator')]
         assert ('protectedseas-navigator' in region['sources']) == bool(credits)
+
+
+def test_a_region_with_caib_posidonia_credits_the_balearic_government():
+    for path in REGIONS:
+        region = load(path)
+        credits = [a for a in region.get('attribution', []) if a.startswith('Govern de les Illes Balears')]
+        assert ('caib-posidonia' in region['sources']) == bool(credits)
