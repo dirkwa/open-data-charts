@@ -166,7 +166,7 @@ transparent. The file shares the unit's `version` and is replaced with it.
 
 ## S-101 cells
 
-A unit carries `s101`: the same chart as an IHO S-101 2.0 ENC dataset
+A unit may carry `s101` (units built before it, or whose cell is missing, have none, so consumers must not require it): the same chart as an IHO S-101 2.0 ENC dataset
 (ISO 8211, S-100 Part 10a), cut to the unit's z9 tile. Its features are the
 unit's S-57 objects mapped to the S-101 feature catalogue 2.0 (`RESARE` to
 `RestrictedArea`, `ACHARE` to `AnchorageArea`, one sectored light per

@@ -467,7 +467,8 @@ class Mapper:
                 continue
             if acronym in FOLDED:
                 parent, sub = FOLDED[acronym]
-                if parent in binds and code != 'LightSectored':
+                # A sectored light's rhythm goes into each sector's characteristics instead.
+                if parent in binds and not (code == 'LightSectored' and parent == 'rhythmOfLight'):
                     folded.setdefault(parent, {})[sub] = value
                 continue
             if acronym in ('NATSUR', 'NATQUA', 'SECTR1', 'SECTR2', 'COLOUR', 'LITVIS', 'VALNMR') and self._special(
