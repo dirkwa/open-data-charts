@@ -678,6 +678,28 @@ def his_layers(path, bbox, maxzoom):
     return layers
 
 
+ANCHORING_RESTRICTIONS = {'1', '2'}
+
+
+def anchoring_areas_giving_way(osm_areas, areas):
+    """osm_areas with those restricting anchoring alone cut to the water no
+    area among areas covers: an OSM area that closes more, entry or
+    fishing, stands as mapped beside it."""
+    uncovered = seamarks.outlined_in({'RESARE': areas})
+    kept = []
+    for geom, attrs, ident in osm_areas:
+        restrictions = set(str(attrs.get('RESTRN') or '').split(',')) - {''}
+        if restrictions and restrictions <= ANCHORING_RESTRICTIONS:
+            geom = seamarks.parts_of_dimension(geom.MakeValid(), 2)
+            if geom is None:
+                continue
+            geom = uncovered('RESARE', geom)
+            if geom is None:
+                continue
+        kept.append((geom, attrs, ident))
+    return kept
+
+
 def fis_layers(path, bbox_geom):
     """The objects of a GeoJSONSeq with an OBJL property (FIS, aquaculture
     sites, heritage wrecks) per class, cut to bbox_geom."""
@@ -2091,6 +2113,7 @@ def main():
         '--aquaculture',
         help='GeoJSONSeq of aquaculture leases (odc.canada_aquaculture, odc.tasmania_aquaculture)',
     )
+    ap.add_argument('--restrictions', help="GeoJSONSeq of a marine park's no-anchoring areas (odc.gbrmpa)")
     ap.add_argument('--wrecks', help="GeoJSONSeq of the Finnish Heritage Agency's wrecks (odc.heritage_wrecks)")
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
@@ -2176,6 +2199,7 @@ def main():
         step('Aquaculture sites')
         for objl, items in fis_layers(args.aquaculture, bbox_geom).items():
             layers.setdefault(objl, []).extend(items)
+    restricted = fis_layers(args.restrictions, bbox_geom) if args.restrictions else {}
     if args.his:
         step('HIS rocks, wrecks and obstructions')
         for objl, items in his_layers(args.his, args.bbox, args.maxzoom).items():
@@ -2244,8 +2268,13 @@ def main():
         )
         human_activities.give_way(layers, near)
         human_activities.yield_safety_zones(layers, marks.get('RESARE'))
+        if 'RESARE' in marks and 'RESARE' in restricted:
+            marks['RESARE'] = anchoring_areas_giving_way(marks['RESARE'], restricted['RESARE'])
         for objl, items in marks.items():
             layers.setdefault(objl, []).extend(items)
+    # A marine park's own no-anchoring areas stand where OSM maps one too.
+    for objl, items in restricted.items():
+        layers.setdefault(objl, []).extend(items)
     if osm_items:
         step('OSM bridge outlines')
         found = osm_bridges(osm_items, water, layers.get('BRIDGE', ()), bbox_geom, bool(args.seamarks))
