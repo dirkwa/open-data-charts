@@ -2091,6 +2091,7 @@ def main():
         '--aquaculture',
         help='GeoJSONSeq of aquaculture leases (odc.canada_aquaculture, odc.tasmania_aquaculture)',
     )
+    ap.add_argument('--restrictions', help="GeoJSONSeq of a marine park's no-anchoring areas (odc.gbrmpa)")
     ap.add_argument('--wrecks', help="GeoJSONSeq of the Finnish Heritage Agency's wrecks (odc.heritage_wrecks)")
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
@@ -2175,6 +2176,11 @@ def main():
     if args.aquaculture:
         step('Aquaculture sites')
         for objl, items in fis_layers(args.aquaculture, bbox_geom).items():
+            layers.setdefault(objl, []).extend(items)
+    # A marine park's own no-anchoring areas stand where OSM maps one too.
+    if args.restrictions:
+        step('Restricted areas')
+        for objl, items in fis_layers(args.restrictions, bbox_geom).items():
             layers.setdefault(objl, []).extend(items)
     if args.his:
         step('HIS rocks, wrecks and obstructions')

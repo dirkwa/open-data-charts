@@ -160,6 +160,11 @@ come from the LIST's register (odc.tasmania_aquaculture, State of Tasmania,
 CC BY 3.0 AU), charted as their lease outlines (`MARCUL`); an OpenSeaMap
 farm gives way to a lease where both chart it. Farms elsewhere in Australia
 come from OpenStreetMap alone.
+The reefs the Great Barrier Reef Marine Park Authority closes to anchoring
+under its plans of management (the fringing reefs of the Whitsundays and the
+Brook Islands) come from its geoportal (odc.gbrmpa, CC BY 4.0), charted as
+restricted areas with anchoring prohibited (`RESARE`, `RESTRN` 1); an
+OpenSeaMap restricted area gives way to them where both chart it.
 Canada's waters take their depths from the Canadian Hydrographic Service's
 NONNA models (non-navigational bathymetry compiled from CHS surveys, about
 10 m where surveys are dense and 100 m elsewhere, on chart datum), NONNA-10

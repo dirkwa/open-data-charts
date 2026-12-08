@@ -135,6 +135,13 @@ def test_a_region_with_tasmania_aquaculture_credits_the_list():
         assert ('tasmania-aquaculture' in region['sources']) == bool(credits)
 
 
+def test_a_region_with_gbrmpa_no_anchoring_credits_the_authority():
+    for path in REGIONS:
+        region = load(path)
+        credits = [a for a in region.get('attribution', []) if 'Great Barrier Reef Marine Park Authority' in a]
+        assert ('gbrmpa-no-anchoring' in region['sources']) == bool(credits)
+
+
 def test_a_region_with_museovirasto_wrecks_credits_it():
     for path in REGIONS:
         region = load(path)

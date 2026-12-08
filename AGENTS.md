@@ -100,6 +100,11 @@ the index and the docs say so.
 - `odc/tasmania_aquaculture.py`: Tasmania's marine farm leases from the
   LIST (CC BY 3.0 AU), for regions listing `tasmania-aquaculture`, as farm
   outlines (`MARCUL`) the same way.
+- `odc/gbrmpa.py`: the Great Barrier Reef Marine Park Authority's
+  no-anchoring areas of the Whitsundays and Hinchinbrook plans of management
+  (CC BY 4.0), for regions listing `gbrmpa-no-anchoring`, as restricted
+  areas closed to anchoring (`RESARE`, `RESTRN` 1) that OpenSeaMap's give
+  way to (`restrictions.geojsonseq`).
 - `odc/heritage_wrecks.py`: the Finnish Heritage Agency's register of
   cultural heritage sites (CC BY 4.0), for regions listing
   `museovirasto-wrecks`: its underwater wrecks as wreck points without a

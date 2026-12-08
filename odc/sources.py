@@ -92,6 +92,7 @@ from odc import (
     chart,
     dep_depth,
     ftia,
+    gbrmpa,
     heritage_wrecks,
     human_activities,
     input_mirror,
@@ -1089,6 +1090,23 @@ def fetch_aquaculture(region, out):
         kept += tasmania_aquaculture.farms(tasmania_aquaculture.fetch(bounds))
     vta_his.write(target, kept)
     print(f'{len(kept):7d}  aquaculture leases in the region', flush=True)
+
+
+def fetch_restrictions(region, out):
+    """Areas a marine park or authority closes to anchoring over the region's
+    units, for regions listing gbrmpa-no-anchoring."""
+    target = os.path.join(out, 'restrictions.geojsonseq')
+    if 'gbrmpa-no-anchoring' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    bounds = fetch_bounds(region)
+    kept = []
+    for layer in gbrmpa.LAYERS:
+        found = gbrmpa.areas(layer, gbrmpa.fetch(layer, bounds))
+        kept += [f for f in found if shom.intersects(shom.bbox_of(f['geometry']), bounds)]
+    vta_his.write(target, kept)
+    print(f'{len(kept):7d}  restricted areas in the region', flush=True)
 
 
 def fetch_wrecks(region, out):
@@ -2606,6 +2624,7 @@ FETCHERS = {
     'his': fetch_his,
     'fis': fetch_fis,
     'aquaculture': fetch_aquaculture,
+    'restrictions': fetch_restrictions,
     'wrecks': fetch_wrecks,
     'dem': fetch_dem,
     'land': fetch_land,
