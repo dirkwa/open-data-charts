@@ -15,6 +15,7 @@ from odc.build_unit import (  # noqa: E402
     MODEL_INFORM,
     MODEL_SOUNDING_MAXZOOM,
     SOUNDING_MINZOOM,
+    anchoring_areas_giving_way,
     bbox_polygon,
     build_reefs,
     build_soundings,
@@ -826,3 +827,15 @@ def test_a_self_intersecting_osm_dam_area_is_repaired_not_dropped():
     assert not bowtie.IsValid()
     [(geom, _, _)] = osm_water_structures([({'waterway': 'dam'}, bowtie)], water, {}, box)['DAMCON']
     assert geom.GetArea() == pytest.approx(0.00005)
+
+
+def test_an_osm_area_restricting_anchoring_alone_gives_way_and_one_closing_more_stands():
+    park = (bbox_polygon(0.4, 0.4, 0.6, 0.6), {'RESTRN': '1'}, 'gbrmpa-whitsundays-1')
+    anchoring = (bbox_polygon(0.3, 0.3, 0.7, 0.7), {'RESTRN': '1,2'}, 'osm-1')
+    closed = (bbox_polygon(0.3, 0.3, 0.7, 0.7), {'RESTRN': '7,1'}, 'osm-2')
+    reserve = (bbox_polygon(0.45, 0.45, 0.55, 0.55), {'CATREA': '4'}, 'osm-3')
+    inside = (bbox_polygon(0.45, 0.45, 0.55, 0.55), {'RESTRN': '1'}, 'osm-4')
+    kept = anchoring_areas_giving_way([anchoring, closed, reserve, inside], [park])
+    assert [ident for _, _, ident in kept] == ['osm-1', 'osm-2', 'osm-3']
+    assert kept[0][0].Area() < 0.16 - 0.04
+    assert kept[1][0].Area() == pytest.approx(0.16)
