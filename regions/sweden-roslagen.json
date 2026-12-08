@@ -32,6 +32,6 @@
   "attribution": [
     "EMODnet Bathymetry Consortium (2024): EMODnet Digital Bathymetry (DTM 2024), doi:10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1, created by EMODnet (https://emodnet.ec.europa.eu), owned by the EU, CC BY 4.0",
     "EMODnet Human Activities (https://emodnet.ec.europa.eu/en/human-activities): wind farms, offshore installations, pipelines, cables, military areas, dumped munitions, UKHO worldwide wreck locations, lighthouses (Amateur Radio Lighthouse Society list), aquaculture, dredge spoil grounds, aggregate extraction areas and oil and gas wells, CC BY 4.0; not suitable for navigation",
-    "ProtectedSeas Navigator: Zetterlind, V. et al. (2025), Navigator - a global database of verified marine protected and managed area regulations and boundaries, Scientific Data 12, 1212, doi:10.1038/s41597-025-05535-2, ProtectedSeas, https://navigatormap.org, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified: only areas closed to anchoring, entry or stopping, cut to the water, not a legal record, not to be used for navigation"
+    "ProtectedSeas Navigator: Zetterlind, V. et al. (2025), Navigator - a global database of verified marine protected and managed area regulations and boundaries, Scientific Data 12, 1212, doi:10.1038/s41597-025-05535-2, ProtectedSeas, https://navigatormap.org, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified: only areas closed to anchoring, entry, transit or stopping, cut to the water, not a legal record, not to be used for navigation"
   ]
 }

@@ -707,10 +707,11 @@ def restrn_codes(attrs):
 def navigator_areas_standing(areas, charted, land_index):
     """Navigator's areas cut to the water and to where no area among the
     charted layers closes the water to as much: an office's or authority's
-    own area stands over Navigator's copy of it."""
+    own area stands over Navigator's copy of it. The zones drawn round
+    platforms are this build's own guess and stand over nothing."""
     closing = []
     for layers in charted:
-        for items in layers.values():
+        for items in human_activities.without_safety_zones(layers).values():
             for geom, attrs, _ in items:
                 codes = restrn_codes(attrs)
                 if codes and geom.GetDimension() == 2:

@@ -868,3 +868,12 @@ def test_a_navigator_area_gives_way_to_a_charted_area_closing_as_much_and_to_lan
     assert no_anchoring_left.GetEnvelope()[0] > 0.4 and no_anchoring_left.GetEnvelope()[1] < 0.6
     assert no_entry_left.GetEnvelope()[0] > 0.4 and no_entry_left.GetEnvelope()[1] == pytest.approx(1.0)
     assert no_entry_left.GetEnvelope()[3] == pytest.approx(0.8)
+
+
+def test_a_navigator_area_stands_over_a_zone_drawn_round_a_platform():
+    zone = (bbox_polygon(0.0, 0.0, 1.0, 1.0), {'RESTRN': '7'}, 'EMODNET-HA 12 safety zone')
+    no_entry = (bbox_polygon(0.2, 0.2, 0.4, 0.4), {'RESTRN': '7'}, 'navigator-A')
+    kept = navigator_areas_standing(
+        [no_entry], [{'RESARE': [zone]}], tiled_parts(bbox_polygon(5.0, 5.0, 6.0, 6.0), (5.0, 5.0, 6.0, 6.0))
+    )
+    assert [ident for _, _, ident in kept] == ['navigator-A']
