@@ -166,6 +166,16 @@ Brook Islands) come from its geoportal (odc.gbrmpa, CC BY 4.0), charted as
 restricted areas with anchoring prohibited (`RESARE`, `RESTRN` 1); an
 OpenSeaMap area that restricts anchoring alone gives way to them where both
 chart it, one that closes more (entry, fishing) stands as mapped.
+Every region charts the areas ProtectedSeas Navigator (a global database of
+verified marine area regulations, CC BY 4.0) closes to anchoring, entry,
+transit or stopping, read from the regional extracts dirkwa/restricted-areas-data
+publishes (odc.navigator): restricted areas with those restrictions (`RESTRN`
+1, 7, 25), cut to the water. Navigator's `restricted` codes are not charted,
+as it gives them to anything with conditions attached. A charted area that
+closes the water to as much (Shom's, a chart's, an authority's) stands over
+Navigator's, and an OpenSeaMap area restricting anchoring alone gives way to
+Navigator's like to an authority's. Boundaries Navigator may not pass on
+(WDPA's, MarViva's, the CBD's) are not in the extracts.
 Canada's waters take their depths from the Canadian Hydrographic Service's
 NONNA models (non-navigational bathymetry compiled from CHS surveys, about
 10 m where surveys are dense and 100 m elsewhere, on chart datum), NONNA-10

@@ -40,6 +40,8 @@
   dataset-dates.json              when datasets whose attribution names that date were obtained
   his.geojsonseq                  the Estonian Transport Administration's rocks, wrecks and
                                   obstructions as S-57 points (odc.vta_his), if asked for
+  navigator.geojsonseq            ProtectedSeas Navigator's areas closed to anchoring, entry or
+                                  stopping as RESARE (CC BY 4.0, odc.navigator), if asked for
   osm.geojsonseq                  OSM features the chart uses, buildings only near the sea (ODbL)
   human-activities/<layer>.json   EMODnet Human Activities wind farms, platforms, cables, pipelines,
                                   military areas, munitions and UKHO wrecks (CC BY 4.0), if asked for
@@ -97,6 +99,7 @@ from odc import (
     human_activities,
     input_mirror,
     lat_model,
+    navigator,
     osm,
     rws_fis,
     seagrass,
@@ -1107,6 +1110,22 @@ def fetch_restrictions(region, out):
         kept += [f for f in found if shom.intersects(shom.bbox_of(f['geometry']), bounds)]
     vta_his.write(target, kept)
     print(f'{len(kept):7d}  restricted areas in the region', flush=True)
+
+
+def fetch_navigator(region, out):
+    """ProtectedSeas Navigator's areas closing the water to anchoring, entry
+    or stopping over the region's units, for regions listing
+    protectedseas-navigator."""
+    target = os.path.join(out, 'navigator.geojsonseq')
+    if 'protectedseas-navigator' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    bounds = fetch_bounds(region)
+    found = navigator.areas(navigator.fetch(bounds))
+    kept = [f for f in found if shom.intersects(shom.bbox_of(f['geometry']), bounds)]
+    vta_his.write(target, kept)
+    print(f'{len(kept):7d}  Navigator restricted areas in the region', flush=True)
 
 
 def fetch_wrecks(region, out):
@@ -2625,6 +2644,7 @@ FETCHERS = {
     'fis': fetch_fis,
     'aquaculture': fetch_aquaculture,
     'restrictions': fetch_restrictions,
+    'navigator': fetch_navigator,
     'wrecks': fetch_wrecks,
     'dem': fetch_dem,
     'land': fetch_land,

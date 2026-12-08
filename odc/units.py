@@ -47,6 +47,7 @@ BUILDER_FILES = (
 SOURCE_BUILDER_FILES = {
     'emodnet-seagrass': ('odc/seagrass.py',),
     'linz-hydro': ('odc/linz_hydro_layers.json',),
+    'protectedseas-navigator': ('odc/navigator.py',),
     'vta-his': ('odc/vta_his.py',),
 }
 
@@ -340,6 +341,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     restrictions_path = os.path.join(inputs, 'restrictions.geojsonseq')
     if os.path.exists(restrictions_path):
         add_geojsonseq(digests, 'restrictions', restrictions_path, geometry_reach)
+    navigator_path = os.path.join(inputs, 'navigator.geojsonseq')
+    if os.path.exists(navigator_path):
+        add_geojsonseq(digests, 'navigator', navigator_path, geometry_reach)
     wrecks_path = os.path.join(inputs, 'wrecks.geojsonseq')
     if os.path.exists(wrecks_path):
         add_geojsonseq(digests, 'wrecks', wrecks_path)

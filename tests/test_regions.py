@@ -157,3 +157,10 @@ def test_a_vertical_datum_is_an_s100_code_and_charts_have_none():
             assert datum in range(1, 31) or datum == 44, path
         if 'linz-hydro' in region['sources'] or 'traficom-depths' in region['sources']:
             assert datum is None, path
+
+
+def test_a_region_with_protectedseas_navigator_credits_it():
+    for path in REGIONS:
+        region = load(path)
+        credits = [a for a in region.get('attribution', []) if a.startswith('ProtectedSeas Navigator')]
+        assert ('protectedseas-navigator' in region['sources']) == bool(credits)

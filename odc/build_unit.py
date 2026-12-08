@@ -36,7 +36,7 @@ import time
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import chart, human_activities, osm, seagrass, seamarks, vta_his
+from odc import chart, human_activities, navigator, osm, seagrass, seamarks, vta_his
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel
 
 gdal.UseExceptions()
@@ -697,6 +697,41 @@ def anchoring_areas_giving_way(osm_areas, areas):
             if geom is None:
                 continue
         kept.append((geom, attrs, ident))
+    return kept
+
+
+def restrn_codes(attrs):
+    return {int(c) for c in str(attrs.get('RESTRN') or '').split(',') if c.strip().isdigit()}
+
+
+def navigator_areas_standing(areas, charted, land_index):
+    """Navigator's areas cut to the water and to where no area among the
+    charted layers closes the water to as much: an office's or authority's
+    own area stands over Navigator's copy of it."""
+    closing = []
+    for layers in charted:
+        for items in layers.values():
+            for geom, attrs, _ in items:
+                codes = restrn_codes(attrs)
+                if codes and geom.GetDimension() == 2:
+                    closing.append((geom, attrs, navigator.closes(codes)))
+    covers = {}
+    kept = []
+    for geom, attrs, ident in areas:
+        codes = frozenset(restrn_codes(attrs))
+        if codes not in covers:
+            covers[codes] = seamarks.outlined_in(
+                {'RESARE': [(other, a, None) for other, a, closed in closing if closed >= codes]}
+            )
+        geom = seamarks.parts_of_dimension(geom.MakeValid(), 2)
+        if geom is not None:
+            geom = covers[codes]('RESARE', geom)
+        if geom is not None:
+            geom = minus(geom, land_index)
+        if geom is not None:
+            geom = seamarks.parts_of_dimension(geom, 2)
+        if geom is not None:
+            kept.append((geom, attrs, ident))
     return kept
 
 
@@ -2114,6 +2149,7 @@ def main():
         help='GeoJSONSeq of aquaculture leases (odc.canada_aquaculture, odc.tasmania_aquaculture)',
     )
     ap.add_argument('--restrictions', help="GeoJSONSeq of a marine park's no-anchoring areas (odc.gbrmpa)")
+    ap.add_argument('--navigator', help="GeoJSONSeq of ProtectedSeas Navigator's closed areas (odc.navigator)")
     ap.add_argument('--wrecks', help="GeoJSONSeq of the Finnish Heritage Agency's wrecks (odc.heritage_wrecks)")
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
@@ -2214,6 +2250,11 @@ def main():
         step('Heritage wrecks')
         found = fis_layers(args.wrecks, bbox_geom).get('WRECKS', [])
         layers.setdefault('WRECKS', []).extend(human_activities.not_charted_wrecks(found, layers.get('WRECKS', ())))
+    navigator_areas = []
+    if args.navigator:
+        step('ProtectedSeas Navigator restricted areas')
+        found = fis_layers(args.navigator, bbox_geom).get('RESARE', [])
+        navigator_areas = navigator_areas_standing(found, [layers, restricted], tiled_parts(land, args.bbox))
     if args.seamarks:
         step('OSM seamarks')
         charted = shom_aids_near(args.wfs, attributes, classes, args.bbox, args.chart)
@@ -2268,13 +2309,16 @@ def main():
         )
         human_activities.give_way(layers, near)
         human_activities.yield_safety_zones(layers, marks.get('RESARE'))
-        if 'RESARE' in marks and 'RESARE' in restricted:
-            marks['RESARE'] = anchoring_areas_giving_way(marks['RESARE'], restricted['RESARE'])
+        closed = restricted.get('RESARE', []) + navigator_areas
+        if 'RESARE' in marks and closed:
+            marks['RESARE'] = anchoring_areas_giving_way(marks['RESARE'], closed)
         for objl, items in marks.items():
             layers.setdefault(objl, []).extend(items)
     # A marine park's own no-anchoring areas stand where OSM maps one too.
     for objl, items in restricted.items():
         layers.setdefault(objl, []).extend(items)
+    if navigator_areas:
+        layers.setdefault('RESARE', []).extend(navigator_areas)
     if osm_items:
         step('OSM bridge outlines')
         found = osm_bridges(osm_items, water, layers.get('BRIDGE', ()), bbox_geom, bool(args.seamarks))

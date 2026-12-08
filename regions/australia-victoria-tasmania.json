@@ -13,6 +13,7 @@
     "ausseabed-surveys",
     "tasmania-aquaculture",
     "osm",
+    "protectedseas-navigator",
     "openseamap",
     "copernicus"
   ],
@@ -42,6 +43,7 @@
     "Geoscience Australia (2026), AusBathyTopo 250m (Australia) 2026 Grid - A national-scale depth and elevation dataset and derived terrain variables, Geoscience Australia, Canberra, https://data.gov.au/data/dataset/ausbathytopo-250m-australia-2026-grid-a-national-scale-depth-and-elevation-dataset-and-derived-: © Commonwealth of Australia (Geoscience Australia) 2026, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); modified: moved from mean sea level to LAT and resampled onto the chart grid; not to be used for navigation",
     "AIMS, Tidal Statistics for Australia derived from the EOT20 tidal model (NESP MaC 3.17), doi:10.26274/z8b6-zx94, CC BY 4.0",
     "Hart-Davis et al. (2021), EOT20 – A global Empirical Ocean Tide model from multi-mission satellite altimetry, SEANOE, doi:10.17882/79489, CC BY 4.0",
-    "Tasmania Marine Farm Leases, the LIST (c) State of Tasmania, CC BY 3.0 AU (https://creativecommons.org/licenses/by/3.0/au/); not suitable for navigation"
+    "Tasmania Marine Farm Leases, the LIST (c) State of Tasmania, CC BY 3.0 AU (https://creativecommons.org/licenses/by/3.0/au/); not suitable for navigation",
+    "ProtectedSeas Navigator: Zetterlind, V. et al. (2025), Navigator - a global database of verified marine protected and managed area regulations and boundaries, Scientific Data 12, 1212, doi:10.1038/s41597-025-05535-2, ProtectedSeas, https://navigatormap.org, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified: only areas closed to anchoring, entry or stopping, cut to the water, not a legal record, not to be used for navigation"
   ]
 }
