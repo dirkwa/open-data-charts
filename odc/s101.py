@@ -929,8 +929,9 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
         binds = catalogue.features[code]['binds']
         depth = depth_areas.under(geom)
         out = []
-        if depth is not None and 'surroundingDepth' in binds:
-            out.append(Attr('surroundingDepth', number_text(depth)))
+        if 'surroundingDepth' in binds:
+            # Without a depth area around it the depth is unknown, which S-100 encodes as an empty value.
+            out.append(Attr('surroundingDepth', '' if depth is None else number_text(depth)))
         if props.get('VALSOU') is None and 'defaultClearanceDepth' in binds:
             out.append(Attr('defaultClearanceDepth', number_text(default_clearance_depth(props, depth))))
         return out

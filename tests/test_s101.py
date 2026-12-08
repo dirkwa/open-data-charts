@@ -208,7 +208,11 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
                 point(cx + d / 2, cy, {'SECTR1': 90, 'SECTR2': 180, 'COLOUR': '4', 'LITCHR': 2, 'VALNMR': 5}),
                 point(cx - d / 3, cy, {'SECTR1': 45, 'COLOUR': '1', 'LITCHR': 2}),
             ],
-            'WRECKS': [point(cx - d / 2, cy, {'WATLEV': 3}), point(cx - d / 2, cy + d / 2, {'VALSOU': 4.2})],
+            'WRECKS': [
+                point(cx - d / 2, cy, {'WATLEV': 3}),
+                point(cx - d / 2, cy + d / 2, {'VALSOU': 4.2}),
+                point(cx + d * 2, cy + d * 2, {'VALSOU': 30}),
+            ],
             'SOUNDG': [point(cx, cy - d / 2, {'DEPTH': 3.4}, 14), point(cx, cy - d / 3, {'DEPTH': 3.5}, 17)],
         },
     )
@@ -251,7 +255,10 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     wrecks = {tuple(r[:1] + r[3:] for r in rows if r[0] != 'surroundingDepth') for rows, _ in by_type['Wreck']}
     assert (('waterLevelEffect', '3'), ('defaultClearanceDepth', '0.01')) in wrecks
     assert (('valueOfSounding', '4.2'),) in wrecks
-    assert all(('surroundingDepth', 1, 0, '12.5') in rows for rows, _ in by_type['Wreck'])
+    assert (('valueOfSounding', '30'),) in wrecks
+    surrounding = sorted(r[3] for rows, _ in by_type['Wreck'] for r in rows if r[0] == 'surroundingDepth')
+    # A wreck outside every depth area has an unknown surrounding depth.
+    assert surrounding == ['', '12.5', '12.5']
 
     # Soundings beyond the density of SOUNDING_MAX_ZOOM are left out.
     assert len(by_type['Sounding']) == 1
