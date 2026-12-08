@@ -690,6 +690,9 @@ def anchoring_areas_giving_way(osm_areas, areas):
     for geom, attrs, ident in osm_areas:
         restrictions = set(str(attrs.get('RESTRN') or '').split(',')) - {''}
         if restrictions and restrictions <= ANCHORING_RESTRICTIONS:
+            geom = seamarks.parts_of_dimension(geom.MakeValid(), 2)
+            if geom is None:
+                continue
             geom = uncovered('RESARE', geom)
             if geom is None:
                 continue

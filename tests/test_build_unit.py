@@ -839,3 +839,12 @@ def test_an_osm_area_restricting_anchoring_alone_gives_way_and_one_closing_more_
     assert [ident for _, _, ident in kept] == ['osm-1', 'osm-2', 'osm-3']
     assert kept[0][0].Area() < 0.16 - 0.04
     assert kept[1][0].Area() == pytest.approx(0.16)
+
+
+def test_a_self_crossing_osm_anchoring_area_keeps_its_part_beside_the_area():
+    park = (bbox_polygon(0.0, 0.0, 0.4, 1.0), {'RESTRN': '1'}, 'gbrmpa-1')
+    bowtie = ogr.CreateGeometryFromWkt('POLYGON ((0.2 0.2, 0.8 0.8, 0.8 0.2, 0.2 0.8, 0.2 0.2))')
+    kept = anchoring_areas_giving_way([(bowtie, {'RESTRN': '1'}, 'osm-1')], [park])
+    assert [ident for _, _, ident in kept] == ['osm-1']
+    assert kept[0][0].IsValid()
+    assert kept[0][0].GetEnvelope()[1] == pytest.approx(0.8)
