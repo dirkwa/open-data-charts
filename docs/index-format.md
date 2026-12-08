@@ -175,7 +175,8 @@ it). Each feature's `scaleMinimum` is the first S-101 display scale band at
 or larger than the scale of the zoom it is tiled from. Soundings stop at
 the density of zoom 15, and a chart object that gives way to a larger scale
 chart's below the last zoom is left out for the one replacing it. A danger
-without a sounding carries the clearance depth S-52 gives it. `DataCoverage` covers the tile, with the
+without a sounding carries the clearance depth S-52 gives it, and a wreck the
+depth around it as the S-101 DCEG takes it (0 outside every depth area). `DataCoverage` covers the tile, with the
 dataset's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
 region's `vertical_datum` (local datum where it has none). Put it in an
 exchange set under the name `dataset`; neighbouring units' features meet on

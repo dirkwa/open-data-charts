@@ -894,6 +894,9 @@ def ogr_geometry(geometry):
         gdal.PopErrorHandler()
 
 
+UNSURVEYED_DEPTH = 0
+
+
 class DepthAreas:
     """The depth areas a danger lies in, for the depth around it."""
 
@@ -904,14 +907,13 @@ class DepthAreas:
         self.areas.append((geom.GetEnvelope(), geom, drval1))
 
     def under(self, danger):
-        """The shallowest depth area the danger lies in or touches, as S-52 takes it."""
+        """The minimum depths of the depth and dredged areas the danger lies in or touches."""
         x0, x1, y0, y1 = danger.GetEnvelope()
-        depths = [
+        return [
             drval1
             for (minx, maxx, miny, maxy), geom, drval1 in self.areas
             if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and geom.Intersects(danger)
         ]
-        return min(depths, default=None)
 
 
 def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, issued=None):
@@ -927,13 +929,15 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
 
     def danger_depths(code, props, geom):
         binds = catalogue.features[code]['binds']
-        depth = depth_areas.under(geom)
+        depths = depth_areas.under(geom)
         out = []
         if 'surroundingDepth' in binds:
-            # Without a depth area around it the depth is unknown, which S-100 encodes as an empty value.
-            out.append(Attr('surroundingDepth', '' if depth is None else number_text(depth)))
+            # The S-101 DCEG takes the deeper area, and 0 where none is charted (unsurveyed).
+            out.append(Attr('surroundingDepth', number_text(max(depths, default=UNSURVEYED_DEPTH))))
         if props.get('VALSOU') is None and 'defaultClearanceDepth' in binds:
-            out.append(Attr('defaultClearanceDepth', number_text(default_clearance_depth(props, depth))))
+            # S-52 takes the shallowest area.
+            shallowest = min(depths, default=None)
+            out.append(Attr('defaultClearanceDepth', number_text(default_clearance_depth(props, shallowest))))
         return out
 
     def add_parts(code, attrs, geom, kind, smin):
@@ -992,7 +996,7 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
             geom = geom.SetPrecision(1 / CMF_XY)
         if geom is None or geom.IsEmpty():
             continue
-        if name == 'DEPARE' and props.get('DRVAL1') is not None:
+        if name in ('DEPARE', 'DRGARE') and props.get('DRVAL1') is not None:
             depth_areas.add(geom, props['DRVAL1'])
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.

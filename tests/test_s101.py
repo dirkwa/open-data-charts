@@ -42,6 +42,7 @@ COMPLEX = {
 }
 FEATURES = {
     'DepthArea': (['DEPARE'], ['surface'], ['depthRangeMinimumValue']),
+    'DredgedArea': (['DRGARE'], ['surface'], ['depthRangeMinimumValue']),
     'RestrictedArea': (['RESARE'], ['surface'], ['restriction', 'featureName', 'information']),
     'LateralBuoy': (
         ['BOYLAT'],
@@ -197,6 +198,7 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
                 polygon([square], {'DRVAL1': 12.5}),
                 dict(polygon([square], {'DRVAL1': 2}), tippecanoe={'maxzoom': 12}),
             ],
+            'DRGARE': [polygon([[[x - 2 * d, y] for x, y in square]], {'DRVAL1': 20})],
             'OBSTRN': [
                 polygon([[[x / 4 + cx * 3 / 4, y / 4 + cy * 3 / 4] for x, y in square]], {'WATLEV': 3, 'EXPSOU': 1})
             ],
@@ -212,6 +214,18 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
                 point(cx - d / 2, cy, {'WATLEV': 3}),
                 point(cx - d / 2, cy + d / 2, {'VALSOU': 4.2}),
                 point(cx + d * 2, cy + d * 2, {'VALSOU': 30}),
+                polygon(
+                    [
+                        [
+                            [cx - d * 1.1, cy - d / 4],
+                            [cx - d * 1.1, cy],
+                            [cx - d * 0.9, cy],
+                            [cx - d * 0.9, cy - d / 4],
+                            [cx - d * 1.1, cy - d / 4],
+                        ]
+                    ],
+                    {'WATLEV': 3, 'EXPSOU': 1},
+                ),
             ],
             'SOUNDG': [point(cx, cy - d / 2, {'DEPTH': 3.4}, 14), point(cx, cy - d / 3, {'DEPTH': 3.5}, 17)],
         },
@@ -256,9 +270,12 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     assert (('waterLevelEffect', '3'), ('defaultClearanceDepth', '0.01')) in wrecks
     assert (('valueOfSounding', '4.2'),) in wrecks
     assert (('valueOfSounding', '30'),) in wrecks
+    # A danger across two areas: S-101 takes the deeper around it, S-52 the shallower for clearance.
+    straddling = [rows for rows, _ in by_type['Wreck'] if ('surroundingDepth', 1, 0, '20') in rows]
+    assert len(straddling) == 1 and ('defaultClearanceDepth', 1, 0, '12.5') in straddling[0]
     surrounding = sorted(r[3] for rows, _ in by_type['Wreck'] for r in rows if r[0] == 'surroundingDepth')
-    # A wreck outside every depth area has an unknown surrounding depth.
-    assert surrounding == ['', '12.5', '12.5']
+    # A wreck outside every depth area lies in unsurveyed water.
+    assert surrounding == ['0', '12.5', '12.5', '20']
 
     # Soundings beyond the density of SOUNDING_MAX_ZOOM are left out.
     assert len(by_type['Sounding']) == 1
