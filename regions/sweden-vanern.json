@@ -1,0 +1,41 @@
+{
+  "id": "sweden-vanern",
+  "name": "Sweden: Lake Vänern",
+  "bbox": [
+    12.21,
+    58.32,
+    14.09,
+    59.41
+  ],
+  "vertical_datum": 24,
+  "sources": [
+    "svar-vanern",
+    "emodnet-human-activities",
+    "osm",
+    "protectedseas-navigator",
+    "openseamap",
+    "copernicus"
+  ],
+  "dem": [
+    {
+      "source": "svar-vanern"
+    }
+  ],
+  "osm": [
+    [
+      "https://geo2day.com/europe/sweden/vastra_gotaland.pbf",
+      "https://download.geofabrik.de/europe/sweden-latest.osm.pbf",
+      "https://download.openstreetmap.fr/extracts/europe/sweden-latest.osm.pbf"
+    ],
+    [
+      "https://geo2day.com/europe/sweden/varmland.pbf",
+      "https://download.geofabrik.de/europe/sweden-latest.osm.pbf",
+      "https://download.openstreetmap.fr/extracts/europe/sweden-latest.osm.pbf"
+    ]
+  ],
+  "attribution": [
+    "Source: Svenskt vattenarkiv SMHI. Lake Vänern depth map with 10 m contour interval, Liber Kartor 1977 (L. Håkanson), SVAR object 647666-129906, CC BY 4.0; digitised by ericalnemar/vanern-djup (CC BY 4.0), depths below the lake's mean level, interpolated between the map's 10 m depth classes, not for navigation",
+    "EMODnet Human Activities (https://emodnet.ec.europa.eu/en/human-activities): wind farms, offshore installations, pipelines, cables, military areas, dumped munitions, UKHO worldwide wreck locations, lighthouses (Amateur Radio Lighthouse Society list), aquaculture, dredge spoil grounds, aggregate extraction areas and oil and gas wells, CC BY 4.0; not suitable for navigation",
+    "ProtectedSeas Navigator: Zetterlind, V. et al. (2025), Navigator - a global database of verified marine protected and managed area regulations and boundaries, Scientific Data 12, 1212, doi:10.1038/s41597-025-05535-2, ProtectedSeas, https://navigatormap.org, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified: only areas closed to anchoring, entry, transit or stopping, cut to the water, not a legal record, not to be used for navigation"
+  ]
+}

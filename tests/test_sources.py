@@ -854,6 +854,42 @@ def test_the_rion_survey_keeps_the_shoalest_metre_of_each_chart_cell(tmp_path, m
     assert not (tmp_path / 'rion.tif').exists()
 
 
+def test_vanern_s_depths_become_heights_on_its_mean_level_and_land_stays_empty(tmp_path, monkeypatch):
+    import numpy as np
+    from osgeo import gdal, osr
+
+    from odc import lat_model
+
+    # SWEREF 99 TM, 25 m, depths positive down, islands and shore NaN.
+    depths = np.full((200, 200), 30.0, dtype='float32')
+    depths[:, :50] = np.nan
+    model = tmp_path / 'source.tif'
+    ds = gdal.GetDriverByName('GTiff').Create(str(model), 200, 200, 1, gdal.GDT_Float32)
+    ds.SetGeoTransform((360000.0, 25.0, 0.0, 6530000.0, 0.0, -25.0))
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(3006)
+    ds.SetProjection(srs.ExportToWkt())
+    ds.GetRasterBand(1).SetNoDataValue(float('nan'))
+    ds.GetRasterBand(1).WriteArray(depths)
+    ds = None
+    monkeypatch.setattr(sources, 'save_url', lambda url, path, **kw: shutil.copy(model, path))
+    target = tmp_path / 'dem'
+    target.mkdir()
+    sources.fetch_vanern((12.0, 58.0, 15.0, 60.0), str(target), str(tmp_path))
+    assert sorted(p.name for p in target.iterdir()) == ['vanern_+58_+012.tif']
+    out = gdal.Open(str(target / 'vanern_+58_+012.tif')).ReadAsArray()
+    water = out[out != lat_model.NODATA]
+    assert water.size and np.allclose(water, -30.0)
+    assert (out == lat_model.NODATA).sum() > out.size / 2
+    assert not (tmp_path / 'vanern.tif').exists()
+    assert sources.lake_grids(str(tmp_path)) == [str(target / 'vanern_+58_+012.tif')]
+
+
+def test_a_region_away_from_vanern_fetches_no_lake_model(monkeypatch, tmp_path):
+    monkeypatch.setattr(sources, 'save_url', lambda url, path, **kw: pytest.fail('fetched'))
+    sources.fetch_vanern((11.26, 58.09, 11.9, 59.52), str(tmp_path), str(tmp_path))
+
+
 def test_a_region_away_from_the_strait_fetches_no_rion_survey(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, 'save_url', lambda url, path, **kw: pytest.fail('fetched'))
     sources.fetch_rion((9.8, 34.3, 21.1, 39.9), str(tmp_path), str(tmp_path))

@@ -77,12 +77,15 @@ def dem_has_data(paths, bounds):
 
 def discover(region, inputs):
     """The region's units that have water and something to chart near it:
-    land, the region's bathymetric model, or a coastal or larger chart. Survey footprints do not count:
+    land, the region's bathymetric model, or a coastal or larger chart; a
+    unit whose only water is a lake, where a chart or a lake model reaches
+    it. Survey footprints do not count:
     old ocean crossings cover hundreds of units of open ocean in French
     Polynesia with a sounding every few miles."""
     land = ogr.Open(os.path.join(inputs, 'land.gpkg'))
     layer = land.GetLayer(0)
     dems = sources.dem_grids(inputs)
+    lakes = sources.lake_grids(inputs)
     charts = os.path.join(inputs, 'chart')
     units = []
     for unit in units_in(*region['bbox']):
@@ -98,8 +101,12 @@ def discover(region, inputs):
         layer.ResetReading()
         has_land = land_parts.GetGeometryCount() > 0
         water = area.Difference(land_parts.UnaryUnion()) if has_land else area
-        # OSM's land polygons hold the lakes, which a chart's depth areas reach.
-        if water.IsEmpty() and not chart.charted(charts, unit.bounds, depth_only=True):
+        # OSM's land polygons hold the lakes, which a chart's depth areas or a lake model reach.
+        if (
+            water.IsEmpty()
+            and not chart.charted(charts, unit.bounds, depth_only=True)
+            and not dem_has_data(lakes, unit.bounds)
+        ):
             continue
         if has_land or dem_has_data(dems, unit.bounds) or chart.charted(charts, unit.bounds):
             units.append(unit)

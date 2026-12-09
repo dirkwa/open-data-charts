@@ -401,6 +401,21 @@ Catalunya (ICGC), Batimetria de la costa de Catalunya v2.1, CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/)". Used as the bathymetric
 model of the regions whose file asks for it (`"dem": [{"source": "icgc"}]`).
 
+## SMHI, Svenskt vattenarkiv (Sweden)
+
+Lake Vänern depth map with 10 m contour interval (Vänern - djupkarta med
+10 m ekvidistans), Liber Kartor, Stockholm 1977, compiled by Lars
+Håkanson, SVAR object 647666-129906, from SMHI's Svenskt vattenarkiv,
+Creative Commons Attribution 4.0 International (CC BY 4.0), as SMHI
+confirmed for all its downloadable maps in December 2026. Attribution:
+"Source: Svenskt vattenarkiv SMHI". Digitised by the vanern-djup project
+(github.com/ericalnemar/vanern-djup, data CC BY 4.0): colour-classified,
+interpolated between the map's depth classes, georeferenced to SWEREF 99
+TM and aligned with Lantmäteriet's shoreline, 25 m, in metres below the
+lake's mean level. Modified: resampled onto the chart grid. Used as the
+bathymetric model of the regions whose file asks for it
+(`"dem": [{"source": "svar-vanern"}]`).
+
 ## University of Patras (Greece)
 
 Multibeam bathymetry of the Rion-Antirion strait, May 2019: the University

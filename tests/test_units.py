@@ -114,6 +114,16 @@ def test_units_without_land_or_model_are_left_out(tmp_path):
     assert found == {A.id}
 
 
+def test_a_unit_all_land_but_a_lake_s_model_reaches_is_a_unit_and_one_a_sea_model_reaches_is_not(tmp_path):
+    (tmp_path / 'dem').mkdir()
+    write_land(tmp_path / 'land.gpkg', [box_wkt(A.bounds[0] - 1, A.bounds[1] - 1, B.bounds[2] + 1, B.bounds[3] + 1)])
+    write_grid(tmp_path / 'dem' / 'vanern_-23_+166.tif', A.bounds[0] + 0.1, A.bounds[3] - 0.1, 0.01, 10)
+    write_grid(tmp_path / 'dem' / 'emodnet_b.tif', B.bounds[0] + 0.1, B.bounds[3] - 0.1, 0.01, 10)
+    region = {'id': 'test', 'name': 'Test', 'bbox': [A.bounds[0] + 0.01, A.bounds[1] + 0.01, B.bounds[2] - 0.01, -22.0]}
+    found = {u.id for u in units.discover(region, str(tmp_path))}
+    assert found == {A.id}
+
+
 def test_attribution_names_each_region_source_once():
     from odc import attribution
 

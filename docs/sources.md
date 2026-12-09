@@ -249,6 +249,12 @@ the Swedish side of the Bothnian Bay, the Quark and the Åland Sea, and
 open water beyond Traficom's depth areas, take their depths from the
 EMODnet model, like any model region, and the unit's quality counts that
 water as `model`. Water neither reaches stays unsurveyed.
+Lake Vänern takes its depths from SMHI's 1977 depth map (Svenskt
+vattenarkiv, CC BY 4.0) as digitised at 25 m by the vanern-djup project:
+the map's 10 m depth classes, the depth between two contours interpolated,
+in metres below the lake's mean level, which is the region's datum (S-100
+local datum). OpenStreetMap's land polygons count a lake as land, so a
+unit whose only water is a lake is charted where a lake model reaches it.
 Wrecks in Finnish waters, sea and lakes, come from the Finnish Heritage
 Agency's register of cultural heritage sites as well (odc.heritage_wrecks,
 CC BY 4.0): some 930 underwater wrecks, mostly old wooden hulls, charted
