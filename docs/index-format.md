@@ -172,7 +172,7 @@ unit's S-57 objects mapped to the S-101 feature catalogue 2.0 (`RESARE` to
 `RestrictedArea`, `ACHARE` to `AnchorageArea`, one sectored light per
 position with all its sectors, a topmark as an attribute of what carries
 it). A feature the tiles hold back to a minimum zoom carries
-`scaleMinimum`, the first S-101 display scale band at or larger than that
+`scaleMinimum` where its S-101 feature type has that attribute, the first S-101 display scale band at or larger than that
 zoom's scale; a feature the tiles show at every zoom, and the meta features,
 have none, so consumers must not expect it on every feature. Soundings stop at
 the density of zoom 15, and a chart object that gives way to a larger scale
