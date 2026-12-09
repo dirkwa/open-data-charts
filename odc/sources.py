@@ -26,6 +26,8 @@
                                   no data beyond it (odc.lat_model), if asked for
   dem/rion_*.tif                  the University of Patras' 5 m multibeam model of the Rion-Antirion
                                   strait on mean sea level (CC BY 4.0), no data beyond it, if asked for
+  dem/vanern_*.tif                Lake Vänern's depths below its mean level, digitised from SMHI's
+                                  1977 depth map (CC BY 4.0), no data beyond the lake, if asked for
   dem/ausseabed_*.tif             Geoscience Australia's AusBathyTopo models and NSW's 5 m model
                                   on LAT (CC BY 4.0, CC BY 3.0 AU), no data beyond them nor in deep
                                   water (odc.lat_model), if asked for
@@ -333,6 +335,19 @@ ICGC_GRID = lat_model.Grid(GRID_STEP, 1)
 RION_URL = 'https://download.pangaea.de/dataset/938342/files/MBES_Rion_Rubi_2020.tif'
 RION_BOUNDS = (21.714811, 38.249066, 21.8922, 38.37427)
 RION_GRID = lat_model.Grid(GRID_STEP, 1)
+# Lake Vänern's depths in metres below the lake's mean level, positive down,
+# at 25 m on SWEREF 99 TM, digitised from SMHI's scan of the 1977 depth map
+# (Svenskt vattenarkiv, object 647666-129906, CC BY 4.0) by colour class and
+# interpolated between its 10 m depth classes (ericalnemar/vanern-djup, CC BY
+# 4.0), pinned to one commit so a change there is a change here.
+VANERN_URL = (
+    'https://raw.githubusercontent.com/ericalnemar/vanern-djup/'
+    'e89e254ad4b80a61a1104029bf0ca845a9d470fa/data/vanern_djup_25m.tif'
+)
+VANERN_BOUNDS = (12.2173, 58.3298, 14.0787, 59.4002)
+VANERN_GRID = lat_model.Grid(GRID_STEP, 1)
+# The lake models: their water is a lake, which OSM's land polygons count as land.
+LAKE_MODELS = ('vanern',)
 # The Spanish Fisheries Secretariat's bathymetry of the continental shelf
 # (Batimetría de la Plataforma Continental, MAPA, CC BY 4.0): 5 m depth
 # contours from its multibeam surveys of the mainland and Balearic shelf,
@@ -1191,6 +1206,7 @@ def dem_grids(inputs):
         + sorted(glob.glob(os.path.join(dem, 'mapa_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'icgc_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'rion_*.tif')))
+        + sorted(glob.glob(os.path.join(dem, 'vanern_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ausseabed_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ddm_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'vaklodingen_*.tif')))
@@ -2052,6 +2068,26 @@ def fetch_rion(bounds, target, tmp):
     os.remove(model)
 
 
+def fetch_vanern(bounds, target, tmp):
+    """The lake's depths as heights on its mean level, the datum of a region
+    that charts it; no data beyond the lake."""
+    minlon, minlat, maxlon, maxlat = VANERN_BOUNDS
+    covered = (max(bounds[0], minlon), max(bounds[1], minlat), min(bounds[2], maxlon), min(bounds[3], maxlat))
+    if covered[0] >= covered[2] or covered[1] >= covered[3]:
+        return
+    model = os.path.join(tmp, 'vanern.tif')
+    save_url(VANERN_URL, model)
+    for s, w in VANERN_GRID.chunks(covered):
+        path = os.path.join(target, f'vanern_{s:+03d}_{w:+04d}.tif')
+        lat_model.write_chunk(model, None, None, VANERN_GRID, s, w, path)
+    os.remove(model)
+
+
+def lake_grids(inputs):
+    dem = os.path.join(inputs, 'dem')
+    return sorted(path for name in LAKE_MODELS for path in glob.glob(os.path.join(dem, f'{name}_*.tif')))
+
+
 def mapa_pages(bounds):
     """The contours reaching `bounds`, a page of the service at a time."""
     w, s, e, n = bounds
@@ -2179,6 +2215,9 @@ def fetch_dem(region, out):
                 continue
             if dem.get('source') == 'rion-antirion':
                 fetch_rion(fetch_bounds(region), target, tmp)
+                continue
+            if dem.get('source') == 'svar-vanern':
+                fetch_vanern(fetch_bounds(region), target, tmp)
                 continue
             if dem.get('source') == 'mapa':
                 land = os.path.join(out, 'land.gpkg')
