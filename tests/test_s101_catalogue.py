@@ -36,9 +36,12 @@ class Store:
         with open(path, 'wb') as fh:
             fh.write(self.files[asset['name']])
 
-    def upload(self, fetcher, path):
+    def add(self, fetcher, path):
+        name = path.rsplit('/', 1)[-1]
+        if name in self.files:
+            raise s101_catalogue.urllib.error.HTTPError('url', 422, 'already_exists', {}, None)
         with open(path, 'rb') as fh:
-            self.files[path.rsplit('/', 1)[-1]] = fh.read()
+            self.files[name] = fh.read()
         self.uploads.append(fetcher)
 
 
@@ -95,3 +98,15 @@ def test_changed_upstream_content_fails(monkeypatch):
     serve(monkeypatch, b'changed')
     with pytest.raises(RuntimeError, match='pinned content'):
         s101_catalogue.fetch_catalogue(None, wait=0)
+
+
+def test_a_copy_another_job_mirrored_meanwhile_is_kept(monkeypatch):
+    serve(monkeypatch, PINNED)
+    store = Store()
+    listed = store.assets
+    store.assets = lambda fetcher: {}
+    store.files[s101_catalogue.FC_ASSET] = b'theirs'
+    assert s101_catalogue.fetch_catalogue(store, wait=0) == PINNED
+    store.assets = listed
+    assert store.files[s101_catalogue.FC_ASSET] == b'theirs'
+    assert store.uploads == []

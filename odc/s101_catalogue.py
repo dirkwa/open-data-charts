@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 from odc import input_mirror
@@ -61,7 +62,8 @@ def fetch_catalogue(store, wait=FC_RETRY_WAIT_S):
 
 
 def keep_catalogue(store, data):
-    """Mirrors the catalogue once; a failure here never fails the build."""
+    """Mirrors the catalogue once, never replacing a copy another job put
+    there; a failure here never fails the build."""
     try:
         if FC_ASSET in store.assets(FC_FETCHER):
             return
@@ -69,7 +71,10 @@ def keep_catalogue(store, data):
             copy = os.path.join(tmp, FC_ASSET)
             with open(copy, 'wb') as fh:
                 fh.write(data)
-            store.upload(FC_FETCHER, copy)
+            store.add(FC_FETCHER, copy)
+    except urllib.error.HTTPError as error:
+        if error.code != 422:
+            print(f'S-101 feature catalogue: not mirrored ({error})', flush=True)
     except Exception as error:
         print(f'S-101 feature catalogue: not mirrored ({error})', flush=True)
 
