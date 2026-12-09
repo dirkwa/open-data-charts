@@ -181,6 +181,10 @@ the index and the docs say so.
   downloads pinned by hash and never ships (IHO material). A unit build
   fails when it cannot have the catalogue: a unit published without its
   cell would keep that version, and so lack the cell, until it next changes.
+- `odc/s101_catalogue.py`: fetches that catalogue once per build job before
+  its units are built, asking OpenS100 again when the connection drops, else
+  taking the copy it keeps in the draft release `inputs-s101-fc` (not
+  public, so the catalogue still never ships).
 - `odc/s102.py`: the unit's depths as an S-102 surface (HDF5), from the
   grid `build_unit` writes, for a region with a `vertical_datum` (S-100
   code). It runs in GDAL's full image, as the builder's GDAL has no HDF5.

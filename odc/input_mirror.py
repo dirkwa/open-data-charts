@@ -249,10 +249,16 @@ class ReleaseStore:
 
     def upload(self, fetcher, path, name=None):
         name = name or os.path.basename(path)
-        release = self.release(fetcher, create=True)
         existing = self.assets(fetcher).get(name)
         if existing is not None:
             self.delete(existing)
+        return self.add(fetcher, path, name)
+
+    def add(self, fetcher, path, name=None):
+        """Uploads without replacing: an asset of that name already there
+        answers 422."""
+        name = name or os.path.basename(path)
+        release = self.release(fetcher, create=True)
         url = release['upload_url'].split('{', 1)[0] + '?' + urllib.parse.urlencode({'name': name})
         with open(path, 'rb') as fh:
             headers = {'Content-Type': 'application/octet-stream', 'Content-Length': str(os.path.getsize(path))}
