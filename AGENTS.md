@@ -201,7 +201,9 @@ the index and the docs say so.
   them in a matrix and, when publishing is on (`ODC_PUBLISH` or a manual
   run with `publish`) and the publish check passes (a manual run with `force`
   publishes anyway), uploads them to `units-<region>-<0-f>` (by the
-  version's first hex digit) and deploys the index to Pages.
+  version's first hex digit) and deploys the index to Pages. An asset
+  already released is never replaced (`.github/scripts/upload-units.sh`);
+  where its bytes differ from a rebuild, the index takes the released copy.
 - `aca-depth.yml` (manual, with the link of an Allen Coral Atlas download
   package): adds the package's satellite depths to the `aca-depth` release.
 - `build-overview.yml` (weekly, one sea a week in turn): rebuilds a sea's
