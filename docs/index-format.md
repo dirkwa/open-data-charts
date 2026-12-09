@@ -171,8 +171,10 @@ A unit may carry `s101` (units built before it, or whose cell is missing, have n
 unit's S-57 objects mapped to the S-101 feature catalogue 2.0 (`RESARE` to
 `RestrictedArea`, `ACHARE` to `AnchorageArea`, one sectored light per
 position with all its sectors, a topmark as an attribute of what carries
-it). Each feature's `scaleMinimum` is the first S-101 display scale band at
-or larger than the scale of the zoom it is tiled from. Soundings stop at
+it). A feature the tiles hold back to a minimum zoom carries
+`scaleMinimum`, the first S-101 display scale band at or larger than that
+zoom's scale; a feature the tiles show at every zoom, and the meta features,
+have none, so consumers must not expect it on every feature. Soundings stop at
 the density of zoom 15, and a chart object that gives way to a larger scale
 chart's below the last zoom is left out for the one replacing it. A danger
 without a sounding carries the clearance depth S-52 gives it, and a wreck the
