@@ -4,8 +4,9 @@ Usage: python3 -m odc.run_unit <inputs dir> <surveys dir> <mirror-index.json> <p
 
 Writes <out>/<unit>.<version>.mbtiles and <out>/<unit>.json for each unit,
 <out>/<unit>.<version>.hillshade.mbtiles for a unit with terrain to shade,
-and, in a region with a vertical datum, <out>/<unit>.<version>.s102.tif for a
-unit with a depth grid, which odc.s102 makes the unit's S-102 surface.
+<out>/<unit>.<version>.s101.000, the unit as an S-101 ENC cell, and, in a
+region with a vertical datum, <out>/<unit>.<version>.s102.tif for a unit with
+a depth grid, which odc.s102 makes the unit's S-102 surface.
 """
 
 import glob
@@ -20,7 +21,7 @@ import tempfile
 import numpy as np
 from osgeo import gdal
 
-from odc import build_unit, chart, hillshade, s102
+from odc import build_unit, chart, hillshade, s101, s102
 from odc.build_unit import MODEL_HOLE
 from odc.grid import MAX_ZOOM, Unit
 from odc.sources import DEM_MOSAIC_OPTIONS, dem_grids
@@ -165,6 +166,19 @@ def run_unit(inputs, surveys_dir, mirror_index, unit_id, version, attribution, o
             [sys.executable, '-m', 'odc.tile', geojson, mbtiles, unit_id, name, str(MAX_ZOOM), attribution], check=True
         )
         set_metadata(mbtiles, {'x-odc-version': version})
+        subprocess.run(
+            [
+                sys.executable,
+                '-m',
+                'odc.s101',
+                geojson,
+                os.path.join(out, s101.asset_name(unit_id, version)),
+                unit_id,
+                '-' if vertical_datum is None else str(vertical_datum),
+                attribution,
+            ],
+            check=True,
+        )
         relief = sorted(glob.glob(os.path.join(inputs, 'relief', '*.tif')))
         shaded = os.path.join(out, hillshade.asset_name(unit_id, version))
         hillshade.write_unit(

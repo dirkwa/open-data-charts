@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Stops when an index lists a unit or hillshade of the region that its release
-# no longer holds, as after a deletion by a later run.
+# Stops when an index lists a unit, hillshade, S-101 cell or S-102 surface of
+# the region that its release no longer holds, as after a deletion by a later run.
 # Usage: check-index-assets.sh INDEX REGION
 set -euo pipefail
 index=$1
 region=$2
 here=$(dirname "$0")
-listed=$(jq -r --arg r "$region" '.units[] | select(.region == $r) | .url, (.hillshade.url // empty)
+listed=$(jq -r --arg r "$region" '.units[] | select(.region == $r) | .url, (.hillshade.url // empty), (.s101.url // empty), (.s102.url // empty)
   | capture("/releases/download/(?<tag>[^/]+)/(?<name>[^/]+)$") | "\(.tag) \(.name)"' "$index" | sort)
 released=$(bash "$here/mirror-assets.sh" "units-$region" | jq -r '.[] | "\(.release) \(.name)"' | sort)
 missing=$(comm -23 <(echo "$listed") <(echo "$released") | grep -c . || true)

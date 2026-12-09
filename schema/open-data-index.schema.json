@@ -103,6 +103,17 @@
             "maxzoom": { "type": "integer" }
           }
         },
+        "s101": {
+          "type": "object",
+          "description": "The unit as an S-101 2.0 ENC dataset (ISO 8211); absent for units built before S-101 cells were written",
+          "required": ["url", "size", "sha256", "dataset"],
+          "properties": {
+            "url": { "type": "string", "format": "uri" },
+            "size": { "type": "integer", "minimum": 0 },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "dataset": { "type": "string", "description": "File name the dataset takes in an exchange set" }
+          }
+        },
         "s102": {
           "type": "object",
           "description": "The unit's depths as an S-102 3.0 bathymetric surface (HDF5); absent where the unit has no depth grid or its region no vertical datum",
