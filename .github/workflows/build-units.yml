@@ -161,10 +161,14 @@ jobs:
             gh release download "$tag" ${patterns[$tag]} -D surveys
           done
       - name: Build and tile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           units=$(jq -r ".batches[${{ matrix.batch }}].units[]" plan.json)
-          mkdir -p built && chmod 777 built
-          docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src \
+          mkdir -p built fc && chmod 777 built fc
+          docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src -e GITHUB_TOKEN -e GITHUB_REPOSITORY \
+            odc-builder python3 -m odc.s101_catalogue fc/S-101_FC.xml
+          docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src -e ODC_S101_FC=/src/fc/S-101_FC.xml \
             odc-builder python3 -m odc.run_unit inputs surveys mirror/mirror-index.json plan.json built $units
       # The builder's GDAL has no HDF5; GDAL's full image writes S-102.
       - name: Write the S-102 surfaces
