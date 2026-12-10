@@ -2278,6 +2278,12 @@ def export_filtered(extract, rules, target, tmp, areas_only=False):
         ],
         check=True,
     )
+    # With nothing to export osmium still writes a newline, which a reader
+    # of one feature a line takes for a feature.
+    if os.path.getsize(target) <= len(os.linesep):
+        with open(target, 'rb+') as fh:
+            if not fh.read().strip():
+                fh.truncate(0)
 
 
 def merge_extracts(parts, extract, tmp):
