@@ -581,3 +581,14 @@ def test_restrictions_cover_every_s57_value_openseamap_names():
     }
     items = [(tags, square(0.4, 0.4, 0.5, 0.5))]
     assert seamarks.seamark_layers(items, BBOX, 'OSM')['RESARE'][0][1]['RESTRN'] == '1,16,23,25,27'
+
+
+def test_an_invalid_area_is_repaired_before_it_is_cut():
+    # A ring crossing itself, as some of EMODnet's outlines do: GEOS refuses
+    # to cut it as it stands.
+    bowtie = ogr.CreateGeometryFromWkt('POLYGON ((0.1 0.1,0.5 0.5,0.5 0.1,0.1 0.5,0.1 0.1))')
+    charted = {'MIPARE': [(square(0.1, 0.1, 0.2, 0.5), {}, None)]}
+    geom = seamarks.outlined_in(charted)('MIPARE', bowtie)
+    assert geom.IsValid() and geom.GetDimension() == 2
+    rest = bowtie.MakeValid().Difference(square(0.1, 0.1, 0.2 + seamarks.SAME_OUTLINE_DEG, 0.5))
+    assert abs(geom.GetArea() - rest.GetArea()) < 1e-9
