@@ -908,13 +908,39 @@ class DepthAreas:
         self.areas.append((geom.GetEnvelope(), geom, drval1))
 
     def under(self, danger):
-        """The minimum depths of the depth and dredged areas the danger lies in or touches."""
+        """The minimum depths of the depth and dredged areas the danger lies in. An
+        area danger lies in those it overlaps: one it only touches is beside it."""
         x0, x1, y0, y1 = danger.GetEnvelope()
+        area = danger.GetDimension() == 2
         return [
             drval1
             for (minx, maxx, miny, maxy), geom, drval1 in self.areas
-            if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and geom.Intersects(danger)
+            if minx <= x1
+            and x0 <= maxx
+            and miny <= y1
+            and y0 <= maxy
+            and geom.Intersects(danger)
+            and (not area or geom.Intersection(danger).GetArea() > 0)
         ]
+
+
+# Reef pieces smaller than this are left out of the cell: S-101 marks every reef
+# in water deeper than the safety contour as an isolated danger, and the pieces
+# the reef map leaves where depth areas cut a reef would bury the chart in them.
+REEF_MIN_AREA_M2 = 1000
+NATSUR_CORAL = '14'
+EARTH_RADIUS_M = 6371008.8
+
+
+def area_m2(geom):
+    _, _, miny, maxy = geom.GetEnvelope()
+    metres_per_degree = math.radians(1) * EARTH_RADIUS_M
+    return geom.GetArea() * metres_per_degree**2 * math.cos(math.radians((miny + maxy) / 2))
+
+
+def is_reef_sliver(name, props, geom):
+    coral = NATSUR_CORAL in s57_list(props.get('NATSUR'))
+    return name == 'OBSTRN' and coral and geom.GetDimension() == 2 and area_m2(geom) < REEF_MIN_AREA_M2
 
 
 def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, issued=None):
@@ -987,7 +1013,12 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
             skipped[name] = skipped.get(name, 0) + 1
             continue
         try:
-            geom = ogr_geometry(geometry).Intersection(box)
+            geom = ogr_geometry(geometry)
+            # Measured before the cut to the unit, so neighbouring units agree.
+            if is_reef_sliver(name, props, geom):
+                skipped[name] = skipped.get(name, 0) + 1
+                continue
+            geom = geom.Intersection(box)
         except RuntimeError:
             # GEOS refuses a few rings MakeValid leaves; the MBTiles keeps them.
             skipped[name] = skipped.get(name, 0) + 1
