@@ -381,6 +381,15 @@ def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch
     assert len(reef_cell(tmp_path, pieces)) == 2
 
 
+def test_a_split_piece_belongs_to_each_reef_only_with_its_own_part():
+    from osgeo import ogr
+
+    split = ogr.CreateGeometryFromWkt('MULTIPOLYGON(((0 0,1 0,1 1,0 1,0 0)),((5 0,6 0,6 1,5 1,5 0)))')
+    beside = ogr.CreateGeometryFromWkt('POLYGON((1 0,2 0,2 1,1 1,1 0))')
+    reefs = s101.merge_reefs([(split, {'WATLEV': 3}), (beside, {'WATLEV': 3})])
+    assert sorted(sum(g.GetArea() for g, _ in members) for _, _, members in reefs) == [1, 2]
+
+
 def test_long_lines_and_many_soundings_stay_within_a_records_length(tmp_path):
     cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), Unit.parse('z9-492-288'), None)
     line = [(i, i) for i in range(2 * s101.MAX_CURVE_POINTS + 5)]

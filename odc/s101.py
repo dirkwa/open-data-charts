@@ -940,12 +940,13 @@ def merge_reefs(pieces):
     water over them, and S-101 marks each piece in water deeper than the safety
     contour as an isolated danger: thousands of symbols where a few hundred
     reefs lie. The pieces of a reef are joined, nothing is left out."""
+    # Clipping can split a piece; each part belongs to the reef it lies in.
+    pieces = [(part.Clone(), props) for geom, props in pieces for part in parts(geom, 'surface')]
     if not pieces:
         return []
     union = ogr.Geometry(ogr.wkbMultiPolygon)
     for geom, _ in pieces:
-        for part in parts(geom, 'surface'):
-            union.AddGeometry(part)
+        union.AddGeometry(geom)
     union = union.UnionCascaded()
     envelopes = [(geom.GetEnvelope(), geom, props) for geom, props in pieces]
     out = []
