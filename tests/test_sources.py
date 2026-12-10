@@ -1353,14 +1353,23 @@ def test_a_region_takes_all_osm_seamarks_or_only_the_structures_it_names():
     assert sources.seamark_filter_of({'sources': ['shom-wfs', 'osm']}) is None
 
 
-def test_an_osm_export_with_nothing_in_it_is_left_empty(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ('written', 'kept'),
+    [
+        (b'\n', b''),
+        (b'\r\n\n', b''),
+        (b'{"type":"Feature","id":"n1","properties":{},"geometry":null}\n', None),
+    ],
+)
+def test_an_osm_export_with_nothing_in_it_is_left_empty(monkeypatch, tmp_path, written, kept):
     def run(args, check):
         if args[1] == 'export':
-            with open(args[args.index('-o') + 1], 'w') as fh:
-                fh.write('\n')
+            with open(args[args.index('-o') + 1], 'wb') as fh:
+                fh.write(written)
 
     monkeypatch.setattr(sources.subprocess, 'run', run)
     target = tmp_path / 'seamarks.geojsonseq'
     sources.export_filtered('extract.osm.pbf', ['n/seamark:type=bridge'], str(target), str(tmp_path))
-    assert target.read_bytes() == b''
-    assert not units.has_aids(str(target))
+    assert target.read_bytes() == (written if kept is None else kept)
+    if kept is not None:
+        assert not units.has_aids(str(target))
