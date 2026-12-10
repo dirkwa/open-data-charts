@@ -177,8 +177,13 @@ zoom's scale; a feature the tiles show at every zoom, and the meta features,
 have none, so consumers must not expect it on every feature. Soundings stop at
 the density of zoom 15, and a chart object that gives way to a larger scale
 chart's below the last zoom is left out for the one replacing it. A danger
-without a sounding carries the clearance depth S-52 gives it, and a wreck the
-depth around it as the S-101 DCEG takes it (0 outside every depth area). `DataCoverage` covers the tile, with the
+without a sounding carries the clearance depth S-52 gives it, and every danger
+the depth around it as the S-101 DCEG takes it (0 outside every depth area; an
+area danger lies in the depth areas it overlaps, not in one it only touches).
+The pieces of a coral reef (cut where the depths show water over it) are one
+danger in the cell, drying if any piece dries, as S-101 marks each in water
+deeper than the safety contour as an isolated danger; the MBTiles keep the
+pieces. `DataCoverage` covers the tile, with the
 dataset's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
 region's `vertical_datum` (local datum where it has none). Put it in an
 exchange set under the name `dataset`; neighbouring units' features meet on

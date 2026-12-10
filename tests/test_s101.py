@@ -51,7 +51,11 @@ FEATURES = {
     ),
     'LightSectored': ([], ['point'], ['sectorCharacteristics', 'featureName', 'scaleMinimum']),
     'LightAllAround': ([], ['point'], ['colour', 'rhythmOfLight']),
-    'Obstruction': (['OBSTRN'], ['surface'], ['valueOfSounding', 'waterLevelEffect', 'defaultClearanceDepth']),
+    'Obstruction': (
+        ['OBSTRN'],
+        ['surface'],
+        ['valueOfSounding', 'waterLevelEffect', 'surroundingDepth', 'defaultClearanceDepth'],
+    ),
     'Wreck': (
         ['WRECKS'],
         ['point', 'surface'],
@@ -291,6 +295,46 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     assert len(by_type['Sounding']) == 1
     assert by_type['SoundingDatum'][0][0] == [('verticalDatum', 1, 0, '23')]
     assert 'DataCoverage' in by_type
+
+
+def test_a_reefs_pieces_become_one_danger_in_the_areas_it_overlaps(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 10
+
+    def box(x0, y0, x1, y1):
+        return [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]]
+
+    small = 0.0002  # about 20 m a side
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'DEPARE': [
+                polygon(box(cx - d, cy - d, cx, cy + d), {'DRVAL1': 2}),
+                polygon(box(cx, cy - d, cx + d, cy + d), {'DRVAL1': 20}),
+            ],
+            'OBSTRN': [
+                # One reef in the shallow area, cut in two, touching the deep area along its edge.
+                polygon(box(cx - d / 2, cy - d / 4, cx - d / 4, cy + d / 4), {'WATLEV': 3, 'NATSUR': '14'}),
+                polygon(box(cx - d / 4, cy - d / 4, cx, cy + d / 4), {'WATLEV': 4, 'NATSUR': '14'}),
+                # A coral head on its own stays, however small.
+                polygon(
+                    box(cx - d / 2, cy + d / 2, cx - d / 2 + small, cy + d / 2 + small), {'WATLEV': 3, 'NATSUR': '14'}
+                ),
+                polygon(box(cx - d / 2, cy - d / 2, cx - d / 2 + small, cy - d / 2 + small), {'WATLEV': 3}),
+            ],
+        },
+    )
+    out = tmp_path / 'cell.000'
+    s101.write_cell(str(tmp_path / 'gj'), str(out), unit, 23, 'Test data', fc)
+    obstructions = [rows for code, rows, _ in features(out) if code == 'Obstruction']
+    assert len(obstructions) == 3
+    levels = sorted(r[3] for rows in obstructions for r in rows if r[0] == 'waterLevelEffect')
+    assert levels == ['3', '3', '4']
+    surrounding = [r[3] for rows in obstructions for r in rows if r[0] == 'surroundingDepth']
+    assert surrounding == ['2', '2', '2']
 
 
 def test_long_lines_and_many_soundings_stay_within_a_records_length(tmp_path):

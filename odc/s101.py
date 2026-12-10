@@ -908,13 +908,59 @@ class DepthAreas:
         self.areas.append((geom.GetEnvelope(), geom, drval1))
 
     def under(self, danger):
-        """The minimum depths of the depth and dredged areas the danger lies in or touches."""
+        """The minimum depths of the depth and dredged areas the danger lies in. An
+        area danger lies in those it overlaps: one it only touches is beside it."""
         x0, x1, y0, y1 = danger.GetEnvelope()
+        area = danger.GetDimension() == 2
         return [
             drval1
             for (minx, maxx, miny, maxy), geom, drval1 in self.areas
-            if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and geom.Intersects(danger)
+            if minx <= x1
+            and x0 <= maxx
+            and miny <= y1
+            and y0 <= maxy
+            and geom.Intersects(danger)
+            and (not area or geom.Intersection(danger).GetArea() > 0)
         ]
+
+
+NATSUR_CORAL = '14'
+# Drying beats always under water: a merged reef keeps its most dangerous level.
+REEF_WATLEV_ORDER = ('4', '3')
+
+
+def is_reef(name, props, kind):
+    return name == 'OBSTRN' and kind == 'surface' and NATSUR_CORAL in s57_list(props.get('NATSUR'))
+
+
+def merge_reefs(pieces):
+    """One danger per reef. The reef maps' reefs come cut where the depths show
+    water over them, and S-101 marks each piece in water deeper than the safety
+    contour as an isolated danger: thousands of symbols where a few hundred
+    reefs lie. The pieces of a reef are joined, nothing is left out."""
+    if not pieces:
+        return []
+    union = ogr.Geometry(ogr.wkbMultiPolygon)
+    for geom, _ in pieces:
+        for part in parts(geom, 'surface'):
+            union.AddGeometry(part)
+    union = union.UnionCascaded()
+    envelopes = [(geom.GetEnvelope(), geom, props) for geom, props in pieces]
+    out = []
+    for reef in parts(union, 'surface'):
+        x0, x1, y0, y1 = reef.GetEnvelope()
+        members = [
+            (geom.GetArea(), props)
+            for (minx, maxx, miny, maxy), geom, props in envelopes
+            if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and geom.Intersects(reef)
+        ]
+        levels = {str(props.get('WATLEV')) for _, props in members}
+        watlev = next((w for w in REEF_WATLEV_ORDER if w in levels), None)
+        props = dict(max(members, key=lambda m: m[0])[1])
+        if watlev:
+            props['WATLEV'] = watlev
+        out.append((reef.Clone(), props))
+    return out
 
 
 def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, issued=None):
@@ -952,6 +998,7 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
                 cell.add(code, attrs, spatial, smin)
 
     dangers = []
+    reef_pieces = {}
 
     topmarks = {}
     lights = {}
@@ -999,11 +1046,16 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
             continue
         if name in ('DEPARE', 'DRGARE') and props.get('DRVAL1') is not None:
             depth_areas.add(geom, props['DRVAL1'])
+        if is_reef(name, props, kind):
+            reef_pieces.setdefault((code, smin), []).append((geom, props))
+            continue
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.
             dangers.append((code, props, geom, kind, smin))
             continue
         add_parts(code, mapper.attributes(code, props), geom, kind, smin)
+    for (code, smin), pieces in reef_pieces.items():
+        dangers += [(code, props, geom, 'surface', smin) for geom, props in merge_reefs(pieces)]
     for code, props, geom, kind, smin in dangers:
         attrs = mapper.attributes(code, props) + danger_depths(code, props, geom)
         add_parts(code, attrs, geom, kind, smin)
