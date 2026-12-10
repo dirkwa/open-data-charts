@@ -892,6 +892,13 @@ def outlined_in(layers, tolerance=SAME_OUTLINE_DEG):
         covered = cover(objl)
         if covered is None or not covered.Intersects(geom):
             return geom
-        return parts_of_dimension(geom.Difference(covered), geom.GetDimension())
+        dimension = geom.GetDimension()
+        if not geom.IsValid():
+            # GEOS refuses to cut an invalid area (a ring touching itself in
+            # EMODnet's outlines) and would fail the unit's build.
+            geom = parts_of_dimension(geom.MakeValid(), dimension)
+            if geom is None:
+                return None
+        return parts_of_dimension(geom.Difference(covered), dimension)
 
     return uncharted
