@@ -333,8 +333,52 @@ def test_a_reefs_pieces_become_one_danger_in_the_areas_it_overlaps(tmp_path):
     assert len(obstructions) == 3
     levels = sorted(r[3] for rows in obstructions for r in rows if r[0] == 'waterLevelEffect')
     assert levels == ['3', '3', '4']
+    clearances = sorted(r[3] for rows in obstructions for r in rows if r[0] == 'defaultClearanceDepth')
+    assert clearances == ['-15', '0.01', '0.01']
     surrounding = [r[3] for rows in obstructions for r in rows if r[0] == 'surroundingDepth']
     assert surrounding == ['2', '2', '2']
+
+
+def reef_cell(tmp_path, reefs):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    write_layers(tmp_path / 'gj', {'OBSTRN': [polygon(rings, {'NATSUR': '14', **props}) for rings, props in reefs]})
+    out = tmp_path / 'cell.000'
+    s101.write_cell(str(tmp_path / 'gj'), str(out), unit, 23, 'Test data', fc)
+    return [rows for code, rows, _ in features(out) if code == 'Obstruction']
+
+
+def reef_square(x0, y0, size, hole=False):
+    w, s, e, n = Unit.parse('z9-492-288').bounds
+    x0, y0 = (w + e) / 2 + x0, (s + n) / 2 + y0
+    rings = [[[x0, y0], [x0, y0 + size], [x0 + size, y0 + size], [x0 + size, y0], [x0, y0]]]
+    if hole:
+        a, b = x0 + size / 4, x0 + size * 3 / 4
+        c, d = y0 + size / 4, y0 + size * 3 / 4
+        rings.append([[a, c], [b, c], [b, d], [a, d], [a, c]])
+    return rings
+
+
+def test_reefs_meeting_at_a_corner_stay_apart_with_their_own_level(tmp_path):
+    size = 0.01
+    reefs = reef_cell(
+        tmp_path, [(reef_square(0, 0, size), {'WATLEV': '3'}), (reef_square(size, size, size), {'WATLEV': 4})]
+    )
+    levels = sorted(r[3] for rows in reefs for r in rows if r[0] == 'waterLevelEffect')
+    assert levels == ['3', '4']
+    # Text or number, an always submerged reef keeps S-52's clearance depth.
+    clearances = sorted(r[3] for rows in reefs for r in rows if r[0] == 'defaultClearanceDepth')
+    assert clearances == ['-15', '0.01']
+
+
+def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch):
+    monkeypatch.setattr(s101, 'MAX_RING_CURVES', 2)
+    size = 0.01
+    pieces = [
+        (reef_square(0, 0, size, hole=True), {'WATLEV': 3}),
+        (reef_square(size, 0, size, hole=True), {'WATLEV': 3}),
+    ]
+    assert len(reef_cell(tmp_path, pieces)) == 2
 
 
 def test_long_lines_and_many_soundings_stay_within_a_records_length(tmp_path):
