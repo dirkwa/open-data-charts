@@ -311,3 +311,7 @@ jobs:
       - uses: actions/deploy-pages@v5
         with:
           artifact_name: ${{ needs.publish.outputs.pages-artifact }}
+      # The next run takes the served index as its baseline and may start
+      # seconds from now, before Pages serves this one.
+      - name: Wait until Pages serves the new index
+        run: bash .github/scripts/wait-served-index.sh "$(sha256sum pages/open-data-index.json | cut -c1-64)"
