@@ -40,6 +40,7 @@ BUILDER_FILES = (
     'odc/tile.py',
     'odc/run_unit.py',
     'odc/s101.py',
+    'odc/s101_overview.py',
     'odc/s102.py',
     'odc/seamarks.py',
 )

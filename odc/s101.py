@@ -1,7 +1,11 @@
-"""Each built unit as an IHO S-101 ENC cell (ISO/IEC 8211, S-100 Part 10a),
-from the S-57 layers odc.build_unit wrote for it.
+"""Each built unit as IHO S-101 ENC cells (ISO/IEC 8211, S-100 Part 10a),
+from the S-57 layers odc.build_unit wrote for it, in one zip: an overview
+cell over the unit's z9 tile for 1:1 500 000 to 1:90 000, generalised
+(odc.s101_overview), and a detail cell for each z12 tile with water in it
+for 1:90 000 to 1:4 000, in full detail. A plotter portrays only the cells
+of the scale it shows, each small enough to portray on a boat's computer.
 
-Usage: python3 -m odc.s101 <geojson dir> <out.000> <unit id> <vertical datum or -> <attribution>
+Usage: python3 -m odc.s101 <geojson dir> <out.zip> <unit id> <vertical datum or -> <attribution>
 
 GDAL reads S-101 but does not write it, so the cell is encoded here. Each
 S-57 class and attribute becomes the S-101 feature type or attribute the
@@ -21,16 +25,20 @@ import sys
 import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
+import zipfile
+from dataclasses import dataclass, field
 from datetime import date
 
+import numpy as np
 from osgeo import gdal, ogr
 
-from odc.grid import MAX_ZOOM, Unit
+from odc import s101_overview
+from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, mercator_pixel, tile_lat, tile_lon
 from odc.shom import USER_AGENT
 
 ogr.UseExceptions()
 
-ASSET_SUFFIX = '.s101.000'
+ASSET_SUFFIX = '.s101.zip'
 FC_URL = (
     'https://raw.githubusercontent.com/S-100ExpertTeam/OpenS100/'
     'e1bcb069f7c1dce5a86e45d24aa0381e94e4edda/ProgramData/FC/S-101_FC.xml'
@@ -55,10 +63,18 @@ PRODUCER_AGENCY = 0
 LANGUAGE = 'eng'
 # Scale denominator of a 256 px Web Mercator tile at zoom 0 on the equator (0.28 mm pixel).
 ZOOM0_SCALE_DENOMINATOR = 559082264.0287178
-# S-101 display scales (DCEG 2.0, clause 2.2.3) nearest the unit's zoom range, z17 to z9.
-MAXIMUM_DISPLAY_SCALE = 4000
-OPTIMUM_DISPLAY_SCALE = 22000
-MINIMUM_DISPLAY_SCALE = 1500000
+# The detail cells' tiles, and the last zoom the overview cell stands for.
+DETAIL_ZOOM = 12
+OVERVIEW_MAX_ZOOM = DETAIL_ZOOM
+# S-101 display scales (DCEG 2.0, clause 2.2.3) as (minimum, optimum, maximum):
+# the overview from z9 to z12, the detail cells from there to z17. At 1:90 000
+# (between z12 and z13) a plotter changes from the one to the others.
+OVERVIEW_SCALES = (1_500_000, 180_000, 90_000)
+DETAIL_SCALES = (90_000, 22_000, 4_000)
+SCALE_ATTRIBUTES = ('minimumDisplayScale', 'optimumDisplayScale', 'maximumDisplayScale')
+# Douglas-Peucker tolerance for the overview's other lines and areas: about a
+# third of a pixel at 1:90 000.
+OVERVIEW_TOLERANCE = 0.8 * GRID_STEP
 LOCAL_DATUM = 24
 VERTICAL_DATUM_NAMES = {
     1: 'meanLowWaterSprings',
@@ -76,9 +92,60 @@ def asset_name(unit_id, version):
     return f'{unit_id}.{version}{ASSET_SUFFIX}'
 
 
-def dataset_name(unit_id):
-    """S-101 datasets are named 101, a four-character producer code, then free text."""
-    return f'101ODCX{unit_id.upper()}.000'
+@dataclass(frozen=True)
+class CellTile:
+    """The Web-Mercator tile a cell covers, and the display scales it is for."""
+
+    z: int
+    x: int
+    y: int
+
+    @property
+    def scales(self):
+        return OVERVIEW_SCALES if self.z == UNIT_ZOOM else DETAIL_SCALES
+
+    @property
+    def bounds(self):
+        """(minlon, minlat, maxlon, maxlat)."""
+        return (
+            tile_lon(self.x, self.z),
+            tile_lat(self.y + 1, self.z),
+            tile_lon(self.x + 1, self.z),
+            tile_lat(self.y, self.z),
+        )
+
+    @property
+    def dataset(self):
+        """S-101 datasets are named 101, a four-character producer code, then free text."""
+        return f'101ODCXZ{self.z}-{self.x}-{self.y}.000'
+
+    def owns(self, lon, lat):
+        """Points inside the tile; each point on the earth has one owner (as Unit.owns)."""
+        minlon, minlat, maxlon, maxlat = self.bounds
+        return minlon <= lon < maxlon and minlat < lat <= maxlat
+
+    def identifier(self, rcid):
+        """A feature's FIDN and FIDS, unique among all cells: the tile's row and the record
+        in FIDN, its column in FIDS, with the top bit telling detail cells from overviews."""
+        return self.y << RCID_BITS | rcid, self.x | (DETAIL_FLAG if self.z == DETAIL_ZOOM else 0)
+
+    @classmethod
+    def parse(cls, dataset):
+        z, x, y = dataset[len('101ODCXZ') : -len('.000')].split('-')
+        return cls(int(z), int(x), int(y))
+
+
+def overview_tile(unit):
+    return CellTile(UNIT_ZOOM, unit.x, unit.y)
+
+
+def detail_tiles(unit):
+    shift = DETAIL_ZOOM - UNIT_ZOOM
+    return [
+        CellTile(DETAIL_ZOOM, (unit.x << shift) + dx, (unit.y << shift) + dy)
+        for dy in range(1 << shift)
+        for dx in range(1 << shift)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -239,9 +306,9 @@ FIELD_TREE = [
 DS, CS, PT, MP, CU, CC, SU, FT_RECORD = 10, 15, 110, 115, 120, 125, 130, 100
 INSERT = 1
 NULL_SCALE = 0xFFFFFFFF
-# A feature's identifier is unique among all units: the unit's row and the record in
-# FIDN, its column in FIDS (z9 rows and columns take 9 bits).
-RCID_BITS = 23
+# Record bits of FIDN, under the tile's row (12 bits at z12).
+RCID_BITS = 20
+DETAIL_FLAG = 0x8000
 
 
 def u8(v):
@@ -667,9 +734,9 @@ GEOMETRY_TYPES = {
 class Cell:
     """The records of one S-101 cell, built feature by feature."""
 
-    def __init__(self, mapper, unit, vertical_datum):
+    def __init__(self, mapper, tile, vertical_datum):
         self.mapper = mapper
-        self.unit = unit
+        self.tile = tile
         self.vertical_datum = vertical_datum
         self.points = {}  # (y, x) -> rcid, isolated points
         self.nodes = {}  # (y, x) -> rcid, curve ends
@@ -813,9 +880,10 @@ class Cell:
         if len(self.features) >= 1 << RCID_BITS:
             raise ValueError(f'{len(self.features)} features do not fit the feature identifiers')
         for rcid, (code, attrs, spatial) in enumerate(self.features, 1):
+            fidn, fids = self.tile.identifier(rcid)
             fs = [
                 ('FRID', u8(FT_RECORD) + u32(rcid) + u16(self.code('FTCS', code)) + u16(1) + u8(INSERT)),
-                ('FOID', u16(PRODUCER_AGENCY) + u32(self.unit.y << RCID_BITS | rcid) + u16(self.unit.x)),
+                ('FOID', u16(PRODUCER_AGENCY) + u32(fidn) + u16(fids)),
             ]
             rows = self.attr_rows(attrs)
             if rows:
@@ -850,7 +918,7 @@ class Cell:
                 + text('INT.IHO.S-101.2.0')
                 + text('2.0')
                 + text('1')
-                + text(dataset_name(self.unit.id))
+                + text(self.tile.dataset)
                 + text(title)
                 + issued.strftime('%Y%m%d').encode('ascii')
                 + text('EN')
@@ -993,16 +1061,73 @@ def merge_reefs(pieces):
     return out
 
 
-def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, issued=None):
-    mapper = Mapper(catalogue)
-    cell = Cell(mapper, unit, vertical_datum)
-    minlon, minlat, maxlon, maxlat = unit.bounds
-    box = ogr.CreateGeometryFromWkt(
+@dataclass
+class Shape:
+    """A line or area feature, cut to the unit and on the cells' precision."""
+
+    layer: str
+    code: str
+    attrs: list
+    geom: object
+    kind: str
+    smin: int | None
+    minzoom: int | None
+    # A merged reef too large for one surface record falls back to its pieces.
+    pieces: list = field(default_factory=list)
+
+
+@dataclass
+class Spot:
+    code: str
+    attrs: list
+    lon: float
+    lat: float
+    smin: int | None
+    minzoom: int | None
+
+
+@dataclass
+class Content:
+    """A unit's features, ready to be cut into cells."""
+
+    mapper: Mapper
+    shapes: list = field(default_factory=list)
+    spots: list = field(default_factory=list)
+    # (attributes, scale minimum, minzoom, lon, lat, depth in CMF_Z units)
+    soundings: list = field(default_factory=list)
+    # The skin of the earth as build_unit wrote it, (layer, properties, geometry), for the overview.
+    skin: list = field(default_factory=list)
+    contour_depths: set = field(default_factory=set)
+    skipped: dict = field(default_factory=dict)
+
+
+def box_polygon(minlon, minlat, maxlon, maxlat):
+    return ogr.CreateGeometryFromWkt(
         f'POLYGON(({minlon!r} {minlat!r},{maxlon!r} {minlat!r},{maxlon!r} {maxlat!r},'
         f'{minlon!r} {maxlat!r},{minlon!r} {minlat!r}))'
     )
-    latitude = max(abs(minlat), abs(maxlat))
+
+
+def cut(geom, box):
+    """The geometry inside the box, on the cells' integer coordinates, or None."""
+    geom = geom.Intersection(box)
+    if geom is not None and not geom.IsEmpty():
+        # Snapping can make a valid ring touch itself.
+        geom = geom.SetPrecision(1 / CMF_XY)
+    return None if geom is None or geom.IsEmpty() else geom
+
+
+def read_unit(geojson_dir, unit, catalogue):
+    """The unit's S-57 layers as S-101 features, cut to the unit."""
+    mapper = Mapper(catalogue)
+    content = Content(mapper)
+    box = box_polygon(*unit.bounds)
+    latitude = max(abs(unit.bounds[1]), abs(unit.bounds[3]))
     depth_areas = DepthAreas()
+    skipped = content.skipped
+
+    def skip(name):
+        skipped[name] = skipped.get(name, 0) + 1
 
     def danger_depths(code, props, geom):
         binds = catalogue.features[code]['binds']
@@ -1017,35 +1142,15 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
             out.append(Attr('defaultClearanceDepth', number_text(default_clearance_depth(props, shallowest))))
         return out
 
-    def add_parts(code, attrs, geom, kind, smin):
-        added = True
-        if kind == 'surface':
-            # A merged reef's union puts vertices off the cell's grid; rounding them alone can make it invalid.
-            geom = geom.SetPrecision(1 / CMF_XY)
-        for part in parts(geom, kind):
-            if kind == 'curve':
-                spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
-            else:
-                spatial = cell.surface(part)
-                spatial = [spatial] if spatial else None
-            if spatial:
-                cell.add(code, attrs, spatial, smin)
-            else:
-                added = False
-        return added
-
-    def add_danger(code, props, geom, kind, smin):
+    def danger(name, code, props, geom, kind, smin, minzoom):
         attrs = mapper.attributes(code, props) + danger_depths(code, props, geom)
-        return add_parts(code, attrs, geom, kind, smin)
+        return Shape(name, code, attrs, geom, kind, smin, minzoom)
 
     dangers = []
     reef_pieces = {}
-
     topmarks = {}
     lights = {}
     points = []
-    soundings = {}
-    skipped = {}
     for name, props, geometry, minzoom in read_layers(geojson_dir):
         kind = GEOMETRY_TYPES.get(geometry['type'])
         if kind is None:
@@ -1064,97 +1169,266 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
                 depth = props.get('DEPTH', props.get('VALSOU'))
                 if depth is not None and 'Sounding' in catalogue.features:
                     attrs = mapper.attributes('Sounding', props)
-                    key = (tuple(a.key() for a in attrs), smin)
-                    y, x = to_int(lon, lat)
-                    soundings.setdefault(key, (attrs, smin, []))[2].append((y, x, round(float(depth) * CMF_Z)))
+                    content.soundings.append((attrs, smin, minzoom, lon, lat, round(float(depth) * CMF_Z)))
             else:
-                points.append((name, props, lon, lat, smin))
+                points.append((name, props, lon, lat, smin, minzoom))
             continue
+        if name == 'DEPCNT' and props.get('VALDCO') is not None:
+            content.contour_depths.add(float(props['VALDCO']))
         code = mapper.feature_type(name, props, kind)
         if code is None:
-            skipped[name] = skipped.get(name, 0) + 1
+            skip(name)
             continue
         try:
-            geom = ogr_geometry(geometry).Intersection(box)
+            raw = ogr_geometry(geometry)
+            geom = cut(raw, box)
         except RuntimeError:
             # GEOS refuses a few rings MakeValid leaves; the MBTiles keeps them.
-            skipped[name] = skipped.get(name, 0) + 1
+            skip(name)
             continue
-        if geom is not None and not geom.IsEmpty():
-            # On the cell's integer coordinates; snapping can make a valid ring touch itself.
-            geom = geom.SetPrecision(1 / CMF_XY)
-        if geom is None or geom.IsEmpty():
+        if geom is None:
             continue
+        if kind == 'surface' and name in s101_overview.SKIN_LAYERS:
+            content.skin.append((name, props, raw))
         if name in ('DEPARE', 'DRGARE') and props.get('DRVAL1') is not None:
             depth_areas.add(geom, props['DRVAL1'])
         if is_reef(name, props, kind):
-            reef_pieces.setdefault((code, smin), []).append((geom, props))
+            reef_pieces.setdefault((code, smin, minzoom), []).append((geom, props))
             continue
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.
-            dangers.append((code, props, geom, kind, smin))
+            dangers.append((name, code, props, geom, kind, smin, minzoom))
             continue
-        add_parts(code, mapper.attributes(code, props), geom, kind, smin)
-    for code, props, geom, kind, smin in dangers:
-        add_danger(code, props, geom, kind, smin)
-    for (code, smin), pieces in reef_pieces.items():
+        content.shapes.append(Shape(name, code, mapper.attributes(code, props), geom, kind, smin, minzoom))
+    for args in dangers:
+        content.shapes.append(danger(*args))
+    for (code, smin, minzoom), pieces in reef_pieces.items():
         for reef, props, members in merge_reefs(pieces):
-            # A reef too large for one surface record keeps its pieces.
-            if not add_danger(code, props, reef, 'surface', smin):
-                for geom, piece_props in members:
-                    add_danger(code, piece_props, geom, 'surface', smin)
-    for name, props, lon, lat, smin in points:
+            shape = danger('OBSTRN', code, props, reef, 'surface', smin, minzoom)
+            shape.pieces = [danger('OBSTRN', code, p, g, 'surface', smin, minzoom) for g, p in members]
+            content.shapes.append(shape)
+    for name, props, lon, lat, smin, minzoom in points:
         code = mapper.feature_type(name, props, 'point')
         if code is None:
-            skipped[name] = skipped.get(name, 0) + 1
+            skip(name)
             continue
         attrs = mapper.attributes(code, props)
         at = to_int(lon, lat)
         if code == 'LightSectored' and at in lights:
             # S-57 has one light per sector; S-101 one light with all its sectors.
-            lights[at][0].extend(a for a in attrs if a.code == 'sectorCharacteristics')
+            lights[at].attrs.extend(a for a in attrs if a.code == 'sectorCharacteristics')
             continue
         if name in TOPMARK_CARRIERS and at in topmarks and 'topmark' in catalogue.features[code]['binds']:
             attrs.append(topmarks[at])
         if code in DANGERS:
             attrs.extend(danger_depths(code, props, ogr.CreateGeometryFromWkt(f'POINT ({lon!r} {lat!r})')))
+        spot = Spot(code, attrs, lon, lat, smin, minzoom)
         if code == 'LightSectored':
-            # Added once all its sectors are in.
-            lights[at] = (attrs, lon, lat, smin)
+            # Its sectors still to come go into the same light.
+            lights[at] = spot
+        content.spots.append(spot)
+    return content
+
+
+def shown_in_overview(minzoom):
+    return minzoom is None or minzoom <= OVERVIEW_MAX_ZOOM
+
+
+def overview(content, unit):
+    """The unit's content for its overview cell: what the tiles show up to
+    OVERVIEW_MAX_ZOOM, with generalised areas and contours."""
+    mapper = content.mapper
+    out = Content(mapper, skipped=content.skipped)
+    box = box_polygon(*unit.bounds)
+
+    def simplified(shape):
+        geom = cut(shape.geom.SimplifyPreserveTopology(OVERVIEW_TOLERANCE), box)
+        return geom and Shape(
+            shape.layer,
+            shape.code,
+            shape.attrs,
+            geom,
+            shape.kind,
+            shape.smin,
+            shape.minzoom,
+            [p for p in map(simplified, shape.pieces) if p],
+        )
+
+    for shape in content.shapes:
+        replaced = shape.layer == 'DEPCNT' or (shape.kind == 'surface' and shape.layer in s101_overview.SKIN_LAYERS)
+        if not replaced and shown_in_overview(shape.minzoom):
+            kept = simplified(shape)
+            if kept:
+                out.shapes.append(kept)
+    areas, contours = s101_overview.generalise(content.skin, unit.build_box, content.contour_depths)
+    for layer, props, geom in areas:
+        code = mapper.feature_type(layer, props, 'surface')
+        geom = cut(geom, box)
+        if code and geom:
+            out.shapes.append(Shape(layer, code, mapper.attributes(code, props), geom, 'surface', None, None))
+    contour_code = mapper.feature_type('DEPCNT', {}, 'curve')
+    for depth, line in contours:
+        geom = cut(line, box)
+        if contour_code and geom:
+            attrs = mapper.attributes(contour_code, {'VALDCO': depth})
+            out.shapes.append(Shape('DEPCNT', contour_code, attrs, geom, 'curve', None, None))
+    out.spots = [s for s in content.spots if shown_in_overview(s.minzoom)]
+    out.soundings = [s for s in content.soundings if shown_in_overview(s[2])]
+    return out
+
+
+def has_water(content, tile):
+    box = box_polygon(*tile.bounds)
+    minlon, minlat, maxlon, maxlat = tile.bounds
+    for shape in content.shapes:
+        if shape.kind != 'surface' or shape.layer not in ('DEPARE', 'DRGARE', 'UNSARE'):
             continue
-        cell.add(code, attrs, [cell.point(lon, lat)], smin)
-    for attrs, lon, lat, smin in lights.values():
-        cell.add('LightSectored', attrs, [cell.point(lon, lat)], smin)
+        x0, x1, y0, y1 = shape.geom.GetEnvelope()
+        if x0 < maxlon and minlon < x1 and y0 < maxlat and minlat < y1:
+            inside = shape.geom.Intersection(box)
+            if inside is not None and inside.GetDimension() == 2:
+                return True
+    return False
+
+
+def write_cell(content, tile, out, vertical_datum, attribution, issued=None):
+    """Encode the content inside the tile as the tile's S-101 cell."""
+    cell = Cell(content.mapper, tile, vertical_datum)
+    minlon, minlat, maxlon, maxlat = tile.bounds
+    box = box_polygon(*tile.bounds)
+
+    def inside(geom):
+        x0, x1, y0, y1 = geom.GetEnvelope()
+        if x1 < minlon or maxlon < x0 or y1 < minlat or maxlat < y0:
+            return None
+        if minlon <= x0 and x1 <= maxlon and minlat <= y0 and y1 <= maxlat:
+            return geom
+        return cut(geom, box)
+
+    def add(shape):
+        geom = inside(shape.geom)
+        if geom is None:
+            return True
+        added = True
+        if shape.kind == 'surface':
+            # A merged reef's union puts vertices off the cell's grid; rounding them alone can make it invalid.
+            geom = geom.SetPrecision(1 / CMF_XY)
+        for part in parts(geom, shape.kind):
+            if shape.kind == 'curve':
+                spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
+            else:
+                spatial = cell.surface(part)
+                spatial = [spatial] if spatial else None
+            if spatial:
+                cell.add(shape.code, shape.attrs, spatial, shape.smin)
+            else:
+                added = False
+        return added
+
+    for shape in content.shapes:
+        if not add(shape):
+            for piece in shape.pieces:
+                add(piece)
+    for spot in content.spots:
+        if tile.owns(spot.lon, spot.lat):
+            cell.add(spot.code, spot.attrs, [cell.point(spot.lon, spot.lat)], spot.smin)
+    soundings = {}
+    for attrs, smin, _, lon, lat, depth in content.soundings:
+        if tile.owns(lon, lat):
+            y, x = to_int(lon, lat)
+            key = (tuple(a.key() for a in attrs), smin)
+            soundings.setdefault(key, (attrs, smin, []))[2].append((y, x, depth))
     for attrs, smin, coords in soundings.values():
         for ref in cell.multipoints(coords):
             cell.add('Sounding', attrs, [ref], smin)
-    add_meta_features(cell, box, vertical_datum, attribution)
-    title = f'Open Data Charts {unit.id} (not for navigation)'
+    add_meta_features(cell, box, tile.scales, vertical_datum, attribution)
+    title = f'Open Data Charts z{tile.z}-{tile.x}-{tile.y} (not for navigation)'
     records = cell.records(title, issued or date.today())
     tmp = out + '.tmp'
     with open(tmp, 'wb') as fh:
         for record in records:
             fh.write(record)
     os.replace(tmp, out)
-    return {'features': len(cell.features), 'skipped': skipped}
+    return len(cell.features)
 
 
-def add_meta_features(cell, box, vertical_datum, attribution):
+def by_tile(items, positions, tiles):
+    """The items each tile owns; an item in no tile of `tiles` is in none."""
+    out = {tile: [] for tile in tiles}
+    if not items:
+        return out
+    at = {(tile.x, tile.y): tile for tile in tiles}
+    lon, lat = np.array(positions, np.float64).T
+    px, py = mercator_pixel(lon, lat, DETAIL_ZOOM)
+    for item, x, y, lo, la in zip(items, (px // 256).astype(int), (py // 256).astype(int), lon, lat, strict=True):
+        # Rounding at a tile's edge may put the pixel in the neighbour of the tile that owns it.
+        for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
+            tile = at.get((x + dx, y + dy))
+            if tile is not None and tile.owns(lo, la):
+                out[tile].append(item)
+                break
+    return out
+
+
+def write_cells(geojson_dir, out, unit, vertical_datum, attribution, catalogue, issued=None):
+    """The unit's overview cell and its detail cells, in one zip at `out`."""
+    issued = issued or date.today()
+    content = read_unit(geojson_dir, unit, catalogue)
+    cells = [(overview_tile(unit), overview(content, unit))]
+    tiles = [tile for tile in detail_tiles(unit) if has_water(content, tile)]
+    spots = by_tile(content.spots, [(s.lon, s.lat) for s in content.spots], tiles)
+    soundings = by_tile(content.soundings, [(s[3], s[4]) for s in content.soundings], tiles)
+    for tile in tiles:
+        cells.append((tile, Content(content.mapper, content.shapes, spots[tile], soundings[tile])))
+    summary = []
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_zip = out + '.tmp'
+        with zipfile.ZipFile(tmp_zip, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for tile, cell_content in cells:
+                path = os.path.join(tmp, tile.dataset)
+                features = write_cell(cell_content, tile, path, vertical_datum, attribution, issued)
+                info = zipfile.ZipInfo(tile.dataset, (issued.year, issued.month, issued.day, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with open(path, 'rb') as fh:
+                    archive.writestr(info, fh.read())
+                summary.append({'dataset': tile.dataset, 'features': features, 'bytes': os.path.getsize(path)})
+                os.remove(path)
+        os.replace(tmp_zip, out)
+    return {'cells': summary, 'skipped': content.skipped}
+
+
+def cell_entries(path):
+    """The index entries of the cells in a unit's zip: each dataset's name,
+    tile bounds, display scales, size and SHA-256."""
+    entries = []
+    with zipfile.ZipFile(path) as archive:
+        for info in archive.infolist():
+            tile = CellTile.parse(info.filename)
+            minimum, optimum, maximum = tile.scales
+            entries.append(
+                {
+                    'dataset': info.filename,
+                    'bbox': [round(v, 6) for v in tile.bounds],
+                    'minimumDisplayScale': minimum,
+                    'optimumDisplayScale': optimum,
+                    'maximumDisplayScale': maximum,
+                    'size': info.file_size,
+                    'sha256': hashlib.sha256(archive.read(info)).hexdigest(),
+                }
+            )
+    return entries
+
+
+def add_meta_features(cell, box, scales, vertical_datum, attribution):
     datum = vertical_datum if vertical_datum in VERTICAL_DATUM_NAMES else LOCAL_DATUM
-    polygon = box.GetGeometryRef(0) if ogr.GT_Flatten(box.GetGeometryType()) != ogr.wkbPolygon else box
     information = Attr(
         'information', subs=[Attr('language', LANGUAGE), Attr('text', f'{NOT_FOR_NAVIGATION} {attribution}'.strip())]
     )
-    surface = cell.surface(polygon)
+    surface = cell.surface(box)
     for code, attrs in (
         (
             'DataCoverage',
-            [
-                Attr('maximumDisplayScale', str(MAXIMUM_DISPLAY_SCALE)),
-                Attr('minimumDisplayScale', str(MINIMUM_DISPLAY_SCALE)),
-                Attr('optimumDisplayScale', str(OPTIMUM_DISPLAY_SCALE)),
-                information,
-            ],
+            [*(Attr(name, str(value)) for name, value in zip(SCALE_ATTRIBUTES, scales, strict=True)), information],
         ),
         ('SoundingDatum', [Attr('verticalDatum', str(datum))]),
         ('VerticalDatumOfData', [Attr('verticalDatum', str(datum))]),
@@ -1166,8 +1440,10 @@ def add_meta_features(cell, box, vertical_datum, attribution):
 def main():
     geojson_dir, out, unit_id, vertical_datum, attribution = sys.argv[1:6]
     datum = None if vertical_datum == '-' else int(vertical_datum)
-    summary = write_cell(geojson_dir, out, Unit.parse(unit_id), datum, attribution, Catalogue(catalogue_path()))
-    print(f'{unit_id}: {summary["features"]} S-101 features; left out: {summary["skipped"] or "none"}')
+    summary = write_cells(geojson_dir, out, Unit.parse(unit_id), datum, attribution, Catalogue(catalogue_path()))
+    for cell in summary['cells']:
+        print(f'{unit_id}: {cell["dataset"]} {cell["features"]} S-101 features, {cell["bytes"]} bytes')
+    print(f'{unit_id}: left out: {summary["skipped"] or "none"}')
 
 
 if __name__ == '__main__':

@@ -177,11 +177,18 @@ the index and the docs say so.
 - `odc/hillshade.py`: the unit's terrain shading from the Copernicus DEM, a
   second, raster MBTiles (z9 to z12, WebP) shaded per zoom on the global
   Web-Mercator pixel grid.
-- `odc/s101.py`: the unit as an S-101 ENC cell (ISO 8211), written from
+- `odc/s101.py`: the unit as S-101 ENC cells (ISO 8211) in one zip: an
+  overview cell over the z9 tile (1:1 500 000 to 1:90 000) and a detail
+  cell per z12 tile with water in it (1:90 000 to 1:4 000), written from
   `build_unit`'s S-57 layers with the S-101 feature catalogue 2.0, which it
   downloads pinned by hash and never ships (IHO material). A unit build
   fails when it cannot have the catalogue: a unit published without its
-  cell would keep that version, and so lack the cell, until it next changes.
+  cells would keep that version, and so lack them, until it next changes.
+- `odc/s101_overview.py`: the overview cell's depth, unsurveyed and land
+  areas, burnt onto the chart grid, generalised so water only ever reads
+  shallower (a deep pocket takes a shallower neighbour's depth, narrow gaps
+  between shoals close), simplified as one coverage, with the contours
+  taken from its edges.
 - `odc/s101_catalogue.py`: fetches that catalogue once per build job before
   its units are built, asking OpenS100 again when the connection drops, else
   taking the copy it keeps in the draft release `inputs-s101-fc` (not

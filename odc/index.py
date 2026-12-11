@@ -119,14 +119,14 @@ def unit_entry(region, unit_id, version, built_dir, today):
             'minzoom': hillshade.MINZOOM,
             'maxzoom': hillshade.MAXZOOM,
         }
-    cell = s101.asset_name(unit_id, version)
-    cell_path = os.path.join(built_dir, cell)
-    if os.path.exists(cell_path):
+    cells = s101.asset_name(unit_id, version)
+    cells_path = os.path.join(built_dir, cells)
+    if os.path.exists(cells_path):
         entry['s101'] = {
-            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{cell}',
-            'size': os.path.getsize(cell_path),
-            'sha256': sha256_of(cell_path),
-            'dataset': s101.dataset_name(unit_id),
+            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{cells}',
+            'size': os.path.getsize(cells_path),
+            'sha256': sha256_of(cells_path),
+            'cells': s101.cell_entries(cells_path),
         }
     surface = s102.asset_name(unit_id, version)
     surface_path = os.path.join(built_dir, surface)
