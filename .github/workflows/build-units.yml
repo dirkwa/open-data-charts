@@ -315,5 +315,5 @@ jobs:
       # seconds from now, before Pages serves this one.
       - name: Wait until Pages serves the new index
         # A hard bound: the step holds the shared concurrency group.
-        timeout-minutes: 12
+        timeout-minutes: 10
         run: bash .github/scripts/wait-served-index.sh "$(sha256sum pages/open-data-index.json | cut -c1-64)"
