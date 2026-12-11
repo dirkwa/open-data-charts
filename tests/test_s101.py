@@ -439,9 +439,15 @@ def test_a_ring_split_into_several_curves_is_one_composite_curve(tmp_path, monke
     path.write_bytes(b''.join(cell.records('composite', date(2026, 1, 1))))
     recs = [dict(r) for r in records(path)]
     (composite,) = [r for r in recs if 'CCID' in r]
-    assert len(composite['CUCO']) == 6 * len(curves) + 1  # with the field terminator
+    cuco = composite['CUCO']
+    assert len(cuco) == 6 * len(curves) + 1  # with the field terminator
+    components = [struct.unpack('<BIB', cuco[i : i + 6]) for i in range(0, len(cuco) - 1, 6)]
+    assert components == [(s101.CU, c, 1) for c in cell.composites[outer[1] - 1]]
     (surface,) = [r for r in recs if 'SRID' in r]
-    assert len(surface['RIAS']) == 2 * 8 + 1
+    rias = surface['RIAS']
+    assert len(rias) == 2 * 8 + 1
+    rings = [struct.unpack('<BIBBB', rias[i : i + 8]) for i in range(0, len(rias) - 1, 8)]
+    assert rings == [(s101.CC, outer[1], 1, 1, s101.INSERT), (s101.CU, inner[1], 1, 2, s101.INSERT)]
 
 
 def test_a_danger_without_a_sounding_gets_s52s_depth():
