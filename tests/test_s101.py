@@ -679,3 +679,25 @@ def test_cells_meeting_only_at_a_corner_are_made_shallower_until_none_are():
     assert not (((a == d) & (b != a) & (c != a)) | ((b == c) & (a != b) & (d != b))).any()
     # Classes rise with depth here: nothing got deeper.
     assert (classes <= before).all()
+
+
+def test_a_line_on_the_edge_between_two_tiles_gives_both_a_detail_cell():
+    from types import SimpleNamespace
+
+    from osgeo import ogr
+
+    west, east = s101.CellTile(12, 3940, 2306), s101.CellTile(12, 3941, 2306)
+    edge = west.bounds[2]
+    _, minlat, _, maxlat = west.bounds
+    line = ogr.CreateGeometryFromWkt(f'LINESTRING ({edge} {minlat + 0.001}, {edge} {maxlat - 0.001})')
+    cable = SimpleNamespace(layer='CBLSUB', geom=line)
+    content = SimpleNamespace(spots=[], shapes=[cable])
+    assert s101.has_content(content, west)
+    assert s101.has_content(content, east)
+
+    lon0, _, lon1, _ = east.bounds
+    touching = ogr.CreateGeometryFromWkt(
+        f'POLYGON (({lon0} {minlat}, {lon1} {minlat}, {lon1} {maxlat}, {lon0} {maxlat}, {lon0} {minlat}))'
+    )
+    content = SimpleNamespace(spots=[], shapes=[SimpleNamespace(layer='DEPARE', geom=touching)])
+    assert not s101.has_content(content, west)

@@ -1289,7 +1289,7 @@ def has_content(content, tile):
         if shape.layer == 'LNDARE':
             continue
         x0, x1, y0, y1 = shape.geom.GetEnvelope()
-        if x0 < maxlon and minlon < x1 and y0 < maxlat and minlat < y1:
+        if x0 <= maxlon and minlon <= x1 and y0 <= maxlat and minlat <= y1:
             inside = shape.geom.Intersection(box)
             if inside is not None and not inside.IsEmpty() and inside.GetDimension() >= shape.geom.GetDimension():
                 return True
