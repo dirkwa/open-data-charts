@@ -27,6 +27,10 @@ SOURCE_IDS = ('LNAM', 'RCID', 'OBJL', 'PRIM')
 # A depth pocket smaller than this many grid cells (about 4 ha, 2 mm square at
 # 1:90 000) is not shown on its own.
 POCKET_CELLS = 256
+# Nor wider or taller than this many grid cells. With its neighbours, such a
+# pocket near the unit lies well inside the build box's margin (UNIT_MARGIN_CELLS),
+# so every build box that holds its cells sees all of it and decides alike.
+POCKET_SPAN_CELLS = 24
 # Deeper water narrower than twice this many grid cells between shallower
 # areas (about 55 m, half a millimetre at 1:90 000) is not shown.
 SHOAL_GAP_CELLS = 2
@@ -102,9 +106,17 @@ def polygonize(classes, box):
     ds = raster(box, classes)
     band = ds.GetRasterBand(1)
     out = gdal.GetDriverByName('MEM').CreateVector('')
-    layer = out.CreateLayer('coverage', wgs84(), ogr.wkbPolygon)
+    layer = out.CreateLayer('coverage', wgs84(), ogr.wkbUnknown)
     layer.CreateField(ogr.FieldDefn('class', ogr.OFTInteger))
     gdal.Polygonize(band, band, layer, 0, ['8CONNECTED=8'])
+    # Cells meeting at a corner give rings that touch themselves there, which the
+    # coverage simplification cannot always take; split at that corner, the
+    # coverage keeps every edge.
+    for feat in layer:
+        geom = feat.GetGeometryRef()
+        if not geom.IsValid():
+            feat.SetGeometry(geom.MakeValid())
+            layer.SetFeature(feat)
     return out
 
 
@@ -142,12 +154,17 @@ def join_shoals(classes, keys):
 
 
 def fill_pockets(classes, keys, box):
-    """Give each depth pocket smaller than POCKET_CELLS the depth of its deepest
-    shallower neighbour. A shoal, shallower than all around it, always stays,
-    however small: the overview never shows water deeper than it is."""
+    """Give each depth pocket smaller than POCKET_CELLS (and at most
+    POCKET_SPAN_CELLS across) the depth of its deepest shallower neighbour. A
+    shoal, shallower than all around it, always stays, however small: the overview
+    never shows water deeper than it is. Each pocket is judged on the depths as
+    burnt, never on another pocket's filling, and one the box edge cuts is kept,
+    so the result does not depend on where the box ends."""
     depths = [None] + [drval1(key) for key in keys]
     x0, _, _, y0, _, _ = box.geotransform
-    filled = 0
+    span = POCKET_SPAN_CELLS * GRID_STEP
+    original = classes.copy()
+    fills = []
     coverage = polygonize(classes, box)
     for feat in coverage.GetLayer(0):
         value = feat.GetField('class')
@@ -155,11 +172,15 @@ def fill_pockets(classes, keys, box):
         if depths[value] is None or geom.GetArea() >= POCKET_CELLS * GRID_STEP**2:
             continue
         minx, maxx, miny, maxy = geom.GetEnvelope()
-        c0 = max(0, round((minx - x0) / GRID_STEP) - 1)
-        r0 = max(0, round((y0 - maxy) / GRID_STEP) - 1)
-        c1 = min(box.ncols, round((maxx - x0) / GRID_STEP) + 1)
-        r1 = min(box.nrows, round((y0 - miny) / GRID_STEP) + 1)
-        window = classes[r0:r1, c0:c1]
+        if maxx - minx > span or maxy - miny > span:
+            continue
+        c0 = round((minx - x0) / GRID_STEP) - 1
+        r0 = round((y0 - maxy) / GRID_STEP) - 1
+        c1 = round((maxx - x0) / GRID_STEP) + 1
+        r1 = round((y0 - miny) / GRID_STEP) + 1
+        if c0 < 0 or r0 < 0 or c1 > box.ncols or r1 > box.nrows:
+            continue
+        window = original[r0:r1, c0:c1]
         mask_ds = raster(
             box,
             dtype=gdal.GDT_Byte,
@@ -172,9 +193,49 @@ def fill_pockets(classes, keys, box):
         around = {int(v) for v in np.unique(window[dilate(own) & ~own])}
         shallower = [v for v in around if depths[v] is not None and depths[v] < depths[value]]
         if shallower:
-            window[own] = max(shallower, key=lambda v: depths[v])
-            filled += 1
-    return filled
+            fills.append((r0, c0, own, max(shallower, key=lambda v: depths[v])))
+    for r0, c0, own, value in fills:
+        classes[r0 : r0 + own.shape[0], c0 : c0 + own.shape[1]][own] = value
+    return len(fills)
+
+
+def remove_pinches(classes, keys):
+    """Where two cells of a class meet only at a corner, make the deepest cells
+    of that 2 x 2 block as shallow as its shallowest, until no such corner is
+    left: such a corner makes a ring touch itself, which a valid surface and
+    the coverage simplification cannot have. Water only ever reads shallower;
+    land and unsurveyed areas count as shallowest. Returns the passes taken."""
+    depths = [drval1(key) for key in keys]
+    order = sorted(range(len(keys)), key=lambda i: (depths[i] is not None, depths[i] or 0, i))
+    rank = np.empty(len(keys) + 1, dtype=np.int32)
+    rank[0] = -1
+    rank[[i + 1 for i in order]] = np.arange(len(keys), dtype=np.int32)
+    value_of = np.empty(len(keys), dtype=classes.dtype)
+    value_of[rank[1:]] = np.arange(1, len(keys) + 1, dtype=classes.dtype)
+    ranks = rank[classes]
+    passes = 0
+    while True:
+        a, b, c, d = ranks[:-1, :-1], ranks[:-1, 1:], ranks[1:, :-1], ranks[1:, 1:]
+        pinch = ((a == d) & (b != a) & (c != a)) | ((b == c) & (a != b) & (d != b))
+        pinch &= (a >= 0) & (b >= 0) & (c >= 0) & (d >= 0)
+        if not pinch.any():
+            break
+        low = np.minimum(np.minimum(a, b), np.minimum(c, d))
+        high = np.maximum(np.maximum(a, b), np.maximum(c, d))
+        out = ranks.copy()
+        for corner, rows, cols in (
+            (a, slice(None, -1), slice(None, -1)),
+            (b, slice(None, -1), slice(1, None)),
+            (c, slice(1, None), slice(None, -1)),
+            (d, slice(1, None), slice(1, None)),
+        ):
+            lowered = np.where(pinch & (corner == high), low, ranks[rows, cols])
+            out[rows, cols] = np.minimum(out[rows, cols], lowered)
+        ranks = out
+        passes += 1
+    nodata = ranks < 0
+    classes[...] = np.where(nodata, 0, value_of[np.maximum(ranks, 0)])
+    return passes
 
 
 def simplify(coverage):
@@ -275,6 +336,7 @@ def generalise(skin, box, contour_depths):
     classes, keys = burn(skin, box)
     join_shoals(classes, keys)
     fill_pockets(classes, keys, box)
+    remove_pinches(classes, keys)
     simplified = simplify(polygonize(classes, box))
     areas = []
     for feat in simplified.GetLayer(0):

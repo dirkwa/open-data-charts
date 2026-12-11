@@ -635,3 +635,47 @@ def test_the_overview_generalises_so_water_only_reads_shallower():
     depths = sorted({depth for depth, _ in contours})
     assert depths == [5.0, 10.0, 20.0]
     assert all(s101_overview.metres(line) >= s101_overview.MIN_CONTOUR_METRES for _, line in contours)
+
+
+def test_a_pocket_is_filled_alike_in_every_box_that_holds_it():
+    band = {10: {'DRVAL1': 10, 'DRVAL2': 20}, 20: {'DRVAL1': 20, 'DRVAL2': 30}}
+    areas = {
+        'pocket': (20, cells_polygon(100, 100, 105, 105)),
+        # Small inside this box, but going on beyond its edge.
+        'cut': (20, cells_polygon(0, 100, 5, 105)),
+        # Small, but too long to be sure every box holds all of it.
+        'long': (20, cells_polygon(100, 150, 100 + s101_overview.POCKET_SPAN_CELLS + 1, 156)),
+    }
+    rest = cells_polygon(0, 0, 200, 200)
+    for _, geom in areas.values():
+        rest = rest.Difference(geom)
+    skin = [('DEPARE', {'LNAM': name, **band[depth]}, geom) for name, (depth, geom) in areas.items()]
+    skin.append(('DEPARE', {'LNAM': 'rest', **band[10]}, rest))
+    out, _ = s101_overview.generalise(skin, BOX, set())
+
+    deep = [geom for _, props, geom in out if props['DRVAL1'] == 20]
+    assert len(deep) == 2
+    assert not any(geom.Intersects(areas['pocket'][1].Centroid()) for geom in deep)
+    assert any(geom.Intersects(areas['cut'][1].Centroid()) for geom in deep)
+    assert any(geom.Intersects(areas['long'][1].Centroid()) for geom in deep)
+
+
+def test_cells_meeting_only_at_a_corner_are_made_shallower_until_none_are():
+    import numpy as np
+
+    keys = [('DEPARE', (('DRVAL1', d),)) for d in (5.0, 10.0, 20.0)]
+    before = np.array(
+        [
+            [2, 3, 2, 2],
+            [3, 2, 2, 2],
+            [2, 1, 3, 2],
+            [2, 3, 1, 2],
+        ],
+        dtype=np.uint16,
+    )
+    classes = before.copy()
+    assert s101_overview.remove_pinches(classes, keys) > 0
+    a, b, c, d = classes[:-1, :-1], classes[:-1, 1:], classes[1:, :-1], classes[1:, 1:]
+    assert not (((a == d) & (b != a) & (c != a)) | ((b == c) & (a != b) & (d != b))).any()
+    # Classes rise with depth here: nothing got deeper.
+    assert (classes <= before).all()

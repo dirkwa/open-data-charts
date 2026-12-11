@@ -1283,7 +1283,7 @@ def has_content(content, tile):
     box = box_polygon(*tile.bounds)
     minlon, minlat, maxlon, maxlat = tile.bounds
     for spot in content.spots:
-        if minlon <= spot.lon < maxlon and minlat <= spot.lat < maxlat:
+        if tile.owns(spot.lon, spot.lat):
             return True
     for shape in content.shapes:
         if shape.layer == 'LNDARE':
