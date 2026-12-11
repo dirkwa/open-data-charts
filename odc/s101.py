@@ -340,10 +340,10 @@ DANGERS = {'Wreck', 'Obstruction', 'UnderwaterAwashRock'}
 def default_clearance_depth(props, surrounding):
     """The depth S-52's DEPVAL02 and OBSTRN04 give a danger with no sounding, which S-101
     expects the producer to state: the portrayal rules stop on a danger without either."""
-    watlev = props.get('WATLEV')
-    if surrounding is not None and watlev == 3 and props.get('EXPSOU') in (1, 3):
+    watlev = _int(props.get('WATLEV'))
+    if surrounding is not None and watlev == 3 and _int(props.get('EXPSOU')) in (1, 3):
         return surrounding
-    if props.get('CATOBS') == 6 or watlev == 3:
+    if _int(props.get('CATOBS')) == 6 or watlev == 3:
         return 0.01
     if watlev == 5:
         return 0
@@ -721,10 +721,12 @@ class Cell:
             # a ring is stored in that direction, so its curves are all used forwards.
             if (signed_area(coords) < 0) != exterior:
                 coords = coords[::-1]
-            rings.extend((rcid, 1, 1 if exterior else 2) for rcid in self.curve(coords))
-        if len(rings) > MAX_RING_CURVES:
+            rings.append((coords, exterior))
+        step = MAX_CURVE_POINTS - 1
+        if sum(math.ceil((len(coords) - 1) / step) for coords, _ in rings) > MAX_RING_CURVES:
             return None
-        self.surfaces.append(rings)
+        refs = [(rcid, 1, 1 if exterior else 2) for coords, exterior in rings for rcid in self.curve(coords)]
+        self.surfaces.append(refs)
         return (SU, len(self.surfaces), 1)
 
     def multipoints(self, coords):
@@ -908,13 +910,65 @@ class DepthAreas:
         self.areas.append((geom.GetEnvelope(), geom, drval1))
 
     def under(self, danger):
-        """The minimum depths of the depth and dredged areas the danger lies in or touches."""
+        """The minimum depths of the depth and dredged areas the danger lies in. An
+        area danger lies in those it overlaps: one it only touches is beside it."""
         x0, x1, y0, y1 = danger.GetEnvelope()
+        area = danger.GetDimension() == 2
         return [
             drval1
             for (minx, maxx, miny, maxy), geom, drval1 in self.areas
-            if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and geom.Intersects(danger)
+            if minx <= x1
+            and x0 <= maxx
+            and miny <= y1
+            and y0 <= maxy
+            and geom.Intersects(danger)
+            and (not area or geom.Intersection(danger).GetArea() > 0)
         ]
+
+
+NATSUR_CORAL = '14'
+# Drying beats always under water: a merged reef keeps its most dangerous level.
+REEF_WATLEV_ORDER = (4, 3)
+
+
+def is_reef(name, props, kind):
+    return name == 'OBSTRN' and kind == 'surface' and NATSUR_CORAL in s57_list(props.get('NATSUR'))
+
+
+def merge_reefs(pieces):
+    """One danger per reef, with the pieces it was joined from. The reef maps' reefs come cut where the depths show
+    water over them, and S-101 marks each piece in water deeper than the safety
+    contour as an isolated danger: thousands of symbols where a few hundred
+    reefs lie. The pieces of a reef are joined, nothing is left out."""
+    # Clipping can split a piece; each part belongs to the reef it lies in.
+    pieces = [(part.Clone(), props) for geom, props in pieces for part in parts(geom, 'surface')]
+    if not pieces:
+        return []
+    union = ogr.Geometry(ogr.wkbMultiPolygon)
+    for geom, _ in pieces:
+        union.AddGeometry(geom)
+    union = union.UnionCascaded()
+    envelopes = [(geom.GetEnvelope(), geom, props) for geom, props in pieces]
+    out = []
+    for reef in parts(union, 'surface'):
+        x0, x1, y0, y1 = reef.GetEnvelope()
+        members = [
+            (geom, props)
+            for (minx, maxx, miny, maxy), geom, props in envelopes
+            if minx <= x1
+            and x0 <= maxx
+            and miny <= y1
+            and y0 <= maxy
+            and geom.Intersects(reef)
+            and geom.Intersection(reef).GetArea() > 0
+        ]
+        levels = {_int(props.get('WATLEV')) for _, props in members}
+        watlev = next((w for w in REEF_WATLEV_ORDER if w in levels), None)
+        props = dict(max(members, key=lambda m: m[0].GetArea())[1])
+        if watlev:
+            props['WATLEV'] = watlev
+        out.append((reef.Clone(), props, members))
+    return out
 
 
 def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, issued=None):
@@ -942,6 +996,7 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
         return out
 
     def add_parts(code, attrs, geom, kind, smin):
+        added = True
         for part in parts(geom, kind):
             if kind == 'curve':
                 spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
@@ -950,8 +1005,16 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
                 spatial = [spatial] if spatial else None
             if spatial:
                 cell.add(code, attrs, spatial, smin)
+            else:
+                added = False
+        return added
+
+    def add_danger(code, props, geom, kind, smin):
+        attrs = mapper.attributes(code, props) + danger_depths(code, props, geom)
+        return add_parts(code, attrs, geom, kind, smin)
 
     dangers = []
+    reef_pieces = {}
 
     topmarks = {}
     lights = {}
@@ -999,14 +1062,22 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
             continue
         if name in ('DEPARE', 'DRGARE') and props.get('DRVAL1') is not None:
             depth_areas.add(geom, props['DRVAL1'])
+        if is_reef(name, props, kind):
+            reef_pieces.setdefault((code, smin), []).append((geom, props))
+            continue
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.
             dangers.append((code, props, geom, kind, smin))
             continue
         add_parts(code, mapper.attributes(code, props), geom, kind, smin)
     for code, props, geom, kind, smin in dangers:
-        attrs = mapper.attributes(code, props) + danger_depths(code, props, geom)
-        add_parts(code, attrs, geom, kind, smin)
+        add_danger(code, props, geom, kind, smin)
+    for (code, smin), pieces in reef_pieces.items():
+        for reef, props, members in merge_reefs(pieces):
+            # A reef too large for one surface record keeps its pieces.
+            if not add_danger(code, props, reef, 'surface', smin):
+                for geom, piece_props in members:
+                    add_danger(code, piece_props, geom, 'surface', smin)
     for name, props, lon, lat, smin in points:
         code = mapper.feature_type(name, props, 'point')
         if code is None:
