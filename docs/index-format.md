@@ -201,7 +201,9 @@ take it for a cell, and `s101` is no longer written. Two kinds of cell, told apa
   of one depth or shallower close, and a shoal stays however small. The
   areas are then simplified together, which moves their edges by up to
   about 20 m either way. Its depth contours are the edges between those
-  areas, without pieces shorter than 250 m.
+  areas, without pieces shorter than 250 m; a contour is measured before
+  it is cut at the unit's edge, so a piece there can be shorter, and
+  neighbouring units' pieces join up.
 - a **detail** cell over each z12 tile of the unit with more than land in
   it (water, or features on land such as buildings and landmarks),
   `101ODCXZ12-<x>-<y>.000`, shown from 1:90 000 to 1:4 000 (about zoom 13
