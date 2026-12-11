@@ -100,7 +100,7 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
         "minzoom": 9,
         "maxzoom": 12
       },
-      "s101": {                               // optional, see S-101 cells
+      "s101Cells": {                          // optional, see S-101 cells
         "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia-3/z9-492-288.3f9a0c1d2e4b5a67.s101.zip",
         "size": 10640651,
         "sha256": "…",
@@ -185,23 +185,27 @@ transparent. The file shares the unit's `version` and is replaced with it.
 
 ## S-101 cells
 
-A unit may carry `s101` (units built before it, or whose cells are missing, have none, so consumers must not require it): the same chart as IHO S-101 2.0 ENC datasets
+A unit may carry `s101Cells` (units built before it, or whose cells are missing, have none, so consumers must not require it): the same chart as IHO S-101 2.0 ENC datasets
 (ISO 8211, S-100 Part 10a), in one zip at `url` that holds each cell under
-its `dataset` name. Two kinds of cell, told apart by their display scales:
+its `dataset` name. Earlier indexes listed a single cell per unit as `s101`;
+the zip has a key of its own so that a consumer of those indexes does not
+take it for a cell, and `s101` is no longer written. Two kinds of cell, told apart by their display scales:
 
 - one **overview** cell over the unit's z9 tile, `101ODCXZ9-<x>-<y>.000`,
   shown from 1:1 500 000 to 1:90 000 (about zoom 9 to 12). It holds what
   the tiles show up to zoom 12, generalised for that scale: soundings at the
   density of zoom 12, other lines and areas simplified, and its depth,
   dredged, unsurveyed and land areas redrawn from the chart grid, where
-  water only ever reads shallower: a depth pocket under about 4 ha takes
+  water is only ever made shallower: a depth pocket under about 4 ha takes
   the depth of a shallower neighbour, gaps under about 55 m between areas
-  of one depth or shallower close, and a shoal area under about 750 m² (a
-  speck at that scale) takes the depth around it. Its depth contours are
-  the edges between those areas, without pieces shorter than 250 m.
-- a **detail** cell over each z12 tile of the unit with water in it,
+  of one depth or shallower close, and a shoal stays however small. The
+  areas are then simplified together, which moves their edges by up to
+  about 20 m either way. Its depth contours are the edges between those
+  areas, without pieces shorter than 250 m.
+- a **detail** cell over each z12 tile of the unit with more than land in
+  it (water, or features on land such as buildings and landmarks),
   `101ODCXZ12-<x>-<y>.000`, shown from 1:90 000 to 1:4 000 (about zoom 13
-  to 17), in full detail. A tile of land alone has none; the overview
+  to 17), in full detail. A tile of bare land has none; the overview
   stands for it.
 
 A plotter portrays the cells of the scale it shows, over the area it shows,

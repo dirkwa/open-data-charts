@@ -122,7 +122,7 @@ def unit_entry(region, unit_id, version, built_dir, today):
     cells = s101.asset_name(unit_id, version)
     cells_path = os.path.join(built_dir, cells)
     if os.path.exists(cells_path):
-        entry['s101'] = {
+        entry['s101Cells'] = {
             'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{cells}',
             'size': os.path.getsize(cells_path),
             'sha256': sha256_of(cells_path),
@@ -148,7 +148,8 @@ def owned_assets(index):
         for url in (
             unit['url'],
             unit.get('hillshade', {}).get('url'),
-            unit.get('s101', {}).get('url'),
+            unit.get('s101', {}).get('url'),  # the one cell indexes before s101Cells listed
+            unit.get('s101Cells', {}).get('url'),
             unit.get('s102', {}).get('url'),
         ):
             if url:

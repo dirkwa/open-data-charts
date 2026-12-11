@@ -103,9 +103,9 @@
             "maxzoom": { "type": "integer" }
           }
         },
-        "s101": {
+        "s101Cells": {
           "type": "object",
-          "description": "The unit as S-101 2.0 ENC datasets (ISO 8211) in one zip: an overview cell over the unit and detail cells over the z12 tiles with water; absent for units built without S-101 cells",
+          "description": "The unit as S-101 2.0 ENC datasets (ISO 8211) in one zip: an overview cell over the unit and detail cells over the z12 tiles with more than land; absent for units built without S-101 cells",
           "required": ["url", "size", "sha256", "cells"],
           "properties": {
             "url": { "type": "string", "format": "uri", "description": "The zip holding every cell, each under its dataset name" },

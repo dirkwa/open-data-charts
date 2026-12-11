@@ -1,7 +1,7 @@
 """Each built unit as IHO S-101 ENC cells (ISO/IEC 8211, S-100 Part 10a),
 from the S-57 layers odc.build_unit wrote for it, in one zip: an overview
 cell over the unit's z9 tile for 1:1 500 000 to 1:90 000, generalised
-(odc.s101_overview), and a detail cell for each z12 tile with water in it
+(odc.s101_overview), and a detail cell for each z12 tile with more than land in it
 for 1:90 000 to 1:4 000, in full detail. A plotter portrays only the cells
 of the scale it shows, each small enough to portray on a boat's computer.
 
@@ -1186,10 +1186,11 @@ def read_unit(geojson_dir, unit, catalogue):
             # GEOS refuses a few rings MakeValid leaves; the MBTiles keeps them.
             skip(name)
             continue
-        if geom is None:
-            continue
+        # The overview is generalised over the unit's build box, so it needs the skin beyond the unit too.
         if kind == 'surface' and name in s101_overview.SKIN_LAYERS:
             content.skin.append((name, props, raw))
+        if geom is None:
+            continue
         if name in ('DEPARE', 'DRGARE') and props.get('DRVAL1') is not None:
             depth_areas.add(geom, props['DRVAL1'])
         if is_reef(name, props, kind):
@@ -1277,16 +1278,20 @@ def overview(content, unit):
     return out
 
 
-def has_water(content, tile):
+def has_content(content, tile):
+    """Whether the tile has more than land in it: water, or a feature on land the overview shows coarser."""
     box = box_polygon(*tile.bounds)
     minlon, minlat, maxlon, maxlat = tile.bounds
+    for spot in content.spots:
+        if minlon <= spot.lon < maxlon and minlat <= spot.lat < maxlat:
+            return True
     for shape in content.shapes:
-        if shape.kind != 'surface' or shape.layer not in ('DEPARE', 'DRGARE', 'UNSARE'):
+        if shape.layer == 'LNDARE':
             continue
         x0, x1, y0, y1 = shape.geom.GetEnvelope()
         if x0 < maxlon and minlon < x1 and y0 < maxlat and minlat < y1:
             inside = shape.geom.Intersection(box)
-            if inside is not None and inside.GetDimension() == 2:
+            if inside is not None and not inside.IsEmpty() and inside.GetDimension() >= shape.geom.GetDimension():
                 return True
     return False
 
@@ -1375,7 +1380,7 @@ def write_cells(geojson_dir, out, unit, vertical_datum, attribution, catalogue, 
     issued = issued or date.today()
     content = read_unit(geojson_dir, unit, catalogue)
     cells = [(overview_tile(unit), overview(content, unit))]
-    tiles = [tile for tile in detail_tiles(unit) if has_water(content, tile)]
+    tiles = [tile for tile in detail_tiles(unit) if has_content(content, tile)]
     spots = by_tile(content.spots, [(s.lon, s.lat) for s in content.spots], tiles)
     soundings = by_tile(content.soundings, [(s[3], s[4]) for s in content.soundings], tiles)
     for tile in tiles:

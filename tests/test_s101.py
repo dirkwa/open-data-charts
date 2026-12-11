@@ -471,8 +471,11 @@ def test_a_danger_without_a_sounding_gets_s52s_depth():
 def test_the_index_owns_a_units_s101_cell():
     from odc.index import owned_assets
 
-    index = {'units': [{'region': 'r', 'url': 'x/a.mbtiles', 's101': {'url': 'x/a.v.s101.000'}}]}
-    assert owned_assets(index)['a.v.s101.000'] == 'r'
+    index = {'units': [{'region': 'r', 'url': 'x/a.mbtiles', 's101Cells': {'url': 'x/a.v.s101.zip'}}]}
+    assert owned_assets(index)['a.v.s101.zip'] == 'r'
+    # A served index from before s101Cells still owns its single cell until it is retired.
+    index = {'units': [{'region': 'r', 'url': 'x/a.mbtiles', 's101': {'url': 'x/a.u.s101.000'}}]}
+    assert owned_assets(index)['a.u.s101.000'] == 'r'
 
 
 def test_a_stale_cached_catalogue_is_fetched_again(tmp_path, monkeypatch):
@@ -505,10 +508,10 @@ def test_a_stale_cached_catalogue_is_fetched_again(tmp_path, monkeypatch):
     assert len(requests) == 1
 
 
-def test_a_unit_becomes_an_overview_cell_and_detail_cells_where_there_is_water(tmp_path):
+def test_a_unit_becomes_an_overview_cell_and_detail_cells_where_there_is_more_than_land(tmp_path):
     fc = catalogue(tmp_path)
     unit = Unit.parse('z9-492-288')
-    water, land = s101.detail_tiles(unit)[:2]
+    water, land, bare = s101.detail_tiles(unit)[:3]
 
     def inside(tile):
         w, s, e, n = tile.bounds
@@ -523,7 +526,7 @@ def test_a_unit_becomes_an_overview_cell_and_detail_cells_where_there_is_water(t
         {
             'DEPARE': [polygon(inside(water), {'DRVAL1': 10, 'DRVAL2': 20})],
             'DEPCNT': [],
-            'LNDARE': [polygon(inside(land), {})],
+            'LNDARE': [polygon(inside(land), {}), polygon(inside(bare), {})],
             'BUISGL': [dict(polygon(inside(land), {}), tippecanoe={'minzoom': 15})],
             'BOYLAT': [point(cx, cy, {'CATLAM': 1})],
             'SOUNDG': [point(cx, cy + 0.001, {'DEPTH': 12}, 12), point(cx, cy - 0.001, {'DEPTH': 14}, 14)],
@@ -535,20 +538,22 @@ def test_a_unit_becomes_an_overview_cell_and_detail_cells_where_there_is_water(t
         names = archive.namelist()
         for name in names:
             (tmp_path / name).write_bytes(archive.read(name))
-    # The land tile has no detail cell: the overview stands for it.
-    assert names == [s101.overview_tile(unit).dataset, water.dataset]
-    overview, detail = (features(tmp_path / name) for name in names)
+    # The tile of bare land has no detail cell: the overview stands for it.
+    assert names == [s101.overview_tile(unit).dataset, water.dataset, land.dataset]
+    overview, detail, built = (features(tmp_path / name) for name in names)
 
     def codes(feats):
         return sorted(code for code, _, _ in feats)
 
     assert 'Building' in codes(features_of_unit(tmp_path, unit, fc))
     assert 'Building' not in codes(overview)
+    assert 'Building' in codes(built) and 'LandArea' in codes(built)
     assert codes(overview).count('Sounding') == 1
     assert codes(detail).count('Sounding') == 2
     assert 'LateralBuoy' in codes(overview) and 'LateralBuoy' in codes(detail)
     assert 'LandArea' in codes(overview) and 'LandArea' not in codes(detail)
-    assert len({foid for _, _, foid in overview + detail}) == len(overview) + len(detail)
+    every = overview + detail + built
+    assert len({foid for _, _, foid in every}) == len(every)
 
     def scales(feats):
         coverage = next(rows for code, rows, _ in feats if code == 'DataCoverage')
@@ -619,8 +624,8 @@ def test_the_overview_generalises_so_water_only_reads_shallower():
 
     # The pocket takes the depth around it, the deep area stays.
     assert count(20) == 1
-    # The shoal stays, the speck goes.
-    assert count(2) == 1
+    # The shoal stays, and so does a speck of a shoal.
+    assert count(2) == 2
     # The two shoals are one area.
     assert count(5) == 1
     assert all('LNAM' not in props for _, props, _ in out)

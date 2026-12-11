@@ -27,9 +27,6 @@ SOURCE_IDS = ('LNAM', 'RCID', 'OBJL', 'PRIM')
 # A depth pocket smaller than this many grid cells (about 4 ha, 2 mm square at
 # 1:90 000) is not shown on its own.
 POCKET_CELLS = 256
-# A shoal area smaller than this many grid cells (about 750 m2, under a third
-# of a millimetre at 1:90 000) is a speck nothing would show.
-SPECK_CELLS = 4
 # Deeper water narrower than twice this many grid cells between shallower
 # areas (about 55 m, half a millimetre at 1:90 000) is not shown.
 SHOAL_GAP_CELLS = 2
@@ -146,9 +143,8 @@ def join_shoals(classes, keys):
 
 def fill_pockets(classes, keys, box):
     """Give each depth pocket smaller than POCKET_CELLS the depth of its deepest
-    shallower neighbour. A shoal, shallower than all around it, stays unless it
-    is a speck too small to see in the overview; it then takes the depth of its
-    shallowest deeper neighbour, and the detail cells keep it."""
+    shallower neighbour. A shoal, shallower than all around it, always stays,
+    however small: the overview never shows water deeper than it is."""
     depths = [None] + [drval1(key) for key in keys]
     x0, _, _, y0, _, _ = box.geotransform
     filled = 0
@@ -175,12 +171,8 @@ def fill_pockets(classes, keys, box):
         own = mask_ds.GetRasterBand(1).ReadAsArray().astype(bool) & (window == value)
         around = {int(v) for v in np.unique(window[dilate(own) & ~own])}
         shallower = [v for v in around if depths[v] is not None and depths[v] < depths[value]]
-        deeper = [v for v in around if depths[v] is not None and depths[v] > depths[value]]
         if shallower:
             window[own] = max(shallower, key=lambda v: depths[v])
-            filled += 1
-        elif deeper and geom.GetArea() < SPECK_CELLS * GRID_STEP**2:
-            window[own] = min(deeper, key=lambda v: depths[v])
             filled += 1
     return filled
 

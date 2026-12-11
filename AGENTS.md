@@ -179,7 +179,7 @@ the index and the docs say so.
   Web-Mercator pixel grid.
 - `odc/s101.py`: the unit as S-101 ENC cells (ISO 8211) in one zip: an
   overview cell over the z9 tile (1:1 500 000 to 1:90 000) and a detail
-  cell per z12 tile with water in it (1:90 000 to 1:4 000), written from
+  cell per z12 tile with more than land in it (1:90 000 to 1:4 000), written from
   `build_unit`'s S-57 layers with the S-101 feature catalogue 2.0, which it
   downloads pinned by hash and never ships (IHO material). A unit build
   fails when it cannot have the catalogue: a unit published without its
