@@ -48,7 +48,8 @@ MAX_RECORD = 99_999
 SOUNDING_MAX_ZOOM = 15
 MAX_CURVE_POINTS = 10_000  # 8 bytes each in C2IL
 MAX_MULTIPOINT = 7_500  # 12 bytes each in C3IL
-MAX_RING_CURVES = 10_000  # 8 bytes each in RIAS
+MAX_RINGS = 10_000  # 8 bytes each in RIAS
+MAX_RING_CURVES = 10_000  # 6 bytes each in a composite curve's CUCO
 # Not an IHO producer: S-62 has no code for open data, and nothing reads it as one.
 PRODUCER_AGENCY = 0
 LANGUAGE = 'eng'
@@ -201,6 +202,8 @@ FIELD_DEFINITIONS = {
     'PTAS': ('2100;&   ', 'Point Association', '*RRNM!RRID!TOPI', '(b11,b14,b11)'),
     'SEGH': ('1100;&   ', 'Segment Header', 'INTP', '(b11)'),
     'C2IL': ('2100;&   ', '2-D Integer Coordinate List', '*YCOO!XCOO', '(2b24)'),
+    'CCID': ('1100;&   ', 'Composite Curve Record Identifier', 'RCNM!RCID!RVER!RUIN', '(b11,b14,b12,b11)'),
+    'CUCO': ('2100;&   ', 'Curve Component', '*RRNM!RRID!ORNT', '(b11,b14,b11)'),
     'SRID': ('1100;&   ', 'Surface Record Identifier', 'RCNM!RCID!RVER!RUIN', '(b11,b14,b12,b11)'),
     'RIAS': ('2100;&   ', 'Ring Association', '*RRNM!RRID!ORNT!USAG!RAUI', '(b11,b14,3b11)'),
     'FRID': ('1100;&   ', 'Feature Type Record Identifier', 'RCNM!RCID!NFTC!RVER!RUIN', '(b11,b14,2b12,b11)'),
@@ -225,6 +228,7 @@ FIELD_TREE = [
     ('CRID', 'PTAS'),
     ('CRID', 'SEGH'),
     ('SEGH', 'C2IL'),
+    ('CCID', 'CUCO'),
     ('SRID', 'RIAS'),
     ('FRID', 'FOID'),
     ('FRID', 'ATTR'),
@@ -232,7 +236,7 @@ FIELD_TREE = [
 ]
 
 # Record names (RCNM).
-DS, CS, PT, MP, CU, SU, FT_RECORD = 10, 15, 110, 115, 120, 130, 100
+DS, CS, PT, MP, CU, CC, SU, FT_RECORD = 10, 15, 110, 115, 120, 125, 130, 100
 INSERT = 1
 NULL_SCALE = 0xFFFFFFFF
 # A feature's identifier is unique among all units: the unit's row and the record in
@@ -672,6 +676,7 @@ class Cell:
         self.point_order = []
         self.multipoint_list = []
         self.curves = []
+        self.composites = []
         self.surfaces = []
         self.features = []
         self.codes = {'ATCS': {}, 'FTCS': {}}
@@ -723,11 +728,18 @@ class Cell:
                 coords = coords[::-1]
             rings.append((coords, exterior))
         step = MAX_CURVE_POINTS - 1
-        if sum(math.ceil((len(coords) - 1) / step) for coords, _ in rings) > MAX_RING_CURVES:
+        if len(rings) > MAX_RINGS or any(math.ceil((len(c) - 1) / step) > MAX_RING_CURVES for c, _ in rings):
             return None
-        refs = [(rcid, 1, 1 if exterior else 2) for coords, exterior in rings for rcid in self.curve(coords)]
-        self.surfaces.append(refs)
+        self.surfaces.append([(*self.ring(coords), 1, 1 if exterior else 2) for coords, exterior in rings])
         return (SU, len(self.surfaces), 1)
+
+    def ring(self, coords):
+        """A ring as one curve, or as a composite of the curves it is split into: each ring is one RIAS entry."""
+        rcids = self.curve(coords)
+        if len(rcids) == 1:
+            return CU, rcids[0]
+        self.composites.append(rcids)
+        return CC, len(self.composites)
 
     def multipoints(self, coords):
         """Soundings as multipoints of at most MAX_MULTIPOINT points each."""
@@ -781,11 +793,21 @@ class Cell:
                     ('C2IL', b''.join(i32(y) + i32(x) for y, x in coords)),
                 ]
             )
+        for rcid, curves in enumerate(self.composites, 1):
+            rec(
+                [
+                    ('CCID', u8(CC) + u32(rcid) + u16(1) + u8(INSERT)),
+                    ('CUCO', b''.join(u8(CU) + u32(c) + u8(1) for c in curves)),
+                ]
+            )
         for rcid, rings in enumerate(self.surfaces, 1):
             rec(
                 [
                     ('SRID', u8(SU) + u32(rcid) + u16(1) + u8(INSERT)),
-                    ('RIAS', b''.join(u8(CU) + u32(c) + u8(o) + u8(usage) + u8(INSERT) for c, o, usage in rings)),
+                    (
+                        'RIAS',
+                        b''.join(u8(rnm) + u32(rid) + u8(o) + u8(use) + u8(INSERT) for rnm, rid, o, use in rings),
+                    ),
                 ]
             )
         if len(self.features) >= 1 << RCID_BITS:
@@ -814,7 +836,7 @@ class Cell:
             len(self.point_order),
             len(self.multipoint_list),
             len(self.curves),
-            0,
+            len(self.composites),
             len(self.surfaces),
             len(self.features),
         )
@@ -997,6 +1019,9 @@ def write_cell(geojson_dir, out, unit, vertical_datum, attribution, catalogue, i
 
     def add_parts(code, attrs, geom, kind, smin):
         added = True
+        if kind == 'surface':
+            # A merged reef's union puts vertices off the cell's grid; rounding them alone can make it invalid.
+            geom = geom.SetPrecision(1 / CMF_XY)
         for part in parts(geom, kind):
             if kind == 'curve':
                 spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]

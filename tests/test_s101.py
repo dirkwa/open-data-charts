@@ -372,7 +372,7 @@ def test_reefs_meeting_at_a_corner_stay_apart_with_their_own_level(tmp_path):
 
 
 def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch):
-    monkeypatch.setattr(s101, 'MAX_RING_CURVES', 2)
+    monkeypatch.setattr(s101, 'MAX_RINGS', 2)
     size = 0.01
     pieces = [
         (reef_square(0, 0, size, hole=True), {'WATLEV': 3}),
@@ -411,9 +411,37 @@ def test_exterior_rings_are_stored_clockwise(tmp_path):
     cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), Unit.parse('z9-492-288'), None)
     anticlockwise = ogr.CreateGeometryFromWkt('POLYGON((0 0,1 0,1 1,0 1,0 0))')
     cell.surface(anticlockwise)
-    ((rcid, ornt, usage),) = cell.surfaces[0]
-    assert (ornt, usage) == (1, 1)
+    ((rrnm, rcid, ornt, usage),) = cell.surfaces[0]
+    assert (rrnm, ornt, usage) == (s101.CU, 1, 1)
     assert s101.signed_area(cell.curves[rcid - 1][1]) < 0
+
+
+def test_a_ring_split_into_several_curves_is_one_composite_curve(tmp_path, monkeypatch):
+    from osgeo import ogr
+
+    monkeypatch.setattr(s101, 'MAX_CURVE_POINTS', 6)
+    cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), Unit.parse('z9-492-288'), None)
+    exterior = [(x / 10, 0) for x in range(10)] + [(1, 1), (0, 1), (0, 0)]
+    hole = '(0.2 0.2,0.2 0.5,0.5 0.5,0.5 0.2,0.2 0.2)'
+    wkt = 'POLYGON((' + ','.join(f'{x} {y}' for x, y in exterior) + f'),{hole})'
+    cell.surface(ogr.CreateGeometryFromWkt(wkt))
+    (outer, inner) = cell.surfaces[0]
+    assert outer[0] == s101.CC and outer[2:] == (1, 1)
+    assert inner[0] == s101.CU and inner[2:] == (1, 2)
+    curves = [cell.curves[c - 1][1] for c in cell.composites[outer[1] - 1]]
+    assert len(curves) > 1
+    assert [c[-1] for c in curves[:-1]] == [c[0] for c in curves[1:]]
+    assert curves[0][0] == curves[-1][-1]
+    ring = [p for c in curves for p in c[:-1]] + [curves[-1][-1]]
+    assert s101.signed_area(ring) < 0
+    assert s101.signed_area(cell.curves[inner[1] - 1][1]) > 0
+    path = tmp_path / 'composite.000'
+    path.write_bytes(b''.join(cell.records('composite', date(2026, 1, 1))))
+    recs = [dict(r) for r in records(path)]
+    (composite,) = [r for r in recs if 'CCID' in r]
+    assert len(composite['CUCO']) == 6 * len(curves) + 1  # with the field terminator
+    (surface,) = [r for r in recs if 'SRID' in r]
+    assert len(surface['RIAS']) == 2 * 8 + 1
 
 
 def test_a_danger_without_a_sounding_gets_s52s_depth():
