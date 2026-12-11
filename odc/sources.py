@@ -2258,6 +2258,10 @@ def download_extract(alternatives, path, wait=OSM_RETRY_WAIT_S, downloaded=()):
     raise RuntimeError(f'no OSM extract could be downloaded from {alternatives}')
 
 
+# Below the size of any feature, so only a blank export is read through.
+EMPTY_EXPORT_MAX_BYTES = 16
+
+
 def export_filtered(extract, rules, target, tmp, areas_only=False):
     filtered = os.path.join(tmp, 'filtered.osm.pbf')
     subprocess.run(['osmium', 'tags-filter', '-O', '-o', filtered, extract, *rules], check=True)
@@ -2278,6 +2282,12 @@ def export_filtered(extract, rules, target, tmp, areas_only=False):
         ],
         check=True,
     )
+    # With nothing to export osmium still writes a newline, which a reader
+    # of one feature a line takes for a feature.
+    if os.path.getsize(target) <= EMPTY_EXPORT_MAX_BYTES:
+        with open(target, 'rb+') as fh:
+            if not fh.read().strip():
+                fh.truncate(0)
 
 
 def merge_extracts(parts, extract, tmp):
