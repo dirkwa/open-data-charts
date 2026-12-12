@@ -286,8 +286,8 @@ draws them as an S-102 chart: depth shades and its own safety contour. Put
 the surfaces in an exchange set under their `dataset` names, with their
 display scales. Units with depths from an official chart (any `chart`
 share) have none. Every grid's nodes are multiples of its spacing, so
-neighbouring surfaces share theirs (a detail surface reaches a node past its
-tile's edges, which its neighbour holds too, with the same depth). A
+neighbouring surfaces share theirs (a surface reaches a node past its
+edges, which its neighbour holds too, with the same depth). A
 region's datum is part of its units' version, so a new datum replaces the
 surfaces. The zip shares the unit's `version` and is replaced with it. Like
 the rest of the unit, they are not for navigation.

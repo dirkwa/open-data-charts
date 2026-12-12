@@ -57,10 +57,11 @@ def test_each_node_holds_the_shoalest_water_under_it_and_land_none(tmp_path):
     assert west / S102_STEP == pytest.approx(round(west / S102_STEP), abs=1e-6)
     assert north / S102_STEP == pytest.approx(round(north / S102_STEP), abs=1e-6)
     minx, miny, maxx, maxy = A.bounds
-    assert west <= minx < west + S102_STEP
-    assert north - S102_STEP < maxy <= north
-    assert west + ds.RasterXSize * S102_STEP >= maxx
-    assert north - ds.RasterYSize * S102_STEP <= miny
+    # One node past the unit's edges, which the neighbour holds too.
+    assert west + S102_STEP <= minx < west + 2 * S102_STEP
+    assert north - 2 * S102_STEP < maxy <= north - S102_STEP
+    assert west + (ds.RasterXSize - 1) * S102_STEP >= maxx
+    assert north - (ds.RasterYSize - 1) * S102_STEP <= miny
 
     def node(row, col):
         x = minx + (col + 0.5) * FINE
@@ -131,8 +132,9 @@ def test_a_detail_surface_covers_each_z12_tile_surveys_reach_on_the_chart_grid(t
     assert (west - gt[0]) / GRID_STEP == pytest.approx(round((west - gt[0]) / GRID_STEP), abs=1e-6)
     assert (gt[3] - north) / GRID_STEP == pytest.approx(round((gt[3] - north) / GRID_STEP), abs=1e-6)
     x, y = surveyed_tile
-    assert west <= tile_lon(x, S102_DETAIL_ZOOM) < west + GRID_STEP
-    assert north - GRID_STEP < tile_lat(y, S102_DETAIL_ZOOM) <= north
+    assert west + GRID_STEP <= tile_lon(x, S102_DETAIL_ZOOM) < west + 2 * GRID_STEP
+    assert north - 2 * GRID_STEP < tile_lat(y, S102_DETAIL_ZOOM) <= north - GRID_STEP
+    assert west + (ds.RasterXSize - 1) * GRID_STEP >= tile_lon(x + 1, S102_DETAIL_ZOOM)
     depth = ds.GetRasterBand(1).ReadAsArray()
     row = tr.start + 5 - round((gt[3] - north) / GRID_STEP)
     col = tc.start + 7 - round((west - gt[0]) / GRID_STEP)

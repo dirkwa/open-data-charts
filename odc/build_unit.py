@@ -610,13 +610,15 @@ def window(arr, gt, bounds):
 
 def write_s102_grid(src, bounds, step_deg, path):
     """The depths of `src` over the bounds on the global grid of `step_deg`,
-    each node the shoalest water under it: neighbours agree on their shared nodes."""
+    each node the shoalest water under it, reaching one node past the bounds:
+    neighbours then hold common nodes with the same depths, also where the
+    bounds fall on the grid."""
     minx, miny, maxx, maxy = bounds
     snap = 1e-9
-    west = math.floor(minx / step_deg + snap) * step_deg
-    south = math.floor(miny / step_deg + snap) * step_deg
-    east = math.ceil(maxx / step_deg - snap) * step_deg
-    north = math.ceil(maxy / step_deg - snap) * step_deg
+    west = (math.floor(minx / step_deg + snap) - 1) * step_deg
+    south = (math.floor(miny / step_deg + snap) - 1) * step_deg
+    east = (math.ceil(maxx / step_deg - snap) + 1) * step_deg
+    north = (math.ceil(maxy / step_deg - snap) + 1) * step_deg
     out = gdal.Warp(
         path,
         src,
