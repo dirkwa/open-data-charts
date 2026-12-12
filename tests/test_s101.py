@@ -409,12 +409,13 @@ def test_reefs_meeting_at_a_corner_stay_apart_with_their_own_level(tmp_path):
     assert clearances == ['-15', '0.01']
 
 
-def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch):
+@pytest.mark.parametrize('sounding', [{'VALSOU': 1.5}, {}], ids=['danger', 'depth area'])
+def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch, sounding):
     monkeypatch.setattr(s101, 'MAX_RINGS', 2)
     size = 0.01
     pieces = [
-        (reef_square(0, 0, size, hole=True), {'WATLEV': 3, 'VALSOU': 1.5}),
-        (reef_square(size, 0, size, hole=True), {'WATLEV': 3, 'VALSOU': 1.5}),
+        (reef_square(0, 0, size, hole=True), {'WATLEV': 3, **sounding}),
+        (reef_square(size, 0, size, hole=True), {'WATLEV': 3, **sounding}),
     ]
     assert len(reef_cell(tmp_path, pieces)) == 2
 

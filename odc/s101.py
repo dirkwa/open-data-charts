@@ -1290,11 +1290,12 @@ def read_unit(geojson_dir, unit, catalogue):
         # The overview is generalised over the unit's build box, so it needs the skin beyond the unit too.
         if kind == 'surface' and name in s101_overview.SKIN_LAYERS:
             content.skin.append((name, props, raw))
-        if geom is None:
-            continue
         if is_reef(name, props, kind):
-            # Judged whole, as every unit whose build box holds the reef sees it.
+            # Judged whole, as every unit whose build box holds the reef sees it, also
+            # with pieces beyond this unit.
             reef_pieces.setdefault((code, smin, minzoom), []).append((raw, props))
+            continue
+        if geom is None:
             continue
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.
@@ -1317,11 +1318,12 @@ def read_unit(geojson_dir, unit, catalogue):
                 content.skin.append(('DEPARE', depths, area))
                 geom = cut(area, box)
                 if geom is not None:
-                    reef_areas.append((geom, depths))
+                    reef_areas.append((geom, depths, (code, smin, minzoom, members)))
     land = [(shape.geom.GetEnvelope(), shape.geom) for shape, _ in skin if shape.layer == 'LNDARE']
     holes = []
     reefs = []
-    for geom, depths in reef_areas:
+    reef_origins = []
+    for geom, depths, origin in reef_areas:
         geom = carve(geom, land)
         if geom is not None:
             code = mapper.feature_type('DEPARE', depths, 'surface')
@@ -1329,6 +1331,7 @@ def read_unit(geojson_dir, unit, catalogue):
             content.shapes.append(shape)
             holes.append((geom.GetEnvelope(), geom))
             reefs.append((shape, depths['DRVAL1'], []))
+            reef_origins.append((shape, origin))
     for shape, drval1 in skin:
         if shape.layer != 'LNDARE':
             carved = carve(shape.geom, holes)
@@ -1343,6 +1346,11 @@ def read_unit(geojson_dir, unit, catalogue):
         if slivers:
             shape.geom = union([shape.geom, *slivers])
         depth_areas.add(shape.geom, drval1)
+    for shape, (code, smin, minzoom, members) in reef_origins:
+        # A reef area too large for one surface record falls back to the dangers it was
+        # made from, as the depth areas around it no longer cover it.
+        pieces = ((cut(g, box), p) for g, p in members)
+        shape.pieces = [danger('OBSTRN', code, p, g, 'surface', smin, minzoom) for g, p in pieces if g is not None]
     for args in dangers:
         content.shapes.append(danger(*args))
     for code, smin, minzoom, reef, props, members in reef_dangers:

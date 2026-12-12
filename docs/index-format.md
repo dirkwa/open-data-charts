@@ -234,9 +234,11 @@ from the unit's full-detail depth areas in both kinds of cell.
 The pieces of a coral reef (cut where the depths show water over it) are one
 reef in the cells, as S-101 marks each danger area in water deeper than the
 safety contour as an isolated danger; the MBTiles keep the pieces. A reef of
-2,500 m² or more with no sounding is a depth area, drying (-5 to 0 m) where
-it covers and uncovers and 0 to 2 m where it stays under water, cut out of
-the depth areas around it; a smaller one, or one with a sounding, is a
+2,500 m² or more with no sounding, whose every piece covers and uncovers or
+stays under water, is a depth area: drying (-5 to 0 m) where it covers and
+uncovers, 0 to 2 m where it stays under water, cut out of the depth areas
+around it, and its pieces as dangers where a cell cannot hold it as one
+surface. Any other reef, including one with a missing water level, is a
 danger, drying if any piece dries. `DataCoverage` covers the cell's tile, with the
 cell's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
 region's `vertical_datum` (local datum where it has none). Feature
