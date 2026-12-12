@@ -143,6 +143,42 @@ def test_a_detail_surface_covers_each_z12_tile_surveys_reach_on_the_chart_grid(t
     assert depth[row + 1, col] == 20.0
 
 
+def test_detail_surfaces_of_two_units_share_the_nodes_on_their_common_edge(tmp_path):
+    east_unit = Unit(A.x + 1, A.y)
+    edge = tile_lon(east_unit.x << (S102_DETAIL_ZOOM - 9), S102_DETAIL_ZOOM)
+    assert edge / GRID_STEP == pytest.approx(round(edge / GRID_STEP), abs=1e-6)  # on the chart grid
+    row = 3
+    west_tile = s102_detail_tiles(A)[row * 8 + 7]
+    east_tile = s102_detail_tiles(east_unit)[row * 8]
+    surfaces = []
+    for unit, tile in ((A, west_tile), (east_unit, east_tile)):
+        ncols, nrows, gt = chart_grid(unit.build_box.bbox)
+        # Every global chart cell has its own depth, the same in both units' build boxes.
+        cols = np.round((gt[0] - -180.0) / GRID_STEP).astype(np.int64) + np.arange(ncols)
+        rows = np.round((90.0 - gt[3]) / GRID_STEP).astype(np.int64) + np.arange(nrows)
+        z = -(1.0 + ((cols[None, :] * 7 + rows[:, None] * 3) % 200) / 10.0).astype(np.float32)
+        survey = np.zeros((nrows, ncols), dtype=bool)
+        survey[tile_cells(gt, *tile)] = True
+        path = str(tmp_path / f'{unit.id}.tif')
+        gdal.GetDriverByName('GTiff').CreateCopy(path, mem_raster(z, gt))
+        out = str(tmp_path / s102.grids_dir(unit.id, 'v1'))
+        write_s102_grids(path, np.zeros((nrows, ncols), dtype=bool), survey, unit, out)
+        ds = gdal.Open(os.path.join(out, s102.grid_file(S102_DETAIL_ZOOM, *tile)))
+        surfaces.append((ds.GetGeoTransform(), ds.GetRasterBand(1).ReadAsArray()))
+
+    (wgt, wdepth), (egt, edepth) = surfaces
+    w_lons = wgt[0] + (np.arange(wdepth.shape[1]) + 0.5) * GRID_STEP
+    e_lons = egt[0] + (np.arange(edepth.shape[1]) + 0.5) * GRID_STEP
+    common = [lon for lon in w_lons if np.isclose(e_lons, lon, rtol=0, atol=1e-9).any()]
+    assert len(common) == 2  # a node on each side of the edge
+    assert wgt[3] == pytest.approx(egt[3])
+    for lon in common:
+        wc = int(np.argmin(abs(w_lons - lon)))
+        ec = int(np.argmin(abs(e_lons - lon)))
+        np.testing.assert_array_equal(wdepth[:, wc], edepth[:, ec])
+        assert (wdepth[:, wc] != NODATA).all()
+
+
 def test_the_index_owns_a_units_s102_surfaces():
     unit = {
         'region': 'r',
