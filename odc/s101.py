@@ -58,6 +58,7 @@ MAX_CURVE_POINTS = 10_000  # 8 bytes each in C2IL
 MAX_MULTIPOINT = 7_500  # 12 bytes each in C3IL
 MAX_RINGS = 10_000  # 8 bytes each in RIAS
 NOTHING = ()  # a surface rounding left without area
+MAX_SURFACE_SPLITS = 12  # quarters of quarters: 4**12 pieces at most
 MAX_RING_CURVES = 10_000  # 6 bytes each in a composite curve's CUCO
 # Not an IHO producer: S-62 has no code for open data, and nothing reads it as one.
 PRODUCER_AGENCY = 0
@@ -1127,19 +1128,6 @@ def union(geoms):
     return rest.SetPrecision(1 / CMF_XY)
 
 
-class Deferred:
-    """A list made the first time it is read."""
-
-    def __init__(self, make):
-        self.make = make
-        self.items = None
-
-    def __iter__(self):
-        if self.items is None:
-            self.items = self.make()
-        return iter(self.items)
-
-
 def merge_reefs(pieces):
     """One danger per reef, with the pieces it was joined from. The reef maps' reefs come cut where the depths show
     water over them, and S-101 marks each piece in water deeper than the safety
@@ -1221,6 +1209,15 @@ def box_polygon(minlon, minlat, maxlon, maxlat):
         f'POLYGON(({minlon!r} {minlat!r},{maxlon!r} {minlat!r},{maxlon!r} {maxlat!r},'
         f'{minlon!r} {maxlat!r},{minlon!r} {minlat!r}))'
     )
+
+
+def quarters(polygon):
+    x0, x1, y0, y1 = polygon.GetEnvelope()
+    xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+    for a, b, c, d in ((x0, xm, y0, ym), (xm, x1, y0, ym), (x0, xm, ym, y1), (xm, x1, ym, y1)):
+        quarter = cut(polygon, ogr.CreateGeometryFromWkt(f'POLYGON (({a} {c}, {b} {c}, {b} {d}, {a} {d}, {a} {c}))'))
+        if quarter is not None:
+            yield quarter
 
 
 def cut(geom, box):
@@ -1334,12 +1331,11 @@ def read_unit(geojson_dir, unit, catalogue):
                 content.skin.append(('DEPARE', depths, area))
                 geom = cut(area, box)
                 if geom is not None:
-                    reef_areas.append((geom, depths, (code, smin, minzoom, members)))
+                    reef_areas.append((geom, depths))
     land = [(shape.geom.GetEnvelope(), shape.geom) for shape, _ in skin if shape.layer == 'LNDARE']
     holes = []
     reefs = []
-    reef_origins = []
-    for geom, depths, origin in reef_areas:
+    for geom, depths in reef_areas:
         geom = carve(geom, land)
         if geom is not None:
             code = mapper.feature_type('DEPARE', depths, 'surface')
@@ -1347,7 +1343,6 @@ def read_unit(geojson_dir, unit, catalogue):
             content.shapes.append(shape)
             holes.append((geom.GetEnvelope(), geom))
             reefs.append((shape, depths['DRVAL1'], []))
-            reef_origins.append((shape, origin))
     for shape, drval1 in skin:
         if shape.layer != 'LNDARE':
             carved = carve(shape.geom, holes)
@@ -1362,17 +1357,6 @@ def read_unit(geojson_dir, unit, catalogue):
         if slivers:
             shape.geom = union([shape.geom, *slivers])
         depth_areas.add(shape.geom, drval1)
-    for shape, (code, smin, minzoom, members) in reef_origins:
-        # A reef area too large for one surface record falls back to the dangers it was
-        # made from, as the depth areas around it no longer cover it.
-        # Made only for a cell that needs them: each asks the depth areas for its depths.
-        shape.pieces = Deferred(
-            lambda code=code, smin=smin, minzoom=minzoom, members=members: [
-                danger('OBSTRN', code, p, g, 'surface', smin, minzoom)
-                for g, p in ((cut(g, box), p) for g, p in members)
-                if g is not None
-            ]
-        )
     for args in dangers:
         content.shapes.append(danger(*args))
     for code, smin, minzoom, reef, props, members in reef_dangers:
@@ -1496,16 +1480,28 @@ def write_cell(content, tile, out, vertical_datum, attribution, issued=None):
         for part in parts(geom, shape.kind):
             if shape.kind == 'curve':
                 spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
-            else:
-                spatial = cell.surface(part)
-                if spatial is NOTHING:
-                    continue
-                spatial = [spatial] if spatial else None
-            if spatial:
                 cell.add(shape.code, shape.attrs, spatial, shape.smin)
+            elif shape.pieces:
+                spatial = cell.surface(part)
+                if spatial:
+                    cell.add(shape.code, shape.attrs, [spatial], shape.smin)
+                elif spatial is not NOTHING:
+                    added = False
             else:
-                added = False
+                add_surface(shape, part, 0)
         return added
+
+    def add_surface(shape, polygon, splits):
+        spatial = cell.surface(polygon)
+        if spatial:
+            cell.add(shape.code, shape.attrs, [spatial], shape.smin)
+        elif spatial is not NOTHING:
+            if splits == MAX_SURFACE_SPLITS:
+                raise ValueError(f'{shape.layer} too large for a surface record even in pieces')
+            # Too large for one record: in quarters it stays the same area, as features beside each other.
+            for quarter in quarters(polygon):
+                for part in parts(quarter, 'surface'):
+                    add_surface(shape, part, splits + 1)
 
     for shape in content.shapes:
         if not add(shape):

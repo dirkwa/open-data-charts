@@ -409,15 +409,39 @@ def test_reefs_meeting_at_a_corner_stay_apart_with_their_own_level(tmp_path):
     assert clearances == ['-15', '0.01']
 
 
-@pytest.mark.parametrize('sounding', [{'VALSOU': 1.5}, {}], ids=['danger', 'depth area'])
-def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch, sounding):
+def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch):
     monkeypatch.setattr(s101, 'MAX_RINGS', 2)
     size = 0.01
     pieces = [
-        (reef_square(0, 0, size, hole=True), {'WATLEV': 3, **sounding}),
-        (reef_square(size, 0, size, hole=True), {'WATLEV': 3, **sounding}),
+        (reef_square(0, 0, size, hole=True), {'WATLEV': 3, 'VALSOU': 1.5}),
+        (reef_square(size, 0, size, hole=True), {'WATLEV': 3, 'VALSOU': 1.5}),
     ]
     assert len(reef_cell(tmp_path, pieces)) == 2
+
+
+def surfaces_of(tmp_path, reefs):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    write_layers(tmp_path / 'gj', {'OBSTRN': [polygon(rings, {'NATSUR': '14', **props}) for rings, props in reefs]})
+    out = tmp_path / 'cell.000'
+    unit_cell(tmp_path / 'gj', out, unit, fc)
+    return [code for code, _, _ in features(out) if code in ('Obstruction', 'DepthArea')]
+
+
+def test_a_surface_too_large_for_one_record_is_written_in_quarters(tmp_path, monkeypatch):
+    monkeypatch.setattr(s101, 'MAX_RINGS', 1)
+    size = 0.01
+    # A reef depth area with holes, and a danger whose pieces have holes too: neither fits
+    # one record with a single ring, both are written whole in pieces beside each other.
+    codes = surfaces_of(
+        tmp_path,
+        [
+            (reef_square(0, 0, size, hole=True), {'WATLEV': 3}),
+            (reef_square(2 * size, 0, size, hole=True), {'WATLEV': 3, 'VALSOU': 1.5}),
+        ],
+    )
+    assert codes.count('DepthArea') >= 4
+    assert codes.count('Obstruction') >= 4
 
 
 def test_a_split_piece_belongs_to_each_reef_only_with_its_own_part():
