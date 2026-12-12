@@ -119,14 +119,14 @@ def unit_entry(region, unit_id, version, built_dir, today):
             'minzoom': hillshade.MINZOOM,
             'maxzoom': hillshade.MAXZOOM,
         }
-    cell = s101.asset_name(unit_id, version)
-    cell_path = os.path.join(built_dir, cell)
-    if os.path.exists(cell_path):
-        entry['s101'] = {
-            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{cell}',
-            'size': os.path.getsize(cell_path),
-            'sha256': sha256_of(cell_path),
-            'dataset': s101.dataset_name(unit_id),
+    cells = s101.asset_name(unit_id, version)
+    cells_path = os.path.join(built_dir, cells)
+    if os.path.exists(cells_path):
+        entry['s101Cells'] = {
+            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{cells}',
+            'size': os.path.getsize(cells_path),
+            'sha256': sha256_of(cells_path),
+            'cells': s101.cell_entries(cells_path),
         }
     surface = s102.asset_name(unit_id, version)
     surface_path = os.path.join(built_dir, surface)
@@ -148,7 +148,8 @@ def owned_assets(index):
         for url in (
             unit['url'],
             unit.get('hillshade', {}).get('url'),
-            unit.get('s101', {}).get('url'),
+            unit.get('s101', {}).get('url'),  # the one cell indexes before s101Cells listed
+            unit.get('s101Cells', {}).get('url'),
             unit.get('s102', {}).get('url'),
         ):
             if url:

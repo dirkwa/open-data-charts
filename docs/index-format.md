@@ -100,11 +100,30 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
         "minzoom": 9,
         "maxzoom": 12
       },
-      "s101": {                               // optional, see S-101 cells
-        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia-3/z9-492-288.3f9a0c1d2e4b5a67.s101.000",
-        "size": 2097152,
+      "s101Cells": {                          // optional, see S-101 cells
+        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia-3/z9-492-288.3f9a0c1d2e4b5a67.s101.zip",
+        "size": 10640651,
         "sha256": "…",
-        "dataset": "101ODCXZ9-492-288.000"
+        "cells": [
+          {
+            "dataset": "101ODCXZ9-492-288.000",
+            "bbox": [165.9375, -22.593726, 166.640625, -21.943046],
+            "minimumDisplayScale": 1500000,
+            "optimumDisplayScale": 180000,
+            "maximumDisplayScale": 90000,
+            "size": 12527317,
+            "sha256": "…"
+          },
+          {
+            "dataset": "101ODCXZ12-3941-2307.000",
+            "bbox": [166.376953, -22.268764, 166.464844, -22.187405],
+            "minimumDisplayScale": 90000,
+            "optimumDisplayScale": 22000,
+            "maximumDisplayScale": 4000,
+            "size": 2692754,
+            "sha256": "…"
+          }
+        ]
       },
       "s102": {                               // optional, see S-102 surfaces
         "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia/z9-492-288.3f9a0c1d2e4b5a67.s102.h5",
@@ -166,28 +185,61 @@ transparent. The file shares the unit's `version` and is replaced with it.
 
 ## S-101 cells
 
-A unit may carry `s101` (units built before it, or whose cell is missing, have none, so consumers must not require it): the same chart as an IHO S-101 2.0 ENC dataset
-(ISO 8211, S-100 Part 10a), cut to the unit's z9 tile. Its features are the
-unit's S-57 objects mapped to the S-101 feature catalogue 2.0 (`RESARE` to
-`RestrictedArea`, `ACHARE` to `AnchorageArea`, one sectored light per
-position with all its sectors, a topmark as an attribute of what carries
-it). A feature the tiles hold back to a minimum zoom carries
-`scaleMinimum` where its S-101 feature type has that attribute, the first S-101 display scale band at or larger than that
+A unit may carry `s101Cells` (units built before it, or whose cells are missing, have none, so consumers must not require it): the same chart as IHO S-101 2.0 ENC datasets
+(ISO 8211, S-100 Part 10a), in one zip at `url` that holds each cell under
+its `dataset` name. Earlier indexes listed a single cell per unit as `s101`;
+the zip has a key of its own so that a consumer of those indexes does not
+take it for a cell, and `s101` is no longer written. Two kinds of cell, told apart by their display scales:
+
+- one **overview** cell over the unit's z9 tile, `101ODCXZ9-<x>-<y>.000`,
+  shown from 1:1 500 000 to 1:90 000 (about zoom 9 to 12). It holds what
+  the tiles show up to zoom 12, generalised for that scale: soundings at the
+  density of zoom 12, other lines and areas simplified, and its depth,
+  dredged, unsurveyed and land areas redrawn from the chart grid, where
+  water is only ever made shallower: a depth pocket under about 4 ha takes
+  the depth of a shallower neighbour, gaps under about 55 m between areas
+  of one depth or shallower close, and a shoal stays however small. The
+  areas are then simplified together, which moves their edges by up to
+  about 20 m either way. Its depth contours are the edges between those
+  areas, without pieces shorter than 250 m; a contour is measured before
+  it is cut at the unit's edge, so a piece there can be shorter, and
+  neighbouring units' pieces join up.
+- a **detail** cell over each z12 tile of the unit with more than land in
+  it (water, or features on land such as buildings and landmarks),
+  `101ODCXZ12-<x>-<y>.000`, shown from 1:90 000 to 1:4 000 (about zoom 13
+  to 17), in full detail. A tile of bare land has none; the overview
+  stands for it.
+
+A plotter portrays the cells of the scale it shows, over the area it shows,
+so it reads a few small cells, never the whole unit. Each entry of `cells`
+gives a cell's `bbox` (its tile), its S-100 `minimumDisplayScale`,
+`optimumDisplayScale` and `maximumDisplayScale` (scale denominators, as an
+exchange set's catalogue lists them), and the cell's own `size` and
+`sha256`.
+
+The features are the unit's S-57 objects mapped to the S-101 feature
+catalogue 2.0 (`RESARE` to `RestrictedArea`, `ACHARE` to `AnchorageArea`,
+one sectored light per position with all its sectors, a topmark as an
+attribute of what carries it), cut to the cell's tile; a point belongs to
+the one tile it lies in. A feature the tiles hold back to a minimum zoom
+carries `scaleMinimum` where its S-101 feature type has that attribute, the first S-101 display scale band at or larger than that
 zoom's scale; a feature the tiles show at every zoom, and the meta features,
 have none, so consumers must not expect it on every feature. Soundings stop at
 the density of zoom 15, and a chart object that gives way to a larger scale
 chart's below the last zoom is left out for the one replacing it. A danger
 without a sounding carries the clearance depth S-52 gives it, and every danger
 the depth around it as the S-101 DCEG takes it (0 outside every depth area; an
-area danger lies in the depth areas it overlaps, not in one it only touches).
+area danger lies in the depth areas it overlaps, not in one it only touches),
+from the unit's full-detail depth areas in both kinds of cell.
 The pieces of a coral reef (cut where the depths show water over it) are one
-danger in the cell, drying if any piece dries, as S-101 marks each in water
+danger in the cells, drying if any piece dries, as S-101 marks each in water
 deeper than the safety contour as an isolated danger; the MBTiles keep the
-pieces. `DataCoverage` covers the tile, with the
-dataset's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
-region's `vertical_datum` (local datum where it has none). Put it in an
-exchange set under the name `dataset`; neighbouring units' features meet on
-the tile edge. Like the rest of the unit, it is not for navigation.
+pieces. `DataCoverage` covers the cell's tile, with the
+cell's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
+region's `vertical_datum` (local datum where it has none). Feature
+identifiers are unique across all cells. Put the cells in an exchange set
+under their `dataset` names; neighbouring cells' features meet on the tile
+edges. Like the rest of the unit, they are not for navigation.
 
 ## S-102 surfaces
 
@@ -218,8 +270,8 @@ Unit files are assets of a region's long-lived releases
 `units-<region>-<digit>`, by the first hex digit of the version (GitHub allows
 1000 assets per release), named `<unit id>.<version>.mbtiles`, their
 terrain shading `<unit id>.<version>.hillshade.mbtiles`, their S-101
-cell `<unit id>.<version>.s101.000` and their S-102
-surface `<unit id>.<version>.s102.h5`. Units published
+cells `<unit id>.<version>.s101.zip` (one zip, as a unit has up to 65 cells)
+and their S-102 surface `<unit id>.<version>.s102.h5`. Units published
 before that split stay in `units-<region>` until they are replaced; read each
 unit's `url` rather than building it. A new version is
 uploaded before the index points to it; the old asset stays at least 14 days,

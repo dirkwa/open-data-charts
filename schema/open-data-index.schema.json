@@ -103,15 +103,39 @@
             "maxzoom": { "type": "integer" }
           }
         },
-        "s101": {
+        "s101Cells": {
           "type": "object",
-          "description": "The unit as an S-101 2.0 ENC dataset (ISO 8211); absent for units built before S-101 cells were written",
-          "required": ["url", "size", "sha256", "dataset"],
+          "description": "The unit as S-101 2.0 ENC datasets (ISO 8211) in one zip: an overview cell over the unit and detail cells over the z12 tiles with more than land; absent for units built without S-101 cells",
+          "required": ["url", "size", "sha256", "cells"],
           "properties": {
-            "url": { "type": "string", "format": "uri" },
+            "url": { "type": "string", "format": "uri", "description": "The zip holding every cell, each under its dataset name" },
             "size": { "type": "integer", "minimum": 0 },
             "sha256": { "$ref": "#/$defs/sha256" },
-            "dataset": { "type": "string", "description": "File name the dataset takes in an exchange set" }
+            "cells": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "dataset",
+                  "bbox",
+                  "minimumDisplayScale",
+                  "optimumDisplayScale",
+                  "maximumDisplayScale",
+                  "size",
+                  "sha256"
+                ],
+                "properties": {
+                  "dataset": { "type": "string", "description": "The cell's file name in the zip and in an exchange set" },
+                  "bbox": { "$ref": "#/$defs/bbox" },
+                  "minimumDisplayScale": { "type": "integer", "description": "Denominator of the smallest scale the cell is shown at" },
+                  "optimumDisplayScale": { "type": "integer", "description": "Denominator of the scale the cell is compiled for" },
+                  "maximumDisplayScale": { "type": "integer", "description": "Denominator of the largest scale the cell is shown at" },
+                  "size": { "type": "integer", "minimum": 0 },
+                  "sha256": { "$ref": "#/$defs/sha256" }
+                }
+              }
+            }
           }
         },
         "s102": {

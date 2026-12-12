@@ -4,7 +4,7 @@ Usage: python3 -m odc.run_unit <inputs dir> <surveys dir> <mirror-index.json> <p
 
 Writes <out>/<unit>.<version>.mbtiles and <out>/<unit>.json for each unit,
 <out>/<unit>.<version>.hillshade.mbtiles for a unit with terrain to shade,
-<out>/<unit>.<version>.s101.000, the unit as an S-101 ENC cell, and, in a
+<out>/<unit>.<version>.s101.zip, the unit as S-101 ENC cells, and, in a
 region with a vertical datum, <out>/<unit>.<version>.s102.tif for a unit with
 a depth grid, which odc.s102 makes the unit's S-102 surface.
 """

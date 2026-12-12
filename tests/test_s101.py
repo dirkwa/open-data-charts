@@ -1,9 +1,10 @@
 import json
 import struct
+import zipfile
 from datetime import date
 
-from odc import s101
-from odc.grid import Unit
+from odc import s101, s101_overview
+from odc.grid import GRID_STEP, GridBox, Unit
 
 # A made-up catalogue in the S-100 feature catalogue's form: the S-101 one is
 # IHO material and stays out of the repository.
@@ -29,6 +30,7 @@ SIMPLE = {
     'valueOfSounding': ('real', ['VALSOU']),
     'verticalDatum': ('enumeration', []),
     'waterLevelEffect': ('enumeration', ['WATLEV']),
+    'valueOfDepthContour': ('real', ['VALDCO']),
 }
 COMPLEX = {
     'featureName': ['language', 'name', 'nameUsage'],
@@ -62,6 +64,9 @@ FEATURES = {
         ['valueOfSounding', 'waterLevelEffect', 'surroundingDepth', 'defaultClearanceDepth'],
     ),
     'Sounding': (['SOUNDG'], ['pointSet'], ['scaleMinimum']),
+    'DepthContour': (['DEPCNT'], ['curve'], ['valueOfDepthContour']),
+    'LandArea': (['LNDARE'], ['surface'], []),
+    'Building': (['BUISGL'], ['surface'], ['scaleMinimum']),
     'DataCoverage': (
         [],
         ['surface'],
@@ -188,6 +193,12 @@ def polygon(rings, props):
     return {'type': 'Feature', 'properties': props, 'geometry': {'type': 'Polygon', 'coordinates': rings}}
 
 
+def unit_cell(gj, out, unit, fc):
+    """The unit's whole content in one cell, as a detail cell holds it."""
+    content = s101.read_unit(str(gj), unit, fc)
+    s101.write_cell(content, s101.CellTile(9, unit.x, unit.y), str(out), 23, 'Test data')
+
+
 def test_a_units_layers_become_an_s101_cell(tmp_path):
     fc = catalogue(tmp_path)
     unit = Unit.parse('z9-492-288')
@@ -240,7 +251,7 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
         },
     )
     out = tmp_path / 'cell.000'
-    s101.write_cell(str(tmp_path / 'gj'), str(out), unit, 23, 'Test data', fc)
+    unit_cell(tmp_path / 'gj', out, unit, fc)
     feats = features(out)
     by_type = {}
     for code, rows, foid in feats:
@@ -328,7 +339,7 @@ def test_a_reefs_pieces_become_one_danger_in_the_areas_it_overlaps(tmp_path):
         },
     )
     out = tmp_path / 'cell.000'
-    s101.write_cell(str(tmp_path / 'gj'), str(out), unit, 23, 'Test data', fc)
+    unit_cell(tmp_path / 'gj', out, unit, fc)
     obstructions = [rows for code, rows, _ in features(out) if code == 'Obstruction']
     assert len(obstructions) == 3
     levels = sorted(r[3] for rows in obstructions for r in rows if r[0] == 'waterLevelEffect')
@@ -344,7 +355,7 @@ def reef_cell(tmp_path, reefs):
     unit = Unit.parse('z9-492-288')
     write_layers(tmp_path / 'gj', {'OBSTRN': [polygon(rings, {'NATSUR': '14', **props}) for rings, props in reefs]})
     out = tmp_path / 'cell.000'
-    s101.write_cell(str(tmp_path / 'gj'), str(out), unit, 23, 'Test data', fc)
+    unit_cell(tmp_path / 'gj', out, unit, fc)
     return [rows for code, rows, _ in features(out) if code == 'Obstruction']
 
 
@@ -391,7 +402,7 @@ def test_a_split_piece_belongs_to_each_reef_only_with_its_own_part():
 
 
 def test_long_lines_and_many_soundings_stay_within_a_records_length(tmp_path):
-    cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), Unit.parse('z9-492-288'), None)
+    cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), s101.CellTile(9, 492, 288), None)
     line = [(i, i) for i in range(2 * s101.MAX_CURVE_POINTS + 5)]
     rcids = cell.curve(line)
     assert len(rcids) == 3
@@ -408,7 +419,7 @@ def test_long_lines_and_many_soundings_stay_within_a_records_length(tmp_path):
 def test_exterior_rings_are_stored_clockwise(tmp_path):
     from osgeo import ogr
 
-    cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), Unit.parse('z9-492-288'), None)
+    cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), s101.CellTile(9, 492, 288), None)
     anticlockwise = ogr.CreateGeometryFromWkt('POLYGON((0 0,1 0,1 1,0 1,0 0))')
     cell.surface(anticlockwise)
     ((rrnm, rcid, ornt, usage),) = cell.surfaces[0]
@@ -420,7 +431,7 @@ def test_a_ring_split_into_several_curves_is_one_composite_curve(tmp_path, monke
     from osgeo import ogr
 
     monkeypatch.setattr(s101, 'MAX_CURVE_POINTS', 6)
-    cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), Unit.parse('z9-492-288'), None)
+    cell = s101.Cell(s101.Mapper(catalogue(tmp_path)), s101.CellTile(9, 492, 288), None)
     exterior = [(x / 10, 0) for x in range(10)] + [(1, 1), (0, 1), (0, 0)]
     hole = '(0.2 0.2,0.2 0.5,0.5 0.5,0.5 0.2,0.2 0.2)'
     wkt = 'POLYGON((' + ','.join(f'{x} {y}' for x, y in exterior) + f'),{hole})'
@@ -460,8 +471,11 @@ def test_a_danger_without_a_sounding_gets_s52s_depth():
 def test_the_index_owns_a_units_s101_cell():
     from odc.index import owned_assets
 
-    index = {'units': [{'region': 'r', 'url': 'x/a.mbtiles', 's101': {'url': 'x/a.v.s101.000'}}]}
-    assert owned_assets(index)['a.v.s101.000'] == 'r'
+    index = {'units': [{'region': 'r', 'url': 'x/a.mbtiles', 's101Cells': {'url': 'x/a.v.s101.zip'}}]}
+    assert owned_assets(index)['a.v.s101.zip'] == 'r'
+    # A served index from before s101Cells still owns its single cell until it is retired.
+    index = {'units': [{'region': 'r', 'url': 'x/a.mbtiles', 's101': {'url': 'x/a.u.s101.000'}}]}
+    assert owned_assets(index)['a.u.s101.000'] == 'r'
 
 
 def test_a_stale_cached_catalogue_is_fetched_again(tmp_path, monkeypatch):
@@ -492,3 +506,198 @@ def test_a_stale_cached_catalogue_is_fetched_again(tmp_path, monkeypatch):
     assert requests[0].get_header('User-agent').startswith('open-data-charts/')
     s101.catalogue_path()
     assert len(requests) == 1
+
+
+def test_a_unit_becomes_an_overview_cell_and_detail_cells_where_there_is_more_than_land(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    water, land, bare = s101.detail_tiles(unit)[:3]
+
+    def inside(tile):
+        w, s, e, n = tile.bounds
+        m = (e - w) / 10
+        return [[[w + m, s + m], [w + m, n - m], [e - m, n - m], [e - m, s + m], [w + m, s + m]]]
+
+    w, s, e, n = water.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    lw, ls, le, ln = land.bounds
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'DEPARE': [polygon(inside(water), {'DRVAL1': 10, 'DRVAL2': 20})],
+            'DEPCNT': [],
+            'LNDARE': [polygon(inside(land), {}), polygon(inside(bare), {})],
+            'BUISGL': [dict(polygon(inside(land), {}), tippecanoe={'minzoom': 15})],
+            'BOYLAT': [point(cx, cy, {'CATLAM': 1})],
+            'SOUNDG': [point(cx, cy + 0.001, {'DEPTH': 12}, 12), point(cx, cy - 0.001, {'DEPTH': 14}, 14)],
+        },
+    )
+    out = tmp_path / 'cells.zip'
+    s101.write_cells(str(tmp_path / 'gj'), str(out), unit, 23, 'Test data', fc)
+    with zipfile.ZipFile(out) as archive:
+        names = archive.namelist()
+        for name in names:
+            (tmp_path / name).write_bytes(archive.read(name))
+    # The tile of bare land has no detail cell: the overview stands for it.
+    assert names == [s101.overview_tile(unit).dataset, water.dataset, land.dataset]
+    overview, detail, built = (features(tmp_path / name) for name in names)
+
+    def codes(feats):
+        return sorted(code for code, _, _ in feats)
+
+    assert 'Building' in codes(features_of_unit(tmp_path, unit, fc))
+    assert 'Building' not in codes(overview)
+    assert 'Building' in codes(built) and 'LandArea' in codes(built)
+    assert codes(overview).count('Sounding') == 1
+    assert codes(detail).count('Sounding') == 2
+    assert 'LateralBuoy' in codes(overview) and 'LateralBuoy' in codes(detail)
+    assert 'LandArea' in codes(overview) and 'LandArea' not in codes(detail)
+    every = overview + detail + built
+    assert len({foid for _, _, foid in every}) == len(every)
+
+    def scales(feats):
+        coverage = next(rows for code, rows, _ in feats if code == 'DataCoverage')
+        return [int(dict((r[0], r[3]) for r in coverage)[k]) for k in s101.SCALE_ATTRIBUTES]
+
+    assert scales(overview) == list(s101.OVERVIEW_SCALES)
+    assert scales(detail) == list(s101.DETAIL_SCALES)
+
+    entries = s101.cell_entries(str(out))
+    assert [e['dataset'] for e in entries] == names
+    assert entries[1]['bbox'] == [round(v, 6) for v in water.bounds]
+    assert (entries[1]['minimumDisplayScale'], entries[1]['maximumDisplayScale']) == (90_000, 4_000)
+    assert entries[0]['size'] == (tmp_path / names[0]).stat().st_size
+
+
+def features_of_unit(tmp_path, unit, fc):
+    out = tmp_path / 'whole.000'
+    unit_cell(tmp_path / 'gj', out, unit, fc)
+    return features(out)
+
+
+def test_cell_tiles_name_their_datasets_and_keep_feature_identifiers_apart():
+    unit = Unit.parse('z9-492-288')
+    tiles = s101.detail_tiles(unit)
+    assert len(tiles) == 64
+    assert tiles[0] == s101.CellTile(12, 492 * 8, 288 * 8)
+    assert s101.CellTile.parse(tiles[9].dataset) == tiles[9]
+    # An overview and a detail cell at the same column and row never share an identifier.
+    assert s101.CellTile(9, 3, 4).identifier(1) != s101.CellTile(12, 3, 4).identifier(1)
+    w, s, e, n = tiles[0].bounds
+    assert tiles[0].owns(w, n) and not tiles[0].owns(e, n) and not tiles[0].owns(w, s)
+
+
+BOX = GridBox(2_766_000, 900_000, 2_766_200, 900_200)
+
+
+def cells_polygon(c0, r0, c1, r1):
+    from osgeo import ogr
+
+    x0, _, _, y0, _, _ = BOX.geotransform
+    w, e = x0 + c0 * GRID_STEP, x0 + c1 * GRID_STEP
+    n, s = y0 - r0 * GRID_STEP, y0 - r1 * GRID_STEP
+    return ogr.CreateGeometryFromWkt(f'POLYGON(({w!r} {s!r},{w!r} {n!r},{e!r} {n!r},{e!r} {s!r},{w!r} {s!r}))')
+
+
+def test_the_overview_generalises_so_water_only_reads_shallower():
+    band = {10: {'DRVAL1': 10, 'DRVAL2': 20}, 20: {'DRVAL1': 20, 'DRVAL2': 30}}
+    band[2] = {'DRVAL1': 2, 'DRVAL2': 5}
+    band[5] = {'DRVAL1': 5, 'DRVAL2': 10}
+    areas = {
+        'pocket': (20, cells_polygon(10, 10, 15, 15)),
+        'deep': (20, cells_polygon(100, 100, 150, 150)),
+        'shoal': (2, cells_polygon(30, 10, 36, 16)),
+        'speck': (2, cells_polygon(50, 10, 51, 11)),
+        # Two shoals two cells apart.
+        'west': (5, cells_polygon(10, 50, 40, 80)),
+        'east': (5, cells_polygon(42, 50, 72, 80)),
+    }
+    rest = cells_polygon(0, 0, 200, 200)
+    for _, geom in areas.values():
+        rest = rest.Difference(geom)
+    skin = [('DEPARE', {'LNAM': name, **band[depth]}, geom) for name, (depth, geom) in areas.items()]
+    skin.append(('DEPARE', {'LNAM': 'rest', **band[10]}, rest))
+    out, contours = s101_overview.generalise(skin, BOX, {2.0, 5.0, 10.0, 20.0})
+
+    def count(depth):
+        return sum(1 for _, props, _ in out if props['DRVAL1'] == depth)
+
+    # The pocket takes the depth around it, the deep area stays.
+    assert count(20) == 1
+    # The shoal stays, and so does a speck of a shoal.
+    assert count(2) == 2
+    # The two shoals are one area.
+    assert count(5) == 1
+    assert all('LNAM' not in props for _, props, _ in out)
+    # Still one coverage: no gap, no overlap.
+    total = sum(geom.GetArea() for _, _, geom in out)
+    assert abs(total - rest.Union(cells_polygon(0, 0, 200, 200)).GetArea()) < 1e-12
+    depths = sorted({depth for depth, _ in contours})
+    assert depths == [5.0, 10.0, 20.0]
+    assert all(s101_overview.metres(line) >= s101_overview.MIN_CONTOUR_METRES for _, line in contours)
+
+
+def test_a_pocket_is_filled_alike_in_every_box_that_holds_it():
+    band = {10: {'DRVAL1': 10, 'DRVAL2': 20}, 20: {'DRVAL1': 20, 'DRVAL2': 30}}
+    areas = {
+        'pocket': (20, cells_polygon(100, 100, 105, 105)),
+        # Small inside this box, but going on beyond its edge.
+        'cut': (20, cells_polygon(0, 100, 5, 105)),
+        # Small, but too long to be sure every box holds all of it.
+        'long': (20, cells_polygon(100, 150, 100 + s101_overview.POCKET_SPAN_CELLS + 1, 156)),
+    }
+    rest = cells_polygon(0, 0, 200, 200)
+    for _, geom in areas.values():
+        rest = rest.Difference(geom)
+    skin = [('DEPARE', {'LNAM': name, **band[depth]}, geom) for name, (depth, geom) in areas.items()]
+    skin.append(('DEPARE', {'LNAM': 'rest', **band[10]}, rest))
+    out, _ = s101_overview.generalise(skin, BOX, set())
+
+    deep = [geom for _, props, geom in out if props['DRVAL1'] == 20]
+    assert len(deep) == 2
+    assert not any(geom.Intersects(areas['pocket'][1].Centroid()) for geom in deep)
+    assert any(geom.Intersects(areas['cut'][1].Centroid()) for geom in deep)
+    assert any(geom.Intersects(areas['long'][1].Centroid()) for geom in deep)
+
+
+def test_cells_meeting_only_at_a_corner_are_made_shallower_until_none_are():
+    import numpy as np
+
+    keys = [('DEPARE', (('DRVAL1', d),)) for d in (5.0, 10.0, 20.0)]
+    before = np.array(
+        [
+            [2, 3, 2, 2],
+            [3, 2, 2, 2],
+            [2, 1, 3, 2],
+            [2, 3, 1, 2],
+        ],
+        dtype=np.uint16,
+    )
+    classes = before.copy()
+    assert s101_overview.remove_pinches(classes, keys) > 0
+    a, b, c, d = classes[:-1, :-1], classes[:-1, 1:], classes[1:, :-1], classes[1:, 1:]
+    assert not (((a == d) & (b != a) & (c != a)) | ((b == c) & (a != b) & (d != b))).any()
+    # Classes rise with depth here: nothing got deeper.
+    assert (classes <= before).all()
+
+
+def test_a_line_on_the_edge_between_two_tiles_gives_both_a_detail_cell():
+    from types import SimpleNamespace
+
+    from osgeo import ogr
+
+    west, east = s101.CellTile(12, 3940, 2306), s101.CellTile(12, 3941, 2306)
+    edge = west.bounds[2]
+    _, minlat, _, maxlat = west.bounds
+    line = ogr.CreateGeometryFromWkt(f'LINESTRING ({edge} {minlat + 0.001}, {edge} {maxlat - 0.001})')
+    cable = SimpleNamespace(layer='CBLSUB', geom=line)
+    content = SimpleNamespace(spots=[], shapes=[cable])
+    assert s101.has_content(content, west)
+    assert s101.has_content(content, east)
+
+    lon0, _, lon1, _ = east.bounds
+    touching = ogr.CreateGeometryFromWkt(
+        f'POLYGON (({lon0} {minlat}, {lon1} {minlat}, {lon1} {maxlat}, {lon0} {maxlat}, {lon0} {minlat}))'
+    )
+    content = SimpleNamespace(spots=[], shapes=[SimpleNamespace(layer='DEPARE', geom=touching)])
+    assert not s101.has_content(content, west)

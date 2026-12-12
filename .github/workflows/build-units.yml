@@ -227,7 +227,7 @@ jobs:
           shopt -s nullglob
           # A unit's release is units-<region>-<first hex digit of its version> (odc.index.release_tag).
           for digit in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do
-            files=(built/*."$digit"*.mbtiles built/*."$digit"*.s101.000 built/*."$digit"*.s102.h5)
+            files=(built/*."$digit"*.mbtiles built/*."$digit"*.s101.zip built/*."$digit"*.s102.h5)
             [ ${#files[@]} -gt 0 ] || continue
             tag="units-$REGION-$digit"
             gh release view "$tag" >/dev/null 2>&1 ||
