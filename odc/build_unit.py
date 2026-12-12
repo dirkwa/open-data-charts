@@ -36,8 +36,8 @@ import time
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import chart, human_activities, navigator, osm, seagrass, seamarks, vta_his
-from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel
+from odc import chart, human_activities, navigator, osm, s102, seagrass, seamarks, vta_his
+from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel, tile_lat, tile_lon
 
 gdal.UseExceptions()
 ogr.UseExceptions()
@@ -102,8 +102,11 @@ QUALITY_ORDER = ('multibeam', 'survey-recent', 'survey-old', 'chart', 'model', '
 # slope below it never charts as deep water near a hazard.
 ETOPO_PIXEL_DEG = 1 / 240
 ETOPO_MIN_DEPTH_M = 200.0
-# ~55 m: the unit's S-102 grid, which a plotter reads whole (1406 x ~900 nodes).
+# ~55 m: the unit's S-102 overview grid, which a plotter reads whole (1406 x ~900 nodes).
 S102_STEP = 0.0005
+S102_DEPTH_STEP_M = 0.1
+# The S-102 detail surfaces' tiles, each on the chart grid (~14 m), as S-101's detail cells.
+S102_DETAIL_ZOOM = 12
 ETOPO_CLEAR_PIXELS = 2
 ETOPO_MARGIN_DEG = (ETOPO_CLEAR_PIXELS + 2) * ETOPO_PIXEL_DEG
 SURVEY_CATEGORIES = QUALITY_ORDER[:4]
@@ -558,26 +561,68 @@ def build_depth_grid(dem_filled, bbox, work, survey_depth, deep=None, inland=Non
     return out, from_survey, from_deep
 
 
-def write_s102_grid(depth_grid, land_cells, unit, path):
-    """The unit's depths (metres, down positive) on the S-102 grid, each node
-    the shoalest water under it, land left out: what odc.s102 turns into the
-    unit's S-102 surface."""
+def write_s102_grids(depth_grid, land_cells, from_survey, unit, out_dir):
+    """The unit's depths (metres, down positive, in whole decimetres) for its
+    S-102 surfaces, land left out: one grid over the unit on S102_STEP nodes and, on the chart grid
+    itself, one per z12 tile where surveys give depths. odc.s102 turns each
+    into a surface."""
+    os.makedirs(out_dir, exist_ok=True)
     ds = gdal.Open(depth_grid)
     z = ds.ReadAsArray()
-    depth = np.where((z == NODATA) | land_cells, NODATA, -z).astype(np.float32)
-    # Nodes on the global S-102 grid, covering the unit: neighbours agree on their shared nodes.
-    minx, miny, maxx, maxy = unit.bounds
+    gt = ds.GetGeoTransform()
+    water = (z != NODATA) & ~land_cells
+    # Rounded down to the decimetre, never deeper: noise below it would make the surfaces five times larger.
+    decimetres = np.floor(-z.astype(np.float64) / S102_DEPTH_STEP_M + 1e-6)  # 2.5 stays 2.5
+    depth = np.where(water, decimetres * S102_DEPTH_STEP_M, NODATA).astype(np.float32)
+    del decimetres
+    del z
+    src = mem_raster(depth, gt)
+    write_s102_grid(src, unit.bounds, S102_STEP, os.path.join(out_dir, s102.grid_file(UNIT_ZOOM, unit.x, unit.y)))
+    if from_survey is None:
+        return
+    surveyed = from_survey & (depth != NODATA)
+    for x, y in s102_detail_tiles(unit):
+        bounds = (
+            tile_lon(x, S102_DETAIL_ZOOM),
+            tile_lat(y + 1, S102_DETAIL_ZOOM),
+            tile_lon(x + 1, S102_DETAIL_ZOOM),
+            tile_lat(y, S102_DETAIL_ZOOM),
+        )
+        if window(surveyed, gt, bounds).any():
+            write_s102_grid(src, bounds, GRID_STEP, os.path.join(out_dir, s102.grid_file(S102_DETAIL_ZOOM, x, y)))
+
+
+def s102_detail_tiles(unit):
+    shift = S102_DETAIL_ZOOM - UNIT_ZOOM
+    return [((unit.x << shift) + dx, (unit.y << shift) + dy) for dy in range(1 << shift) for dx in range(1 << shift)]
+
+
+def window(arr, gt, bounds):
+    """The cells of `arr` (on the geotransform `gt`) that the bounds reach into."""
+    minx, miny, maxx, maxy = bounds
     snap = 1e-9
-    west = math.floor(minx / S102_STEP + snap) * S102_STEP
-    south = math.floor(miny / S102_STEP + snap) * S102_STEP
-    east = math.ceil(maxx / S102_STEP - snap) * S102_STEP
-    north = math.ceil(maxy / S102_STEP - snap) * S102_STEP
+    col0 = max(0, math.floor((minx - gt[0]) / gt[1] + snap))
+    col1 = math.ceil((maxx - gt[0]) / gt[1] - snap)
+    row0 = max(0, math.floor((gt[3] - maxy) / -gt[5] + snap))
+    row1 = math.ceil((gt[3] - miny) / -gt[5] - snap)
+    return arr[row0:row1, col0:col1]
+
+
+def write_s102_grid(src, bounds, step_deg, path):
+    """The depths of `src` over the bounds on the global grid of `step_deg`,
+    each node the shoalest water under it: neighbours agree on their shared nodes."""
+    minx, miny, maxx, maxy = bounds
+    snap = 1e-9
+    west = math.floor(minx / step_deg + snap) * step_deg
+    south = math.floor(miny / step_deg + snap) * step_deg
+    east = math.ceil(maxx / step_deg - snap) * step_deg
+    north = math.ceil(maxy / step_deg - snap) * step_deg
     out = gdal.Warp(
         path,
-        mem_raster(depth, ds.GetGeoTransform()),
+        src,
         outputBounds=[west, south, east, north],
-        xRes=S102_STEP,
-        yRes=S102_STEP,
+        xRes=step_deg,
+        yRes=step_deg,
         resampleAlg='min',
         srcNodata=NODATA,
         dstNodata=NODATA,
@@ -2077,9 +2122,9 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     del from_model, from_deep
     # Depths read from a chart (a charted area, or HIS's chart soundings) are no surface of ours.
     # The survey ranks decide, not the published share, which rounds a few cells away.
-    if args.s102_grid and charted is None and not reads_chart_soundings(entries, rank, box, unit):
-        step('S-102 grid')
-        write_s102_grid(depth_grid, land_cells, unit, args.s102_grid)
+    if args.s102_dir and charted is None and not reads_chart_soundings(entries, rank, box, unit):
+        step('S-102 grids')
+        write_s102_grids(depth_grid, land_cells, from_survey, unit, args.s102_dir)
     step('Soundings')
     model = model_soundings(
         clipped, depth_grid, from_survey, land_cells, inland_cells, box, unit, args.maxzoom, charted
@@ -2172,7 +2217,7 @@ def main():
     )
     ap.add_argument('--nc-structures', help='OBLIC coastal structures GeoJSON (odc.sources)')
     ap.add_argument('--chart', help='directory of chart object layers (odc.chart); they replace the computed depths')
-    ap.add_argument('--s102-grid', help='GeoTIFF to write the depths odc.s102 makes the S-102 surface of')
+    ap.add_argument('--s102-dir', help='Folder to write the depth grids odc.s102 makes the S-102 surfaces of')
     ap.add_argument('--work', required=True)
     ap.add_argument('--out', required=True)
     args = ap.parse_args()

@@ -5,8 +5,8 @@ Usage: python3 -m odc.run_unit <inputs dir> <surveys dir> <mirror-index.json> <p
 Writes <out>/<unit>.<version>.mbtiles and <out>/<unit>.json for each unit,
 <out>/<unit>.<version>.hillshade.mbtiles for a unit with terrain to shade,
 <out>/<unit>.<version>.s101.zip, the unit as S-101 ENC cells, and, in a
-region with a vertical datum, <out>/<unit>.<version>.s102.tif for a unit with
-a depth grid, which odc.s102 makes the unit's S-102 surface.
+region with a vertical datum, <out>/<unit>.<version>.s102/ with the depth
+grids of a unit that has some, which odc.s102 makes the unit's S-102 surfaces.
 """
 
 import glob
@@ -158,7 +158,7 @@ def run_unit(inputs, surveys_dir, mirror_index, unit_id, version, attribution, o
         work, geojson = os.path.join(tmp, 'work'), os.path.join(tmp, 'geojson')
         args = build_args(inputs, surveys_dir, mirror_index, unit_id, work, geojson)
         if vertical_datum is not None:
-            args += ['--s102-grid', os.path.join(out, s102.grid_name(unit_id, version))]
+            args += ['--s102-dir', os.path.join(out, s102.grids_dir(unit_id, version))]
         subprocess.run(args, check=True)
         mbtiles = os.path.join(out, f'{unit_id}.{version}.mbtiles')
         name = f'Open Data Charts {unit_id} (not for navigation)'

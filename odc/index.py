@@ -19,6 +19,7 @@ import json
 import os
 import sqlite3
 import sys
+import zipfile
 from datetime import UTC, datetime, timedelta
 
 from osgeo import ogr
@@ -128,16 +129,40 @@ def unit_entry(region, unit_id, version, built_dir, today):
             'sha256': sha256_of(cells_path),
             'cells': s101.cell_entries(cells_path),
         }
-    surface = s102.asset_name(unit_id, version)
-    surface_path = os.path.join(built_dir, surface)
-    if os.path.exists(surface_path):  # a region with a vertical datum and a unit with a depth grid
-        entry['s102'] = {
-            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{surface}',
-            'size': os.path.getsize(surface_path),
-            'sha256': sha256_of(surface_path),
+    surfaces = s102.asset_name(unit_id, version)
+    surfaces_path = os.path.join(built_dir, surfaces)
+    if os.path.exists(surfaces_path):  # a region with a vertical datum and a unit with a depth grid
+        entry['s102Tiles'] = {
+            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{surfaces}',
+            'size': os.path.getsize(surfaces_path),
+            'sha256': sha256_of(surfaces_path),
             'verticalDatum': region['vertical_datum'],
+            'surfaces': surface_entries(surfaces_path),
         }
     return entry
+
+
+def surface_entries(path):
+    """The index entries of the S-102 surfaces in a unit's zip: each dataset's
+    name, tile bounds, display scales (those of the S-101 cell of the same
+    tile), size and SHA-256."""
+    entries = []
+    with zipfile.ZipFile(path) as archive:
+        for info in archive.infolist():
+            tile = s101.CellTile(*s102.parse_dataset(info.filename))
+            minimum, optimum, maximum = tile.scales
+            entries.append(
+                {
+                    'dataset': info.filename,
+                    'bbox': [round(v, 6) for v in tile.bounds],
+                    'minimumDisplayScale': minimum,
+                    'optimumDisplayScale': optimum,
+                    'maximumDisplayScale': maximum,
+                    'size': info.file_size,
+                    'sha256': hashlib.sha256(archive.read(info)).hexdigest(),
+                }
+            )
+    return entries
 
 
 def owned_assets(index):
@@ -150,7 +175,8 @@ def owned_assets(index):
             unit.get('hillshade', {}).get('url'),
             unit.get('s101', {}).get('url'),  # the one cell indexes before s101Cells listed
             unit.get('s101Cells', {}).get('url'),
-            unit.get('s102', {}).get('url'),
+            unit.get('s102', {}).get('url'),  # the one surface indexes before s102Tiles listed
+            unit.get('s102Tiles', {}).get('url'),
         ):
             if url:
                 owned[url.rsplit('/', 1)[1]] = unit['region']
