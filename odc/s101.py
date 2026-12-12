@@ -15,6 +15,7 @@ material: it is read from OpenS100 at a pinned commit when a unit is built
 and never kept in this repository.
 """
 
+import functools
 import hashlib
 import itertools
 import json
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 import numpy as np
-from osgeo import gdal, ogr
+from osgeo import gdal, ogr, osr
 
 from odc import build_unit, s101_overview
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, mercator_pixel, tile_lat, tile_lon
@@ -1085,25 +1086,49 @@ def judge_reefs(merged):
     as shallow water too."""
     judged = [(reef, props, members, reef_depth_areas(reef, members)) for reef, props, members in merged]
     shallow = [(reef.GetEnvelope(), reef) for reef, _, _, areas in judged if areas is not None]
-    gap = REEF_EDGE_GAP_M / s101_overview.METRES_PER_DEGREE
     out = []
     for reef, props, members, areas in judged:
         if (
             areas is None
             and all(p.get('INFORM') in REEF_ZONE_INFORMS for _, p in members)
-            and near_any(reef, shallow, gap)
+            and near_any(reef, shallow, REEF_EDGE_GAP_M)
         ):
             areas = reef_depth_areas(reef, members, min_m2=0)
         out.append((reef, props, members, areas))
     return out
 
 
-def near_any(geom, others, gap):
+def near_any(geom, others, gap_m):
     x0, x1, y0, y1 = geom.GetEnvelope()
-    return any(
-        minx - gap <= x1 and x0 <= maxx + gap and miny - gap <= y1 and y0 <= maxy + gap and other.Distance(geom) <= gap
-        for (minx, maxx, miny, maxy), other in others
-    )
+    lat = round((y0 + y1) / 2, 2)
+    dy = gap_m / s101_overview.METRES_PER_DEGREE
+    dx = dy / math.cos(math.radians(lat))
+    here = None
+    for (minx, maxx, miny, maxy), other in others:
+        if minx - dx <= x1 and x0 <= maxx + dx and miny - dy <= y1 and y0 <= maxy + dy:
+            if here is None:
+                here = in_metres(geom, lat)
+            if in_metres(other, lat).Distance(here) <= gap_m:
+                return True
+    return False
+
+
+def in_metres(geom, lat):
+    """The geometry on a plane in metres, true to scale near the latitude, as area_m2 measures."""
+    out = geom.Clone()
+    out.Transform(equirectangular(lat))
+    return out
+
+
+@functools.cache
+def equirectangular(lat):
+    wgs84 = osr.SpatialReference()
+    wgs84.ImportFromEPSG(4326)
+    wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    plane = osr.SpatialReference()
+    radius = s101_overview.METRES_PER_DEGREE * 180 / math.pi
+    plane.ImportFromProj4(f'+proj=eqc +lat_ts={lat} +lon_0=0 +R={radius} +units=m +no_defs')
+    return osr.CoordinateTransformation(wgs84, plane)
 
 
 def carve(geom, holes):

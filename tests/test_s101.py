@@ -411,6 +411,8 @@ def test_reefs_meeting_at_a_corner_stay_apart_with_their_own_level(tmp_path):
 
 
 def test_a_small_reef_zone_piece_beside_a_shallow_reef_is_shallow_water_too(tmp_path):
+    import math
+
     from osgeo import ogr
 
     from odc import build_unit
@@ -418,28 +420,34 @@ def test_a_small_reef_zone_piece_beside_a_shallow_reef_is_shallow_water_too(tmp_
     def zone(name):
         return {'WATLEV': 3, 'INFORM': f'{name}: {build_unit.ACA_SRC}'}
 
+    w, s, e, n = Unit.parse('z9-492-288').bounds
+    north = 1 / s101.s101_overview.METRES_PER_DEGREE  # a metre, in degrees
+    east = north / math.cos(math.radians((s + n) / 2))
     small = 0.0002  # about 20 m a side, under REEF_DEPTH_AREA_MIN_M2
-    gap = 0.0002  # about 20 m
-    edge, patch, far = (
-        reef_square(0.002 + gap, 0, small),
-        reef_square(0.002 + gap, 0.001, small),
-        reef_square(0.002 + 0.002, 0.0015, small),
-    )
+    size = 0.002
+    east_48 = reef_square(size + 48 * east, 0, small)
+    north_48 = reef_square(0, size + 48 * north, small)
+    east_55 = reef_square(size + 55 * east, 0.001, small)
+    patch = reef_square(size + 20 * east, 0.0015, small)
+    far = reef_square(2 * size, 0.0015, small)
     reefs = [
-        (reef_square(0, 0, 0.002), {'WATLEV': 3}),
-        (edge, zone('Back Reef Slope')),
+        (reef_square(0, 0, size), {'WATLEV': 3}),
+        (east_48, zone('Back Reef Slope')),
+        (north_48, zone('Back Reef Slope')),
+        (east_55, zone('Back Reef Slope')),
         (patch, zone('Patch Reefs')),
         (far, zone('Back Reef Slope')),
     ]
-    assert len(reef_cell(tmp_path, reefs)) == 2
-    # The edge piece joins the reef's shallow water; a patch reef beside it and a
-    # piece some 200 m off stay dangers of their own.
+    assert len(reef_cell(tmp_path, reefs)) == 3
+    # Edge pieces up to 50 m off, either way, join the reef's shallow water; a patch
+    # reef beside it and pieces farther off stay dangers of their own.
     content = s101.read_unit(str(tmp_path / 'gj'), Unit.parse('z9-492-288'), catalogue(tmp_path))
     dangers = sorted(s.geom.GetEnvelope()[0] for s in content.shapes if s.code == 'Obstruction')
-    assert dangers == pytest.approx([patch[0][0][0], far[0][0][0]], abs=1e-6)
-    x, y = edge[0][0][0] + small / 2, edge[0][0][1] + small / 2
-    middle = ogr.CreateGeometryFromWkt(f'POINT({x} {y})')
-    assert any(s.geom.Contains(middle) for s in content.shapes if s.code == 'DepthArea')
+    assert dangers == pytest.approx(sorted(r[0][0][0] for r in (east_55, patch, far)), abs=1e-6)
+    for edge in (east_48, north_48):
+        x, y = edge[0][0][0] + small / 2, edge[0][0][1] + small / 2
+        middle = ogr.CreateGeometryFromWkt(f'POINT({x} {y})')
+        assert any(s.geom.Contains(middle) for s in content.shapes if s.code == 'DepthArea')
 
 
 def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch):
