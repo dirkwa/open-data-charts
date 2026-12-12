@@ -1093,23 +1093,26 @@ def carve(geom, holes):
     return None if rest.IsEmpty() else rest
 
 
-def give_slivers(geom, reefs):
-    """The area without the slivers its carving left, each handed to a reef it touches.
+def give_slivers(geom, drval1, reefs):
+    """The area without the slivers its carving left, each handed to a reef it touches
+    that is no deeper than the area (minimum depth drval1, None for an area without one).
     A reef's edge follows the depth contours it was cut along, so carving it out leaves
     strips a few metres wide that would only be noise; the reef takes them, as it reads
-    shallower."""
+    the same or shallower."""
     if geom is None:
         return None
     kept = ogr.Geometry(ogr.wkbMultiPolygon)
     for part in parts(geom, 'surface'):
-        if area_m2(part) >= SLIVER_M2 or not hand_over(part, reefs):
+        if area_m2(part) >= SLIVER_M2 or not hand_over(part, drval1, reefs):
             kept.AddGeometry(part)
     return kept if kept.GetGeometryCount() else None
 
 
-def hand_over(sliver, reefs):
+def hand_over(sliver, drval1, reefs):
     x0, x1, y0, y1 = sliver.GetEnvelope()
-    for shape, _, slivers in reefs:
+    for shape, reef_drval1, slivers in reefs:
+        if drval1 is not None and reef_drval1 > drval1:
+            continue
         minx, maxx, miny, maxy = shape.geom.GetEnvelope()
         if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and shape.geom.Distance(sliver) <= 1 / CMF_XY:
             slivers.append(sliver.Clone())
@@ -1304,8 +1307,8 @@ def read_unit(geojson_dir, unit, catalogue):
         if kind == 'surface' and name in s101_overview.SKIN_LAYERS:
             content.skin.append((name, props, raw))
         if is_reef(name, props, kind):
-            # Judged whole, as every unit whose build box holds the reef sees it, also
-            # with pieces beyond this unit.
+            # Judged on the build box, pieces beyond this unit included, so a reef across
+            # the unit's edge is judged on the same pieces as in the unit beside it.
             reef_pieces.setdefault((code, smin, minzoom), []).append((raw, props))
             continue
         if geom is None:
@@ -1347,7 +1350,7 @@ def read_unit(geojson_dir, unit, catalogue):
         if shape.layer != 'LNDARE':
             carved = carve(shape.geom, holes)
             if carved is not shape.geom:
-                carved = give_slivers(carved, reefs)
+                carved = give_slivers(carved, drval1, reefs)
             shape.geom = carved
         if shape.geom is None:
             content.shapes.remove(shape)

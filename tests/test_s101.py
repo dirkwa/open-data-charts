@@ -3,6 +3,7 @@ import json
 import struct
 import zipfile
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -484,6 +485,23 @@ def test_depth_areas_written_in_quarters_still_cover_the_water(tmp_path, monkeyp
     assert len(depth_areas) > 2
     assert covered == pytest.approx(expected, rel=1e-6)
     assert sum(p.GetArea() for p in depth_areas) == pytest.approx(covered, rel=1e-6)
+
+
+def test_a_sliver_goes_only_to_a_reef_no_deeper_than_its_area():
+    from osgeo import ogr
+
+    sliver = ogr.CreateGeometryFromWkt('POLYGON((0 0,0.00005 0,0.00005 0.00005,0 0.00005,0 0))')
+    reef = ogr.CreateGeometryFromWkt('POLYGON((0.00005 0,0.001 0,0.001 0.001,0.00005 0.001,0.00005 0))')
+
+    def reefs(drval1):
+        return [(SimpleNamespace(geom=reef), drval1, [])]
+
+    submerged = reefs(0.0)
+    assert s101.give_slivers(sliver, -5.0, submerged) is not None
+    assert submerged[0][2] == []
+    drying = reefs(-5.0)
+    assert s101.give_slivers(sliver, 0.0, drying) is None
+    assert len(drying[0][2]) == 1
 
 
 def test_a_split_piece_belongs_to_each_reef_only_with_its_own_part():
