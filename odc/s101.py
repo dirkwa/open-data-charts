@@ -57,6 +57,7 @@ SOUNDING_MAX_ZOOM = 15
 MAX_CURVE_POINTS = 10_000  # 8 bytes each in C2IL
 MAX_MULTIPOINT = 7_500  # 12 bytes each in C3IL
 MAX_RINGS = 10_000  # 8 bytes each in RIAS
+NOTHING = ()  # a surface rounding left without area
 MAX_RING_CURVES = 10_000  # 6 bytes each in a composite curve's CUCO
 # Not an IHO producer: S-62 has no code for open data, and nothing reads it as one.
 PRODUCER_AGENCY = 0
@@ -781,12 +782,14 @@ class Cell:
         return rcids
 
     def surface(self, polygon):
+        """The surface's reference; NOTHING when rounding onto the cell's grid leaves no
+        area, None when it is too large for one record."""
         rings = []
         for i in range(polygon.GetGeometryCount()):
             coords = ring_coords(polygon.GetGeometryRef(i))
             if len(coords) < 4 or coords[0] != coords[-1] or signed_area(coords) == 0:
                 if i == 0:
-                    return None
+                    return NOTHING
                 continue
             exterior = i == 0
             # Exterior rings run clockwise, interior ones anticlockwise (S-100 Part 10a, 10a-5.8.2.5);
@@ -796,7 +799,7 @@ class Cell:
             rings.append((coords, exterior))
         if not rings:
             # Rounding onto the cell's grid can leave a polygon with no rings at all.
-            return None
+            return NOTHING
         step = MAX_CURVE_POINTS - 1
         if len(rings) > MAX_RINGS or any(math.ceil((len(c) - 1) / step) > MAX_RING_CURVES for c, _ in rings):
             return None
@@ -1124,6 +1127,19 @@ def union(geoms):
     return rest.SetPrecision(1 / CMF_XY)
 
 
+class Deferred:
+    """A list made the first time it is read."""
+
+    def __init__(self, make):
+        self.make = make
+        self.items = None
+
+    def __iter__(self):
+        if self.items is None:
+            self.items = self.make()
+        return iter(self.items)
+
+
 def merge_reefs(pieces):
     """One danger per reef, with the pieces it was joined from. The reef maps' reefs come cut where the depths show
     water over them, and S-101 marks each piece in water deeper than the safety
@@ -1349,8 +1365,14 @@ def read_unit(geojson_dir, unit, catalogue):
     for shape, (code, smin, minzoom, members) in reef_origins:
         # A reef area too large for one surface record falls back to the dangers it was
         # made from, as the depth areas around it no longer cover it.
-        pieces = ((cut(g, box), p) for g, p in members)
-        shape.pieces = [danger('OBSTRN', code, p, g, 'surface', smin, minzoom) for g, p in pieces if g is not None]
+        # Made only for a cell that needs them: each asks the depth areas for its depths.
+        shape.pieces = Deferred(
+            lambda code=code, smin=smin, minzoom=minzoom, members=members: [
+                danger('OBSTRN', code, p, g, 'surface', smin, minzoom)
+                for g, p in ((cut(g, box), p) for g, p in members)
+                if g is not None
+            ]
+        )
     for args in dangers:
         content.shapes.append(danger(*args))
     for code, smin, minzoom, reef, props, members in reef_dangers:
@@ -1476,6 +1498,8 @@ def write_cell(content, tile, out, vertical_datum, attribution, issued=None):
                 spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
             else:
                 spatial = cell.surface(part)
+                if spatial is NOTHING:
+                    continue
                 spatial = [spatial] if spatial else None
             if spatial:
                 cell.add(shape.code, shape.attrs, spatial, shape.smin)
