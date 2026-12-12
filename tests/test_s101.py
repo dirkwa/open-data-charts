@@ -813,3 +813,13 @@ def test_a_line_on_the_edge_between_two_tiles_gives_both_a_detail_cell():
     )
     content = SimpleNamespace(spots=[], shapes=[SimpleNamespace(layer='DEPARE', geom=touching)])
     assert not s101.has_content(content, west)
+
+
+def test_classes_of_the_same_depth_burn_in_a_fixed_order():
+    reef = s101_overview.class_key('DEPARE', {'DRVAL1': 0.0, 'DRVAL2': 2.0})
+    charted = s101_overview.class_key('DEPARE', {'DRVAL1': 0.0, 'DRVAL2': 2.0, 'QUASOU': '6'})
+    other = s101_overview.class_key('DEPARE', {'DRVAL1': 0.0, 'DRVAL2': 2.0, 'QUASOU': '7'})
+    deeper = s101_overview.class_key('DEPARE', {'DRVAL1': 5.0, 'DRVAL2': 10.0})
+    expected = [deeper, reef, charted, other]
+    for keys in itertools.permutations(expected):
+        assert sorted(keys, key=s101_overview.class_order) == expected
