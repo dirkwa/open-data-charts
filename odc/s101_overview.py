@@ -91,9 +91,16 @@ def layer_of(geoms):
     return ds, layer
 
 
+def class_order(key):
+    """Burn order, then the classes with fewer properties first, so a depth area
+    the builder made (a reef's) gives way to a charted one of the same depth;
+    the rest decides ties the same way in every process."""
+    return burn_order(key), len(key[1]), repr(key)
+
+
 def burn(skin, box):
     """The class of each grid cell of the box (0 for none), and the classes."""
-    keys = sorted({class_key(layer, props) for layer, props, _ in skin}, key=burn_order)
+    keys = sorted({class_key(layer, props) for layer, props, _ in skin}, key=class_order)
     value = {key: i + 1 for i, key in enumerate(keys)}
     ds = raster(box)
     for key in keys:

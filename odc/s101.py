@@ -32,7 +32,7 @@ from datetime import date
 import numpy as np
 from osgeo import gdal, ogr
 
-from odc import s101_overview
+from odc import build_unit, s101_overview
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, mercator_pixel, tile_lat, tile_lon
 from odc.shom import USER_AGENT
 
@@ -57,6 +57,8 @@ SOUNDING_MAX_ZOOM = 15
 MAX_CURVE_POINTS = 10_000  # 8 bytes each in C2IL
 MAX_MULTIPOINT = 7_500  # 12 bytes each in C3IL
 MAX_RINGS = 10_000  # 8 bytes each in RIAS
+NOTHING = ()  # a surface rounding left without area
+MAX_SURFACE_SPLITS = 12  # quarters of quarters: 4**12 pieces at most
 MAX_RING_CURVES = 10_000  # 6 bytes each in a composite curve's CUCO
 # Not an IHO producer: S-62 has no code for open data, and nothing reads it as one.
 PRODUCER_AGENCY = 0
@@ -781,12 +783,14 @@ class Cell:
         return rcids
 
     def surface(self, polygon):
+        """The surface's reference; NOTHING when rounding onto the cell's grid leaves no
+        area, None when it is too large for one record."""
         rings = []
         for i in range(polygon.GetGeometryCount()):
             coords = ring_coords(polygon.GetGeometryRef(i))
             if len(coords) < 4 or coords[0] != coords[-1] or signed_area(coords) == 0:
                 if i == 0:
-                    return None
+                    return NOTHING
                 continue
             exterior = i == 0
             # Exterior rings run clockwise, interior ones anticlockwise (S-100 Part 10a, 10a-5.8.2.5);
@@ -794,6 +798,9 @@ class Cell:
             if (signed_area(coords) < 0) != exterior:
                 coords = coords[::-1]
             rings.append((coords, exterior))
+        if not rings:
+            # Rounding onto the cell's grid can leave a polygon with no rings at all.
+            return NOTHING
         step = MAX_CURVE_POINTS - 1
         if len(rings) > MAX_RINGS or any(math.ceil((len(c) - 1) / step) > MAX_RING_CURVES for c, _ in rings):
             return None
@@ -1025,6 +1032,105 @@ def is_reef(name, props, kind):
     return name == 'OBSTRN' and kind == 'surface' and NATSUR_CORAL in s57_list(props.get('NATSUR'))
 
 
+# A reef mapped without a sounding is charted as the shallow water it is, a depth
+# area, so S-101 draws the safety contour around it instead of an isolated danger
+# on every piece; one smaller than this is a coral head, a danger of its own.
+REEF_DEPTH_AREA_MIN_M2 = 2500
+SLIVER_M2 = 100
+# Covers and uncovers: drying, as build_unit charts drying banks.
+DRYING_REEF_DEPTHS = (build_unit.DRYING_DRVAL1, 0.0)
+# Always under water: build_unit charts a reef so only where the depths show less
+# than this much water over it, or none at all.
+SUBMERGED_REEF_DEPTHS = (0.0, build_unit.REEF_UNDER_WATER_M)
+REEF_DEPTHS = {4: DRYING_REEF_DEPTHS, 3: SUBMERGED_REEF_DEPTHS}
+
+
+def area_m2(geom):
+    x0, x1, y0, y1 = geom.GetEnvelope()
+    return geom.GetArea() * s101_overview.METRES_PER_DEGREE**2 * math.cos(math.radians((y0 + y1) / 2))
+
+
+def reef_depth_areas(reef, members):
+    """The reef as depth areas (DRVAL1, DRVAL2, geometry), drying where a piece
+    covers and uncovers, or None where it stays a danger: a coral head, a piece
+    with a sounding or one of another water level."""
+    levels = {_int(props.get('WATLEV')) for _, props in members}
+    if (
+        not levels <= set(REEF_DEPTHS)
+        or any(props.get('VALSOU') is not None for _, props in members)
+        or area_m2(reef) < REEF_DEPTH_AREA_MIN_M2
+    ):
+        return None
+    dry = ogr.Geometry(ogr.wkbMultiPolygon)
+    for geom, props in members:
+        if _int(props.get('WATLEV')) == 4:
+            dry.AddGeometry(geom)
+    dry = dry.UnionCascaded().Intersection(reef) if dry.GetGeometryCount() else None
+    wet = reef.Difference(dry) if dry is not None else reef
+    out = []
+    for (drval1, drval2), geom in ((DRYING_REEF_DEPTHS, dry), (SUBMERGED_REEF_DEPTHS, wet)):
+        if geom is not None and not geom.IsEmpty():
+            out += [(drval1, drval2, part.Clone()) for part in parts(geom, 'surface')]
+    return out
+
+
+def carve(geom, holes):
+    """The area outside the holes, or None. The skin of the earth never overlaps."""
+    x0, x1, y0, y1 = geom.GetEnvelope()
+    near = ogr.Geometry(ogr.wkbMultiPolygon)
+    for (minx, maxx, miny, maxy), hole in holes:
+        if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and hole.Intersects(geom):
+            for part in parts(hole, 'surface'):
+                near.AddGeometry(part)
+    if not near.GetGeometryCount():
+        return geom
+    rest = ogr.Geometry(ogr.wkbMultiPolygon)
+    for part in parts(geom.Difference(near.UnionCascaded()), 'surface'):
+        rest.AddGeometry(part)
+    if not rest.GetGeometryCount():
+        return None
+    rest = rest.SetPrecision(1 / CMF_XY)
+    return None if rest.IsEmpty() else rest
+
+
+def give_slivers(geom, drval1, reefs):
+    """The area without the slivers its carving left, each handed to a reef it touches
+    that is no deeper than the area (minimum depth drval1, None for an area without one).
+    A reef's edge follows the depth contours it was cut along, so carving it out leaves
+    strips a few metres wide that would only be noise; the reef takes them, as it reads
+    the same or shallower."""
+    if geom is None:
+        return None
+    kept = ogr.Geometry(ogr.wkbMultiPolygon)
+    for part in parts(geom, 'surface'):
+        if area_m2(part) >= SLIVER_M2 or not hand_over(part, drval1, reefs):
+            kept.AddGeometry(part)
+    return kept if kept.GetGeometryCount() else None
+
+
+def hand_over(sliver, drval1, reefs):
+    x0, x1, y0, y1 = sliver.GetEnvelope()
+    for shape, reef_drval1, slivers in reefs:
+        if drval1 is not None and reef_drval1 > drval1:
+            continue
+        minx, maxx, miny, maxy = shape.geom.GetEnvelope()
+        if minx <= x1 and x0 <= maxx and miny <= y1 and y0 <= maxy and shape.geom.Distance(sliver) <= 1 / CMF_XY:
+            slivers.append(sliver.Clone())
+            return True
+    return False
+
+
+def union(geoms):
+    whole = ogr.Geometry(ogr.wkbMultiPolygon)
+    for geom in geoms:
+        for part in parts(geom, 'surface'):
+            whole.AddGeometry(part)
+    rest = ogr.Geometry(ogr.wkbMultiPolygon)
+    for part in parts(whole.UnionCascaded(), 'surface'):
+        rest.AddGeometry(part)
+    return rest.SetPrecision(1 / CMF_XY)
+
+
 def merge_reefs(pieces):
     """One danger per reef, with the pieces it was joined from. The reef maps' reefs come cut where the depths show
     water over them, and S-101 marks each piece in water deeper than the safety
@@ -1108,6 +1214,15 @@ def box_polygon(minlon, minlat, maxlon, maxlat):
     )
 
 
+def quarters(polygon):
+    x0, x1, y0, y1 = polygon.GetEnvelope()
+    xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+    for a, b, c, d in ((x0, xm, y0, ym), (xm, x1, y0, ym), (x0, xm, ym, y1), (xm, x1, ym, y1)):
+        quarter = cut(polygon, ogr.CreateGeometryFromWkt(f'POLYGON (({a} {c}, {b} {c}, {b} {d}, {a} {d}, {a} {c}))'))
+        if quarter is not None:
+            yield quarter
+
+
 def cut(geom, box):
     """The geometry inside the box, on the cells' integer coordinates, or None."""
     geom = geom.Intersection(box)
@@ -1147,6 +1262,8 @@ def read_unit(geojson_dir, unit, catalogue):
         return Shape(name, code, attrs, geom, kind, smin, minzoom)
 
     dangers = []
+    # The skin of the earth in the unit, with each depth area's minimum depth.
+    skin = []
     reef_pieces = {}
     topmarks = {}
     lights = {}
@@ -1189,25 +1306,70 @@ def read_unit(geojson_dir, unit, catalogue):
         # The overview is generalised over the unit's build box, so it needs the skin beyond the unit too.
         if kind == 'surface' and name in s101_overview.SKIN_LAYERS:
             content.skin.append((name, props, raw))
-        if geom is None:
-            continue
-        if name in ('DEPARE', 'DRGARE') and props.get('DRVAL1') is not None:
-            depth_areas.add(geom, props['DRVAL1'])
         if is_reef(name, props, kind):
-            reef_pieces.setdefault((code, smin, minzoom), []).append((geom, props))
+            # Judged on the build box, pieces beyond this unit included, so a reef across
+            # the unit's edge is judged on the same pieces as in the unit beside it.
+            reef_pieces.setdefault((code, smin, minzoom), []).append((raw, props))
+            continue
+        if geom is None:
             continue
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.
             dangers.append((name, code, props, geom, kind, smin, minzoom))
             continue
-        content.shapes.append(Shape(name, code, mapper.attributes(code, props), geom, kind, smin, minzoom))
-    for args in dangers:
-        content.shapes.append(danger(*args))
+        shape = Shape(name, code, mapper.attributes(code, props), geom, kind, smin, minzoom)
+        content.shapes.append(shape)
+        if kind == 'surface' and name in s101_overview.SKIN_LAYERS:
+            skin.append((shape, props.get('DRVAL1') if name in ('DEPARE', 'DRGARE') else None))
+    reef_dangers = []
+    reef_areas = []
     for (code, smin, minzoom), pieces in reef_pieces.items():
         for reef, props, members in merge_reefs(pieces):
-            shape = danger('OBSTRN', code, props, reef, 'surface', smin, minzoom)
-            shape.pieces = [danger('OBSTRN', code, p, g, 'surface', smin, minzoom) for g, p in members]
+            areas = reef_depth_areas(reef, members)
+            if areas is None:
+                reef_dangers.append((code, smin, minzoom, reef, props, members))
+                continue
+            for drval1, drval2, area in areas:
+                depths = {'DRVAL1': drval1, 'DRVAL2': drval2}
+                content.skin.append(('DEPARE', depths, area))
+                geom = cut(area, box)
+                if geom is not None:
+                    reef_areas.append((geom, depths))
+    land = [(shape.geom.GetEnvelope(), shape.geom) for shape, _ in skin if shape.layer == 'LNDARE']
+    holes = []
+    reefs = []
+    for geom, depths in reef_areas:
+        geom = carve(geom, land)
+        if geom is not None:
+            code = mapper.feature_type('DEPARE', depths, 'surface')
+            shape = Shape('DEPARE', code, mapper.attributes(code, depths), geom, 'surface', None, None)
             content.shapes.append(shape)
+            holes.append((geom.GetEnvelope(), geom))
+            reefs.append((shape, depths['DRVAL1'], []))
+    for shape, drval1 in skin:
+        if shape.layer != 'LNDARE':
+            carved = carve(shape.geom, holes)
+            if carved is not shape.geom:
+                carved = give_slivers(carved, drval1, reefs)
+            shape.geom = carved
+        if shape.geom is None:
+            content.shapes.remove(shape)
+        elif drval1 is not None:
+            depth_areas.add(shape.geom, drval1)
+    for shape, drval1, slivers in reefs:
+        if slivers:
+            shape.geom = union([shape.geom, *slivers])
+        depth_areas.add(shape.geom, drval1)
+    for args in dangers:
+        content.shapes.append(danger(*args))
+    for code, smin, minzoom, reef, props, members in reef_dangers:
+        geom = cut(reef, box)
+        if geom is None:
+            continue
+        shape = danger('OBSTRN', code, props, geom, 'surface', smin, minzoom)
+        pieces = ((cut(g, box), p) for g, p in members)
+        shape.pieces = [danger('OBSTRN', code, p, g, 'surface', smin, minzoom) for g, p in pieces if g is not None]
+        content.shapes.append(shape)
     for name, props, lon, lat, smin, minzoom in points:
         code = mapper.feature_type(name, props, 'point')
         if code is None:
@@ -1321,14 +1483,28 @@ def write_cell(content, tile, out, vertical_datum, attribution, issued=None):
         for part in parts(geom, shape.kind):
             if shape.kind == 'curve':
                 spatial = [(CU, rcid, 1) for rcid in cell.curve(ring_coords(part))]
-            else:
-                spatial = cell.surface(part)
-                spatial = [spatial] if spatial else None
-            if spatial:
                 cell.add(shape.code, shape.attrs, spatial, shape.smin)
+            elif shape.pieces:
+                spatial = cell.surface(part)
+                if spatial:
+                    cell.add(shape.code, shape.attrs, [spatial], shape.smin)
+                elif spatial is not NOTHING:
+                    added = False
             else:
-                added = False
+                add_surface(shape, part, 0)
         return added
+
+    def add_surface(shape, polygon, splits):
+        spatial = cell.surface(polygon)
+        if spatial:
+            cell.add(shape.code, shape.attrs, [spatial], shape.smin)
+        elif spatial is not NOTHING:
+            if splits == MAX_SURFACE_SPLITS:
+                raise ValueError(f'{shape.layer} too large for a surface record even in pieces')
+            # Too large for one record: in quarters it stays the same area, as features beside each other.
+            for quarter in quarters(polygon):
+                for part in parts(quarter, 'surface'):
+                    add_surface(shape, part, splits + 1)
 
     for shape in content.shapes:
         if not add(shape):
