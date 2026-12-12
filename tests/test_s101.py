@@ -1,7 +1,10 @@
+import itertools
 import json
 import struct
 import zipfile
 from datetime import date
+
+import pytest
 
 from odc import s101, s101_overview
 from odc.grid import GRID_STEP, GridBox, Unit
@@ -308,7 +311,7 @@ def test_a_units_layers_become_an_s101_cell(tmp_path):
     assert 'DataCoverage' in by_type
 
 
-def test_a_reefs_pieces_become_one_danger_in_the_areas_it_overlaps(tmp_path):
+def test_a_reef_without_a_sounding_becomes_shallow_water_and_a_coral_head_stays_a_danger(tmp_path):
     fc = catalogue(tmp_path)
     unit = Unit.parse('z9-492-288')
     w, s, e, n = unit.bounds
@@ -323,31 +326,55 @@ def test_a_reefs_pieces_become_one_danger_in_the_areas_it_overlaps(tmp_path):
         tmp_path / 'gj',
         {
             'DEPARE': [
-                polygon(box(cx - d, cy - d, cx, cy + d), {'DRVAL1': 2}),
-                polygon(box(cx, cy - d, cx + d, cy + d), {'DRVAL1': 20}),
+                polygon(box(cx - d, cy - d, cx, cy + d), {'DRVAL1': 2, 'DRVAL2': 5}),
+                polygon(box(cx, cy - d, cx + d, cy + d), {'DRVAL1': 20, 'DRVAL2': 30}),
             ],
+            'LNDARE': [polygon(box(cx - d / 2 - d / 8, cy - d / 8, cx - d / 2 + d / 8, cy + d / 8), {})],
             'OBSTRN': [
-                # One reef in the shallow area, cut in two, touching the deep area along its edge.
-                polygon(box(cx - d / 2, cy - d / 4, cx - d / 4, cy + d / 4), {'WATLEV': 3, 'NATSUR': '14'}),
-                polygon(box(cx - d / 4, cy - d / 4, cx, cy + d / 4), {'WATLEV': 4, 'NATSUR': '14'}),
-                # A coral head on its own stays, however small.
+                # One reef cut in two where the depths show water over it, across the
+                # edge of the two depth areas and around an island.
+                polygon(box(cx - d / 2 - d / 4, cy - d / 4, cx - d / 4, cy + d / 4), {'WATLEV': 3, 'NATSUR': '14'}),
+                polygon(box(cx - d / 4, cy - d / 4, cx + d / 4, cy + d / 4), {'WATLEV': 4, 'NATSUR': '14'}),
+                # A coral head on its own stays a danger, however small.
                 polygon(
-                    box(cx - d / 2, cy + d / 2, cx - d / 2 + small, cy + d / 2 + small), {'WATLEV': 3, 'NATSUR': '14'}
+                    box(cx + d / 2, cy + d / 2, cx + d / 2 + small, cy + d / 2 + small), {'WATLEV': 3, 'NATSUR': '14'}
+                ),
+                # So does a reef with a sounding.
+                polygon(
+                    box(cx - d / 2, cy + d / 2, cx - d / 4, cy + d * 3 / 4),
+                    {'WATLEV': 3, 'NATSUR': '14', 'VALSOU': 1.5},
                 ),
                 polygon(box(cx - d / 2, cy - d / 2, cx - d / 2 + small, cy - d / 2 + small), {'WATLEV': 3}),
             ],
         },
     )
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+    areas = [s for s in content.shapes if s.code == 'DepthArea']
+    minima = sorted(float(a.value) for s in areas for a in s.attrs if a.code == 'depthRangeMinimumValue')
+    assert minima == [-5, 0, 2, 20]
+    # The skin of the earth never overlaps: the reef is cut out of the depths and
+    # the island out of the reef, and no water is lost.
+    land = [s.geom for s in content.shapes if s.code == 'LandArea']
+    for a, b in itertools.combinations(areas, 2):
+        assert a.geom.Intersection(b.geom).GetArea() < 1e-12
+    for reef in (a for a in areas if a.geom.Intersects(land[0])):
+        if any(float(x.value) <= 0 for x in reef.attrs if x.code == 'depthRangeMinimumValue'):
+            assert reef.geom.Intersection(land[0]).GetArea() < 1e-12
+    assert sum(s.geom.GetArea() for s in areas) == pytest.approx(4 * d * d, rel=1e-6)
+    # The overview burns the reef into its grid over the depths.
+    assert [p for layer, p, _ in content.skin if layer == 'DEPARE' and p['DRVAL1'] <= 0] == [
+        {'DRVAL1': -5.0, 'DRVAL2': 0.0},
+        {'DRVAL1': 0.0, 'DRVAL2': 2.0},
+    ]
+
     out = tmp_path / 'cell.000'
     unit_cell(tmp_path / 'gj', out, unit, fc)
     obstructions = [rows for code, rows, _ in features(out) if code == 'Obstruction']
     assert len(obstructions) == 3
-    levels = sorted(r[3] for rows in obstructions for r in rows if r[0] == 'waterLevelEffect')
-    assert levels == ['3', '3', '4']
-    clearances = sorted(r[3] for rows in obstructions for r in rows if r[0] == 'defaultClearanceDepth')
-    assert clearances == ['-15', '0.01', '0.01']
-    surrounding = [r[3] for rows in obstructions for r in rows if r[0] == 'surroundingDepth']
-    assert surrounding == ['2', '2', '2']
+    assert sorted(r[3] for rows in obstructions for r in rows if r[0] == 'valueOfSounding') == ['1.5']
+    # A danger takes the depth around it from the depth areas as charted, reefs included.
+    surrounding = sorted(r[3] for rows in obstructions for r in rows if r[0] == 'surroundingDepth')
+    assert surrounding == ['2', '2', '20']
 
 
 def reef_cell(tmp_path, reefs):
@@ -371,7 +398,7 @@ def reef_square(x0, y0, size, hole=False):
 
 
 def test_reefs_meeting_at_a_corner_stay_apart_with_their_own_level(tmp_path):
-    size = 0.01
+    size = 0.0003
     reefs = reef_cell(
         tmp_path, [(reef_square(0, 0, size), {'WATLEV': '3'}), (reef_square(size, size, size), {'WATLEV': 4})]
     )
@@ -386,8 +413,8 @@ def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch
     monkeypatch.setattr(s101, 'MAX_RINGS', 2)
     size = 0.01
     pieces = [
-        (reef_square(0, 0, size, hole=True), {'WATLEV': 3}),
-        (reef_square(size, 0, size, hole=True), {'WATLEV': 3}),
+        (reef_square(0, 0, size, hole=True), {'WATLEV': 3, 'VALSOU': 1.5}),
+        (reef_square(size, 0, size, hole=True), {'WATLEV': 3, 'VALSOU': 1.5}),
     ]
     assert len(reef_cell(tmp_path, pieces)) == 2
 
