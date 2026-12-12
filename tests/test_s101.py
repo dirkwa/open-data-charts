@@ -444,6 +444,48 @@ def test_a_surface_too_large_for_one_record_is_written_in_quarters(tmp_path, mon
     assert codes.count('Obstruction') >= 4
 
 
+def test_depth_areas_written_in_quarters_still_cover_the_water(tmp_path, monkeypatch):
+    from osgeo import ogr
+
+    monkeypatch.setattr(s101, 'MAX_RINGS', 1)
+    surfaces, depth_areas = {}, []
+    surface, add = s101.Cell.surface, s101.Cell.add
+
+    def recording_surface(cell, polygon):
+        ref = surface(cell, polygon)
+        if ref:
+            surfaces[ref] = polygon.Clone()
+        return ref
+
+    def recording_add(cell, code, attrs, spatial, smin):
+        if code == 'DepthArea':
+            depth_areas.extend(surfaces[ref] for ref in spatial if ref in surfaces)
+        return add(cell, code, attrs, spatial, smin)
+
+    monkeypatch.setattr(s101.Cell, 'surface', recording_surface)
+    monkeypatch.setattr(s101.Cell, 'add', recording_add)
+    size = 0.01
+    w, s, e, n = Unit.parse('z9-492-288').bounds
+    x0, y0 = (w + e) / 2 - size, (s + n) / 2 - size
+    water = [[[x0, y0], [x0, y0 + 4 * size], [x0 + 4 * size, y0 + 4 * size], [x0 + 4 * size, y0], [x0, y0]]]
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'DEPARE': [polygon(water, {'DRVAL1': 10, 'DRVAL2': 20})],
+            'OBSTRN': [polygon(reef_square(0, 0, size, hole=True), {'WATLEV': 3, 'NATSUR': '14'})],
+        },
+    )
+    unit_cell(tmp_path / 'gj', tmp_path / 'cell.000', Unit.parse('z9-492-288'), catalogue(tmp_path))
+    whole = ogr.Geometry(ogr.wkbMultiPolygon)
+    for part in depth_areas:
+        whole.AddGeometry(part)
+    covered = whole.UnionCascaded().GetArea()
+    expected = ogr.CreateGeometryFromJson(json.dumps({'type': 'Polygon', 'coordinates': water})).GetArea()
+    assert len(depth_areas) > 2
+    assert covered == pytest.approx(expected, rel=1e-6)
+    assert sum(p.GetArea() for p in depth_areas) == pytest.approx(covered, rel=1e-6)
+
+
 def test_a_split_piece_belongs_to_each_reef_only_with_its_own_part():
     from osgeo import ogr
 
