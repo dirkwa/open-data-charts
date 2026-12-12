@@ -232,9 +232,12 @@ the depth around it as the S-101 DCEG takes it (0 outside every depth area; an
 area danger lies in the depth areas it overlaps, not in one it only touches),
 from the unit's full-detail depth areas in both kinds of cell.
 The pieces of a coral reef (cut where the depths show water over it) are one
-danger in the cells, drying if any piece dries, as S-101 marks each in water
-deeper than the safety contour as an isolated danger; the MBTiles keep the
-pieces. `DataCoverage` covers the cell's tile, with the
+reef in the cells, as S-101 marks each danger area in water deeper than the
+safety contour as an isolated danger; the MBTiles keep the pieces. A reef of
+2,500 m² or more with no sounding is a depth area, drying (-5 to 0 m) where
+it covers and uncovers and 0 to 2 m where it stays under water, cut out of
+the depth areas around it; a smaller one, or one with a sounding, is a
+danger, drying if any piece dries. `DataCoverage` covers the cell's tile, with the
 cell's display scales; `SoundingDatum` and `VerticalDatumOfData` name the
 region's `vertical_datum` (local datum where it has none). Feature
 identifiers are unique across all cells. Put the cells in an exchange set
