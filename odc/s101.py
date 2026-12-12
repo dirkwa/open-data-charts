@@ -1036,6 +1036,11 @@ def is_reef(name, props, kind):
 # area, so S-101 draws the safety contour around it instead of an isolated danger
 # on every piece; one smaller than this is a coral head, a danger of its own.
 REEF_DEPTH_AREA_MIN_M2 = 2500
+# A smaller piece of a reef's zone this close to a reef charted as shallow water is
+# that reef's edge, kept apart from it by a few metres where the maps were
+# simplified and cut along the depths: it is charted as shallow water too.
+REEF_EDGE_GAP_M = 50
+REEF_ZONE_INFORMS = {f'{zone}: {build_unit.ACA_SRC}' for zone in build_unit.ACA_REEF_ZONES}
 SLIVER_M2 = 100
 # Covers and uncovers: drying, as build_unit charts drying banks.
 DRYING_REEF_DEPTHS = (build_unit.DRYING_DRVAL1, 0.0)
@@ -1050,7 +1055,7 @@ def area_m2(geom):
     return geom.GetArea() * s101_overview.METRES_PER_DEGREE**2 * math.cos(math.radians((y0 + y1) / 2))
 
 
-def reef_depth_areas(reef, members):
+def reef_depth_areas(reef, members, min_m2=REEF_DEPTH_AREA_MIN_M2):
     """The reef as depth areas (DRVAL1, DRVAL2, geometry), drying where a piece
     covers and uncovers, or None where it stays a danger: a coral head, a piece
     with a sounding or one of another water level."""
@@ -1058,7 +1063,7 @@ def reef_depth_areas(reef, members):
     if (
         not levels <= set(REEF_DEPTHS)
         or any(props.get('VALSOU') is not None for _, props in members)
-        or area_m2(reef) < REEF_DEPTH_AREA_MIN_M2
+        or area_m2(reef) < min_m2
     ):
         return None
     dry = ogr.Geometry(ogr.wkbMultiPolygon)
@@ -1072,6 +1077,33 @@ def reef_depth_areas(reef, members):
         if geom is not None and not geom.IsEmpty():
             out += [(drval1, drval2, part.Clone()) for part in parts(geom, 'surface')]
     return out
+
+
+def judge_reefs(merged):
+    """Each merged reef with its depth areas, or None where it stays a danger.
+    A small piece of a reef zone beside a reef charted as shallow water is charted
+    as shallow water too."""
+    judged = [(reef, props, members, reef_depth_areas(reef, members)) for reef, props, members in merged]
+    shallow = [(reef.GetEnvelope(), reef) for reef, _, _, areas in judged if areas is not None]
+    gap = REEF_EDGE_GAP_M / s101_overview.METRES_PER_DEGREE
+    out = []
+    for reef, props, members, areas in judged:
+        if (
+            areas is None
+            and all(p.get('INFORM') in REEF_ZONE_INFORMS for _, p in members)
+            and near_any(reef, shallow, gap)
+        ):
+            areas = reef_depth_areas(reef, members, min_m2=0)
+        out.append((reef, props, members, areas))
+    return out
+
+
+def near_any(geom, others, gap):
+    x0, x1, y0, y1 = geom.GetEnvelope()
+    return any(
+        minx - gap <= x1 and x0 <= maxx + gap and miny - gap <= y1 and y0 <= maxy + gap and other.Distance(geom) <= gap
+        for (minx, maxx, miny, maxy), other in others
+    )
 
 
 def carve(geom, holes):
@@ -1324,8 +1356,7 @@ def read_unit(geojson_dir, unit, catalogue):
     reef_dangers = []
     reef_areas = []
     for (code, smin, minzoom), pieces in reef_pieces.items():
-        for reef, props, members in merge_reefs(pieces):
-            areas = reef_depth_areas(reef, members)
+        for reef, props, members, areas in judge_reefs(merge_reefs(pieces)):
             if areas is None:
                 reef_dangers.append((code, smin, minzoom, reef, props, members))
                 continue

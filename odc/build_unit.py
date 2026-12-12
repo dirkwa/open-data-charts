@@ -136,6 +136,16 @@ ACA_WATLEV = {
     'Back Reef Slope': '3',
     'Shallow Lagoon': '3',
 }
+# The zones of one reef, which lie against each other; patch reefs, small reefs
+# and microatolls stand on their own.
+ACA_REEF_ZONES = (
+    'Reef Crest',
+    'Outer Reef Flat',
+    'Inner Reef Flat',
+    'Terrestrial Reef Flat',
+    'Back Reef Slope',
+    'Shallow Lagoon',
+)
 PIER_MINZOOM = 14  # pontoon/jetty lines would be a smudge below that
 STRUCTURE_MINZOOM = 13
 # A bridge outline is charted where at least this much of it (a few m2)
