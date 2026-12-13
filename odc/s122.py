@@ -129,6 +129,17 @@ def restrictions(raw):
     return sorted(codes)
 
 
+def uncoded_restricted(raw):
+    """Activities Navigator calls restricted that S-122 has a code only for prohibiting, as words."""
+    return [
+        activity.replace('_', ' ')
+        for activities, _, restricted in RESTRICTIONS
+        if restricted is None
+        for activity in activities
+        if raw.get(activity) == RESTRICTED
+    ]
+
+
 def reaching(path, unit):
     """The site components of a geojsonseq whose geometry reaches the unit."""
     box = ogr.CreateGeometryFromWkt('POLYGON(({0} {1},{2} {1},{2} {3},{0} {3},{0} {1}))'.format(*unit.bounds))
@@ -214,7 +225,11 @@ def protected_area(feature, part, rings):
     iucn = IUCN.get(p.get('iucnCat', ''))
     if iucn:
         parts.append(element('categoryOfMarineProtectedArea', iucn))
-    parts += [element('restriction', code) for code in restrictions(p.get('raw') or {})]
+    raw = p.get('raw') or {}
+    parts += [element('restriction', code) for code in restrictions(raw)]
+    uncoded = uncoded_restricted(raw)
+    if uncoded:
+        parts.append(text_content('Restricted activities', ', '.join(uncoded).capitalize() + '.'))
     if p.get('authority'):
         parts.append(
             f'<S122:responsibleAuthority xlink:href="#{authority_id(p["authority"])}"'
@@ -253,6 +268,9 @@ def dataset(features, unit, attribution, today):
         for part, rings in enumerate(polygons(feature['geometry'])):
             if rings and len(rings[0]) >= 4:
                 members.append(protected_area(feature, part, rings))
+                lons, lats = zip(*rings[0], strict=False)
+                minlon, minlat = min(minlon, *lons), min(minlat, *lats)
+                maxlon, maxlat = max(maxlon, *lons), max(maxlat, *lats)
         name = feature['properties'].get('authority')
         if name and name not in authorities:
             authorities.append(name)

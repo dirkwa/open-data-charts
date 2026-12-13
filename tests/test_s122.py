@@ -30,6 +30,9 @@ def test_a_group_is_prohibited_only_when_every_coded_activity_in_it_is():
     assert s122.restrictions({'commercial_fishing': 'prohibited', 'recreational_fishing': 'allowed'}) == [4]
     assert s122.restrictions({'bottom_trawling': 'prohibited', 'pelagic_trawling': 'prohibited'}) == [3, 5]
     assert s122.restrictions({'stopping': 'restricted', 'landing': 'na'}) == []
+    assert s122.uncoded_restricted({'stopping': 'restricted', 'landing': 'na', 'dragging': 'prohibited'}) == [
+        'stopping'
+    ]
     assert s122.restrictions({'speed': 'prohibited'}) == [7]
     assert s122.restrictions({'speed': 'restricted'}) == [27]
 
@@ -50,7 +53,7 @@ def test_sites_reaching_the_unit_are_written_whole_with_their_regulations(tmp_pa
                 season='Year-round',
                 authority='Province Sud',
                 iucnCat='Ia',
-                raw={'anchoring': 'prohibited', 'commercial_fishing': 'restricted'},
+                raw={'anchoring': 'prohibited', 'commercial_fishing': 'restricted', 'landing': 'restricted'},
                 sourceUrls=['https://example.org/gls'],
             ),
             site('navigator-2.def', square(maxlon + 1, minlat + 0.1), name='Elsewhere'),
@@ -69,6 +72,7 @@ def test_sites_reaching_the_unit_are_written_whole_with_their_regulations(tmp_pa
     assert mpa.findtext('S122:categoryOfMarineProtectedArea', namespaces=NS) == '1'
     texts = [t.findtext('.//S122:text', namespaces=NS) for t in mpa.iterfind('S122:textContent', NS)]
     assert 'No anchoring on the reef. Season: Year-round' in texts
+    assert 'Landing.' in texts
     assert mpa.findtext('.//S122:onlineResource/S122:linkage', namespaces=NS) == 'https://example.org/gls'
     href = mpa.find('S122:responsibleAuthority', NS).get(f'{{{NS["xlink"]}}}href')
     (auth,) = root.iterfind('imember/S122:Authority', NS)
@@ -78,6 +82,8 @@ def test_sites_reaching_the_unit_are_written_whole_with_their_regulations(tmp_pa
     assert max(lons) > maxlon  # not cut at the unit's edge
     assert all(minlat <= lat <= maxlat for lat in lats)  # latitude first
     assert root.find('.//S122:DataCoverage', NS) is not None
+    upper = root.findtext('gml:boundedBy/gml:Envelope/gml:upperCorner', namespaces=NS).split()
+    assert float(upper[1]) >= max(lons)  # the envelope holds the whole site
     (entry,) = index.dataset_entries(str(out), UNIT.bounds)
     assert entry['dataset'] == name
     assert (entry['minimumDisplayScale'], entry['maximumDisplayScale']) == (1_500_000, 4_000)
