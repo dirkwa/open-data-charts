@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 
 from osgeo import ogr
 
-from odc import attribution, hillshade, s101, s102
+from odc import attribution, hillshade, s101, s102, s122
 from odc.build_unit import quality_category
 from odc.grid import MAX_ZOOM, UNIT_ZOOM, Unit
 from odc.overview import asset_name as overview_asset_name
@@ -129,6 +129,15 @@ def unit_entry(region, unit_id, version, built_dir, today):
             'sha256': sha256_of(cells_path),
             'cells': s101.cell_entries(cells_path),
         }
+    areas = s122.asset_name(unit_id, version)
+    areas_path = os.path.join(built_dir, areas)
+    if os.path.exists(areas_path):  # a region with Navigator and a unit a site reaches
+        entry['s122'] = {
+            'url': f'{REPO}/releases/download/{release_tag(region["id"], version)}/{areas}',
+            'size': os.path.getsize(areas_path),
+            'sha256': sha256_of(areas_path),
+            'datasets': dataset_entries(areas_path, unit.bounds),
+        }
     surfaces = s102.asset_name(unit_id, version)
     surfaces_path = os.path.join(built_dir, surfaces)
     if os.path.exists(surfaces_path):  # a region with a vertical datum and a unit with a depth grid
@@ -140,6 +149,24 @@ def unit_entry(region, unit_id, version, built_dir, today):
             'surfaces': surface_entries(surfaces_path),
         }
     return entry
+
+
+def dataset_entries(path, bounds):
+    """The index entries of the S-122 datasets in a unit's zip: each one's
+    name, the unit's bounds, display scales, size and SHA-256."""
+    with zipfile.ZipFile(path) as archive:
+        return [
+            {
+                'dataset': info.filename,
+                'bbox': [round(v, 6) for v in bounds],
+                'minimumDisplayScale': s122.SCALES[0],
+                'optimumDisplayScale': s122.SCALES[1],
+                'maximumDisplayScale': s122.SCALES[2],
+                'size': info.file_size,
+                'sha256': hashlib.sha256(archive.read(info)).hexdigest(),
+            }
+            for info in archive.infolist()
+        ]
 
 
 def surface_entries(path):
@@ -177,6 +204,7 @@ def owned_assets(index):
             unit.get('s101Cells', {}).get('url'),
             unit.get('s102', {}).get('url'),  # the one surface indexes before s102Tiles listed
             unit.get('s102Tiles', {}).get('url'),
+            unit.get('s122', {}).get('url'),
         ):
             if url:
                 owned[url.rsplit('/', 1)[1]] = unit['region']

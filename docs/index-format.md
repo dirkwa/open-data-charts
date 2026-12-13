@@ -150,6 +150,22 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
             "sha256": "…"
           }
         ]
+      },
+      "s122": {                               // optional, see S-122 marine protected areas
+        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia-3/z9-492-288.3f9a0c1d2e4b5a67.s122.zip",
+        "size": 48213,
+        "sha256": "…",
+        "datasets": [
+          {
+            "dataset": "122ODCXZ9-492-288.gml",
+            "bbox": [165.9375, -22.593726, 166.640625, -21.943046],
+            "minimumDisplayScale": 1500000,
+            "optimumDisplayScale": 180000,
+            "maximumDisplayScale": 4000,
+            "size": 412377,
+            "sha256": "…"
+          }
+        ]
       }
     }
   ]
@@ -292,6 +308,27 @@ region's datum is part of its units' version, so a new datum replaces the
 surfaces. The zip shares the unit's `version` and is replaced with it. Like
 the rest of the unit, they are not for navigation.
 
+## S-122 marine protected areas
+
+A unit of a region listing `protectedseas-navigator` carries `s122` where
+a ProtectedSeas Navigator site reaches it: one IHO S-122 2.0 dataset (GML,
+S-100 Part 10b with the S-100 GML 5.0 profile, EPSG:4326 latitude first) in a
+zip, listed in `datasets`.
+Each site is a `MarineProtectedArea`, written whole (not cut to the unit),
+so a site reaching several units is in each of their datasets with the same
+`gml:id`; a plotter draws it once. A site carries its name, its
+`designation`, Navigator's summary and season as text, its source links, its
+IUCN category (`categoryOfMarineProtectedArea`), the activities Navigator
+lists as prohibited or restricted (`restriction`, the S-122 codes, each with
+its label) and its managing authority as text (S-122's `Authority` needs the
+kind of authority, which Navigator does not give). The areas closing the water to
+anchoring, entry, transit or stopping are in the unit's S-101 cells as well,
+as restricted areas; S-122 adds every other site and the regulations. Put
+the dataset in an exchange set under its `dataset` name, with its display
+scales (from the overview cells' smallest to the detail cells' largest). The zip shares the
+unit's `version` and is replaced with it. Like the rest of the unit, it is
+not for navigation.
+
 ## Coverage
 
 `coverage.geojson`, next to the index, holds the simplified survey
@@ -305,8 +342,8 @@ Unit files are assets of a region's long-lived releases
 1000 assets per release), named `<unit id>.<version>.mbtiles`, their
 terrain shading `<unit id>.<version>.hillshade.mbtiles`, their S-101
 cells `<unit id>.<version>.s101.zip` (one zip, as a unit has up to 65 cells)
-and their S-102 surfaces `<unit id>.<version>.s102.zip` (one zip, as for the
-S-101 cells). Units published
+their S-102 surfaces `<unit id>.<version>.s102.zip` (one zip, as for the
+S-101 cells) and their S-122 dataset `<unit id>.<version>.s122.zip`. Units published
 before that split stay in `units-<region>` until they are replaced; read each
 unit's `url` rather than building it. A new version is
 uploaded before the index points to it; the old asset stays at least 14 days,

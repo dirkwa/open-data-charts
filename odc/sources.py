@@ -44,6 +44,7 @@
                                   obstructions as S-57 points (odc.vta_his), if asked for
   navigator.geojsonseq            ProtectedSeas Navigator's areas closed to anchoring, entry,
                                   transit or stopping as RESARE (CC BY 4.0, odc.navigator), if asked for
+  navigator-sites.geojsonseq      every Navigator site with its regulations, for S-122 (odc.s122)
   osm.geojsonseq                  OSM features the chart uses, buildings only near the sea (ODbL)
   human-activities/<layer>.json   EMODnet Human Activities wind farms, platforms, cables, pipelines,
                                   military areas, munitions and UKHO wrecks (CC BY 4.0), if asked for
@@ -1134,19 +1135,26 @@ def fetch_restrictions(region, out):
 
 
 def fetch_navigator(region, out):
-    """ProtectedSeas Navigator's areas closing the water to anchoring, entry,
-    transit or stopping over the region's units, for regions listing
-    protectedseas-navigator."""
+    """ProtectedSeas Navigator over the region's units, for regions listing
+    protectedseas-navigator: its areas closing the water to anchoring, entry,
+    transit or stopping (navigator.geojsonseq), and every site with its
+    regulations for S-122 (navigator-sites.geojsonseq)."""
     target = os.path.join(out, 'navigator.geojsonseq')
+    sites_target = os.path.join(out, 'navigator-sites.geojsonseq')
     if 'protectedseas-navigator' not in region.get('sources', []):
-        if os.path.exists(target):
-            os.remove(target)
+        for path in (target, sites_target):
+            if os.path.exists(path):
+                os.remove(path)
         return
     bounds = fetch_bounds(region)
-    found = navigator.areas(navigator.fetch(bounds))
-    kept = [f for f in found if shom.intersects(shom.bbox_of(f['geometry']), bounds)]
-    vta_his.write(target, kept)
-    print(f'{len(kept):7d}  Navigator restricted areas in the region', flush=True)
+    features = navigator.fetch(bounds)
+    for path, found, what in (
+        (target, navigator.areas(features), 'restricted areas'),
+        (sites_target, navigator.sites(features), 'sites'),
+    ):
+        kept = [f for f in found if shom.intersects(shom.bbox_of(f['geometry']), bounds)]
+        vta_his.write(path, kept)
+        print(f'{len(kept):7d}  Navigator {what} in the region', flush=True)
 
 
 def fetch_wrecks(region, out):

@@ -118,6 +118,8 @@ the index and the docs say so.
   entry, transit or stopping, as restricted areas (`RESARE` with `RESTRN` 1,
   7, 25) cut to the water, giving way to a charted area that closes it to as
   much (`navigator.geojsonseq`). Navigator's `restricted` codes are left out.
+  Every site, with its regulations, also goes to `navigator-sites.geojsonseq`
+  for `odc/s122.py`.
 - `odc/heritage_wrecks.py`: the Finnish Heritage Agency's register of
   cultural heritage sites (CC BY 4.0), for regions listing
   `museovirasto-wrecks`: its underwater wrecks as wreck points without a
@@ -198,6 +200,10 @@ the index and the docs say so.
   grid per z12 tile where surveys give depths, from the grids `build_unit`
   writes, for a region with a `vertical_datum` (S-100 code). It runs in
   GDAL's full image, as the builder's GDAL has no HDF5.
+- `odc/s122.py`: the Navigator sites reaching the unit as one IHO S-122 2.0
+  marine protected areas dataset (GML) in a zip, each site whole (not cut to
+  the unit, so neighbouring units carry it under the same `gml:id`) with its
+  restrictions in S-122 codes, its IUCN category, texts, links and authority.
 - `odc/run_unit.py`: builds and tiles the units of one CI job.
 - `odc/overview.py` and `overviews/<id>.json`: a sea's overview chart,
   zooms 4 to 8, made from the z9 tiles of its regions' published units.

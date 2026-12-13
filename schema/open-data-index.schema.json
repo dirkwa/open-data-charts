@@ -173,6 +173,41 @@
               }
             }
           }
+        },
+        "s122": {
+          "type": "object",
+          "description": "The ProtectedSeas Navigator marine protected areas reaching the unit as one S-122 2.0 dataset (GML) in a zip, each area whole with its regulations; absent where none reaches it or its region does not list protectedseas-navigator",
+          "required": ["url", "size", "sha256", "datasets"],
+          "properties": {
+            "url": { "type": "string", "format": "uri" },
+            "size": { "type": "integer", "minimum": 0 },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "datasets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "dataset",
+                  "bbox",
+                  "minimumDisplayScale",
+                  "optimumDisplayScale",
+                  "maximumDisplayScale",
+                  "size",
+                  "sha256"
+                ],
+                "properties": {
+                  "dataset": { "type": "string", "description": "The dataset's file name in the zip and in an exchange set" },
+                  "bbox": { "$ref": "#/$defs/bbox" },
+                  "minimumDisplayScale": { "type": "integer", "description": "Denominator of the smallest scale the areas are shown at" },
+                  "optimumDisplayScale": { "type": "integer", "description": "Denominator of the scale the dataset is made for" },
+                  "maximumDisplayScale": { "type": "integer", "description": "Denominator of the largest scale the areas are shown at" },
+                  "size": { "type": "integer", "minimum": 0 },
+                  "sha256": { "$ref": "#/$defs/sha256" }
+                }
+              }
+            }
+          }
         }
       }
     }
