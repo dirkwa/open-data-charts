@@ -80,6 +80,7 @@ def test_sites_reaching_the_unit_are_written_whole_with_their_regulations(tmp_pa
     assert root.find('.//S122:DataCoverage', NS) is not None
     (entry,) = index.dataset_entries(str(out), UNIT.bounds)
     assert entry['dataset'] == name
+    assert (entry['minimumDisplayScale'], entry['maximumDisplayScale']) == (1_500_000, 4_000)
     assert entry['size'] > 0 and len(entry['sha256']) == 64
 
 

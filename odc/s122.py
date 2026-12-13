@@ -96,6 +96,9 @@ SPEED_PROHIBITED = 7
 SPEED_RESTRICTED = 27
 IUCN = {'Ia': 1, 'Ib': 2, 'II': 3, 'III': 4, 'IV': 5, 'V': 6, 'VI': 7}
 ABSTRACT = 1
+# Minimum, optimum and maximum display scale: the areas show from the overview cells' smallest
+# scale to the detail cells' largest.
+SCALES = (s101.OVERVIEW_SCALES[0], s101.OVERVIEW_SCALES[1], s101.DETAIL_SCALES[-1])
 
 
 def asset_name(unit_id, version):
@@ -235,8 +238,8 @@ def data_coverage(unit):
     ring = [(minlon, minlat), (maxlon, minlat), (maxlon, maxlat), (minlon, maxlat), (minlon, minlat)]
     return (
         '<member><S122:DataCoverage gml:id="DC">'
-        + element('maximumDisplayScale', s101.DETAIL_SCALES[-1])
-        + element('minimumDisplayScale', s101.OVERVIEW_SCALES[0])
+        + element('maximumDisplayScale', SCALES[2])
+        + element('minimumDisplayScale', SCALES[0])
         + surface('DC.S', [ring])
         + '</S122:DataCoverage></member>'
     )

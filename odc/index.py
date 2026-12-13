@@ -153,12 +153,15 @@ def unit_entry(region, unit_id, version, built_dir, today):
 
 def dataset_entries(path, bounds):
     """The index entries of the S-122 datasets in a unit's zip: each one's
-    name, the unit's bounds, size and SHA-256."""
+    name, the unit's bounds, display scales, size and SHA-256."""
     with zipfile.ZipFile(path) as archive:
         return [
             {
                 'dataset': info.filename,
                 'bbox': [round(v, 6) for v in bounds],
+                'minimumDisplayScale': s122.SCALES[0],
+                'optimumDisplayScale': s122.SCALES[1],
+                'maximumDisplayScale': s122.SCALES[2],
                 'size': info.file_size,
                 'sha256': hashlib.sha256(archive.read(info)).hexdigest(),
             }

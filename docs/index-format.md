@@ -159,6 +159,9 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
           {
             "dataset": "122ODCXZ9-492-288.gml",
             "bbox": [165.9375, -22.593726, 166.640625, -21.943046],
+            "minimumDisplayScale": 1500000,
+            "optimumDisplayScale": 180000,
+            "maximumDisplayScale": 4000,
             "size": 412377,
             "sha256": "…"
           }
@@ -319,7 +322,8 @@ as prohibited or restricted (`restriction`, the S-122 codes) and its
 `Authority` (an information type). The areas closing the water to
 anchoring, entry, transit or stopping are in the unit's S-101 cells as well,
 as restricted areas; S-122 adds every other site and the regulations. Put
-the dataset in an exchange set under its `dataset` name. The zip shares the
+the dataset in an exchange set under its `dataset` name, with its display
+scales (from the overview cells' smallest to the detail cells' largest). The zip shares the
 unit's `version` and is replaced with it. Like the rest of the unit, it is
 not for navigation.
 
