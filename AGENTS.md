@@ -200,7 +200,7 @@ the index and the docs say so.
   grid per z12 tile where surveys give depths, from the grids `build_unit`
   writes, for a region with a `vertical_datum` (S-100 code). It runs in
   GDAL's full image, as the builder's GDAL has no HDF5.
-- `odc/s122.py`: the Navigator sites reaching the unit as one IHO S-122 1.0
+- `odc/s122.py`: the Navigator sites reaching the unit as one IHO S-122 2.0
   marine protected areas dataset (GML) in a zip, each site whole (not cut to
   the unit, so neighbouring units carry it under the same `gml:id`) with its
   restrictions in S-122 codes, its IUCN category, texts, links and authority.

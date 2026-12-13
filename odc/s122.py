@@ -1,4 +1,4 @@
-"""A unit's ProtectedSeas Navigator sites as an IHO S-122 1.0 marine protected
+"""A unit's ProtectedSeas Navigator sites as an IHO S-122 2.0 marine protected
 areas dataset (GML, S-100 Part 10b), in one zip beside the unit's S-101 cells.
 
 Usage: python3 -m odc.s122 <navigator-sites.geojsonseq> <out dir> <unit id> <version> <attribution>
@@ -10,11 +10,11 @@ cut at the unit's edge: a cut outline would draw the unit's edge as a
 protected area boundary. A site that reaches several units is in each of
 them under the same gml:id, so a plotter showing several units draws it
 once. Navigator's level of each activity becomes the S-122 restrictions it
-amounts to; the managing authority is an Authority information type. Writes
+amounts to; the managing authority is a text, as S-122's Authority
+information type needs the kind of authority, which Navigator does not give. Writes
 nothing for a unit no site reaches.
 """
 
-import hashlib
 import json
 import os
 import re
@@ -29,11 +29,12 @@ from odc import s101
 from odc.grid import UNIT_ZOOM, Unit
 
 ASSET_SUFFIX = '.s122.zip'
-PRODUCT = 'INT.IHO.S-122.1.0'
-EDITION = '1.0.0'
+PRODUCT = 'S-122'
+EDITION = '2.0.0'
 SOURCE = 'ProtectedSeas Navigator (CC BY 4.0)'
+LANGUAGE = 'eng'
 NS = {
-    'S122': 'http://www.iho.int/S122/gml/cs0/1.0',
+    'S122': 'http://www.iho.int/S122/2.0',
     'S100': 'http://www.iho.int/s100gml/5.0',
     'gml': 'http://www.opengis.net/gml/3.2',
     'xlink': 'http://www.w3.org/1999/xlink',
@@ -96,6 +97,38 @@ SPEED_PROHIBITED = 7
 SPEED_RESTRICTED = 27
 IUCN = {'Ia': 1, 'Ib': 2, 'II': 3, 'III': 4, 'IV': 5, 'V': 6, 'VI': 7}
 ABSTRACT = 1
+# The feature catalogue's labels of the codes written: S-122 2.0 writes an enumeration as its
+# label with the code beside it.
+LABELS = {
+    'restriction': {
+        1: 'Anchoring Prohibited',
+        2: 'Anchoring Restricted',
+        3: 'Fishing Prohibited',
+        4: 'Fishing Restricted',
+        5: 'Trawling Prohibited',
+        6: 'Trawling Restricted',
+        7: 'Entry Prohibited',
+        8: 'Entry Restricted',
+        9: 'Dredging Prohibited',
+        10: 'Dredging Restricted',
+        11: 'Diving Prohibited',
+        12: 'Diving Restricted',
+        15: 'Construction Prohibited',
+        16: 'Discharging Prohibited',
+        17: 'Discharging Restricted',
+        18: 'Industrial or Mineral Exploration/Development Prohibited',
+        19: 'Industrial or Mineral Exploration/Development Restricted',
+        20: 'Drilling Prohibited',
+        21: 'Drilling Restricted',
+        22: 'Removal of Historical Artefacts Prohibited',
+        24: 'Dragging Prohibited',
+        25: 'Stopping Prohibited',
+        26: 'Landing Prohibited',
+        27: 'Speed Restricted',
+    },
+    'categoryOfMarineProtectedArea': {code: f'IUCN Category {name}' for name, code in IUCN.items()},
+    'categoryOfText': {ABSTRACT: 'Abstract or Summary'},
+}
 # Minimum, optimum and maximum display scale: the areas show from the overview cells' smallest
 # scale to the detail cells' largest.
 SCALES = (s101.OVERVIEW_SCALES[0], s101.OVERVIEW_SCALES[1], s101.DETAIL_SCALES[-1])
@@ -179,8 +212,16 @@ def element(name, value):
     return f'<S122:{name}>{escape(str(value))}</S122:{name}>'
 
 
+def enumeration(name, code):
+    return f'<S122:{name} code="{code}">{escape(LABELS[name][code])}</S122:{name}>'
+
+
+def feature_name(name):
+    return f'<S122:featureName>{element("language", LANGUAGE)}{element("name", name)}</S122:featureName>'
+
+
 def text_content(headline, text, url=None):
-    parts = [element('categoryOfText', ABSTRACT)]
+    parts = [enumeration('categoryOfText', ABSTRACT)]
     if headline or text:
         info = ''.join([element('headline', headline) if headline else '', element('text', text) if text else ''])
         parts.append(f'<S122:information>{info}</S122:information>')
@@ -206,64 +247,50 @@ def surface(gml_id, rings):
     )
 
 
-def authority_id(name):
-    return 'AUTH.' + hashlib.sha1(name.encode()).hexdigest()[:12]
-
-
 def protected_area(feature, part, rings):
     p = feature['properties']
     ident = ncname(f'MPA.{feature["id"]}' + (f'.{part}' if part else ''))
     parts = []
     if p.get('name'):
-        parts.append(f'<S122:featureName>{element("name", p["name"])}</S122:featureName>')
+        parts.append(feature_name(p['name']))
     # S-100's country is an ISO 3166 code; Navigator gives the country's name, so it is left out.
     parts.append(f'<S122:sourceIndication>{element("source", SOURCE)}</S122:sourceIndication>')
     summary = ' '.join(x for x in (p.get('summary'), p.get('season') and f'Season: {p["season"]}') if x)
-    if p.get('designation') or summary:
-        parts.append(text_content(p.get('designation'), summary))
+    if summary:
+        parts.append(text_content(None, summary))
     parts += [text_content(None, None, url) for url in p.get('sourceUrls', [])]
-    iucn = IUCN.get(p.get('iucnCat', ''))
-    if iucn:
-        parts.append(element('categoryOfMarineProtectedArea', iucn))
     raw = p.get('raw') or {}
-    parts += [element('restriction', code) for code in restrictions(raw)]
     uncoded = uncoded_restricted(raw)
     if uncoded:
         parts.append(text_content('Restricted activities', ', '.join(uncoded).capitalize() + '.'))
     if p.get('authority'):
-        parts.append(
-            f'<S122:responsibleAuthority xlink:href="#{authority_id(p["authority"])}"'
-            ' xlink:title="protectedAreaAuthority"/>'
-        )
+        parts.append(text_content('Managing authority', p['authority']))
+    iucn = IUCN.get(p.get('iucnCat', ''))
+    if iucn:
+        parts.append(enumeration('categoryOfMarineProtectedArea', iucn))
+    parts += [enumeration('restriction', code) for code in restrictions(raw)]
+    if p.get('designation'):
+        parts.append(f'<S122:designation>{element("text", p["designation"])}</S122:designation>')
     parts.append(surface(f'{ident}.S', rings))
     body = ''.join(parts)
-    return f'<member><S122:MarineProtectedArea gml:id={quoteattr(ident)}>{body}</S122:MarineProtectedArea></member>'
-
-
-def authority(name):
-    return (
-        f'<imember><S122:Authority gml:id="{authority_id(name)}">'
-        f'<S122:featureName>{element("name", name)}</S122:featureName>'
-        '</S122:Authority></imember>'
-    )
+    return f'<S122:MarineProtectedArea gml:id={quoteattr(ident)}>{body}</S122:MarineProtectedArea>'
 
 
 def data_coverage(unit):
     minlon, minlat, maxlon, maxlat = unit.bounds
     ring = [(minlon, minlat), (maxlon, minlat), (maxlon, maxlat), (minlon, maxlat), (minlon, minlat)]
     return (
-        '<member><S122:DataCoverage gml:id="DC">'
+        '<S122:DataCoverage gml:id="DC">'
         + element('maximumDisplayScale', SCALES[2])
         + element('minimumDisplayScale', SCALES[0])
         + surface('DC.S', [ring])
-        + '</S122:DataCoverage></member>'
+        + '</S122:DataCoverage>'
     )
 
 
 def dataset(features, unit, attribution, today):
     minlon, minlat, maxlon, maxlat = unit.bounds
     members = [data_coverage(unit)]
-    authorities = []
     for feature in features:
         for part, rings in enumerate(polygons(feature['geometry'])):
             if rings and len(rings[0]) >= 4:
@@ -271,9 +298,6 @@ def dataset(features, unit, attribution, today):
                 lons, lats = zip(*rings[0], strict=False)
                 minlon, minlat = min(minlon, *lons), min(minlat, *lats)
                 maxlon, maxlat = max(maxlon, *lons), max(maxlat, *lats)
-        name = feature['properties'].get('authority')
-        if name and name not in authorities:
-            authorities.append(name)
     namespaces = ' '.join(f'xmlns:{prefix}="{uri}"' for prefix, uri in NS.items())
     identification = ''.join(
         f'<S100:{name}>{escape(str(value))}</S100:{name}>'
@@ -289,6 +313,8 @@ def dataset(features, unit, attribution, today):
             ('datasetLanguage', 'eng'),
             ('datasetAbstract', f'{s101.NOT_FOR_NAVIGATION} {attribution}'),
             ('datasetTopicCategory', 'oceans'),
+            ('datasetPurpose', 'base'),
+            ('updateNumber', 0),
         )
     )
     return (
@@ -298,10 +324,9 @@ def dataset(features, unit, attribution, today):
         f'<gml:lowerCorner>{round(minlat, DECIMALS)} {round(minlon, DECIMALS)}</gml:lowerCorner>'
         f'<gml:upperCorner>{round(maxlat, DECIMALS)} {round(maxlon, DECIMALS)}</gml:upperCorner>'
         '</gml:Envelope></gml:boundedBy>'
-        f'<S122:DatasetIdentificationInformation>{identification}</S122:DatasetIdentificationInformation>'
-        f'<members>{"".join(members)}</members>'
-        + ''.join(authority(name) for name in authorities)
-        + '</S122:Dataset>\n'
+        f'<S100:DatasetIdentificationInformation>{identification}</S100:DatasetIdentificationInformation>'
+        f'<S122:members>{"".join(members)}</S122:members>'
+        '</S122:Dataset>\n'
     )
 
 

@@ -65,23 +65,27 @@ def test_sites_reaching_the_unit_are_written_whole_with_their_regulations(tmp_pa
         (name,) = archive.namelist()
         assert name == '122ODCXZ9-492-288.gml'
         root = ET.fromstring(archive.read(name))
-    (mpa,) = root.iterfind('.//S122:MarineProtectedArea', NS)
+    (mpa,) = root.iterfind('S122:members/S122:MarineProtectedArea', NS)
     assert mpa.get(f'{{{NS["gml"]}}}id') == 'MPA.navigator-1.abc'
     assert mpa.findtext('S122:featureName/S122:name', namespaces=NS) == 'Grand Lagon Sud'
-    assert [r.text for r in mpa.iterfind('S122:restriction', NS)] == ['1', '4']
-    assert mpa.findtext('S122:categoryOfMarineProtectedArea', namespaces=NS) == '1'
+    assert mpa.findtext('S122:featureName/S122:language', namespaces=NS) == 'eng'
+    assert [(r.get('code'), r.text) for r in mpa.iterfind('S122:restriction', NS)] == [
+        ('1', 'Anchoring Prohibited'),
+        ('4', 'Fishing Restricted'),
+    ]
+    category = mpa.find('S122:categoryOfMarineProtectedArea', NS)
+    assert (category.get('code'), category.text) == ('1', 'IUCN Category Ia')
+    assert mpa.findtext('S122:designation/S122:text', namespaces=NS) == 'Marine Reserve'
     texts = [t.findtext('.//S122:text', namespaces=NS) for t in mpa.iterfind('S122:textContent', NS)]
     assert 'No anchoring on the reef. Season: Year-round' in texts
     assert 'Landing.' in texts
+    assert 'Province Sud' in texts
     assert mpa.findtext('.//S122:onlineResource/S122:linkage', namespaces=NS) == 'https://example.org/gls'
-    href = mpa.find('S122:responsibleAuthority', NS).get(f'{{{NS["xlink"]}}}href')
-    (auth,) = root.iterfind('imember/S122:Authority', NS)
-    assert href == '#' + auth.get(f'{{{NS["gml"]}}}id')
     pos = mpa.findtext('.//gml:exterior//gml:posList', namespaces=NS).split()
     lats, lons = [float(v) for v in pos[0::2]], [float(v) for v in pos[1::2]]
     assert max(lons) > maxlon  # not cut at the unit's edge
     assert all(minlat <= lat <= maxlat for lat in lats)  # latitude first
-    assert root.find('.//S122:DataCoverage', NS) is not None
+    assert root.find('S122:members/S122:DataCoverage', NS) is not None
     upper = root.findtext('gml:boundedBy/gml:Envelope/gml:upperCorner', namespaces=NS).split()
     assert float(upper[1]) >= max(lons)  # the envelope holds the whole site
     (entry,) = index.dataset_entries(str(out), UNIT.bounds)

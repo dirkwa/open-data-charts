@@ -176,7 +176,7 @@
         },
         "s122": {
           "type": "object",
-          "description": "The ProtectedSeas Navigator marine protected areas reaching the unit as one S-122 1.0 dataset (GML) in a zip, each area whole with its regulations; absent where none reaches it or its region does not list protectedseas-navigator",
+          "description": "The ProtectedSeas Navigator marine protected areas reaching the unit as one S-122 2.0 dataset (GML) in a zip, each area whole with its regulations; absent where none reaches it or its region does not list protectedseas-navigator",
           "required": ["url", "size", "sha256", "datasets"],
           "properties": {
             "url": { "type": "string", "format": "uri" },

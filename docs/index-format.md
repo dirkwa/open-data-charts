@@ -311,15 +311,17 @@ the rest of the unit, they are not for navigation.
 ## S-122 marine protected areas
 
 A unit of a region listing `protectedseas-navigator` carries `s122` where
-a ProtectedSeas Navigator site reaches it: one IHO S-122 1.0 dataset (GML,
-S-100 Part 10b, EPSG:4326 latitude first) in a zip, listed in `datasets`.
+a ProtectedSeas Navigator site reaches it: one IHO S-122 2.0 dataset (GML,
+S-100 Part 10b with the S-100 GML 5.0 profile, EPSG:4326 latitude first) in a
+zip, listed in `datasets`.
 Each site is a `MarineProtectedArea`, written whole (not cut to the unit),
 so a site reaching several units is in each of their datasets with the same
-`gml:id`; a plotter draws it once. A site carries its name, its designation
-and Navigator's summary and season as text, its source links, its IUCN
-category (`categoryOfMarineProtectedArea`), the activities Navigator lists
-as prohibited or restricted (`restriction`, the S-122 codes) and its
-`Authority` (an information type). The areas closing the water to
+`gml:id`; a plotter draws it once. A site carries its name, its
+`designation`, Navigator's summary and season as text, its source links, its
+IUCN category (`categoryOfMarineProtectedArea`), the activities Navigator
+lists as prohibited or restricted (`restriction`, the S-122 codes, each with
+its label) and its managing authority as text (S-122's `Authority` needs the
+kind of authority, which Navigator does not give). The areas closing the water to
 anchoring, entry, transit or stopping are in the unit's S-101 cells as well,
 as restricted areas; S-122 adds every other site and the regulations. Put
 the dataset in an exchange set under its `dataset` name, with its display
