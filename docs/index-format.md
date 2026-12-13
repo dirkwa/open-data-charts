@@ -125,11 +125,31 @@ layers and their attributes are in [tile-schema.md](tile-schema.md).
           }
         ]
       },
-      "s102": {                               // optional, see S-102 surfaces
-        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia/z9-492-288.3f9a0c1d2e4b5a67.s102.h5",
-        "size": 3145728,
+      "s102Tiles": {                          // optional, see S-102 surfaces
+        "url": "https://github.com/dirkwa/open-data-charts/releases/download/units-new-caledonia/z9-492-288.3f9a0c1d2e4b5a67.s102.zip",
+        "size": 31457280,
         "sha256": "…",
-        "verticalDatum": 23
+        "verticalDatum": 23,
+        "surfaces": [
+          {
+            "dataset": "102ODCXZ9-492-288.h5",
+            "bbox": [165.9375, -22.593726, 166.640625, -21.943046],
+            "minimumDisplayScale": 1500000,
+            "optimumDisplayScale": 180000,
+            "maximumDisplayScale": 90000,
+            "size": 3145728,
+            "sha256": "…"
+          },
+          {
+            "dataset": "102ODCXZ12-3939-2306.h5",
+            "bbox": [166.201172, -22.187405, 166.289062, -22.105999],
+            "minimumDisplayScale": 90000,
+            "optimumDisplayScale": 22000,
+            "maximumDisplayScale": 4000,
+            "size": 1048576,
+            "sha256": "…"
+          }
+        ]
       }
     }
   ]
@@ -249,19 +269,28 @@ edges. Like the rest of the unit, they are not for navigation.
 ## S-102 surfaces
 
 A unit of a region with a vertical datum, whose depths come from surveys
-and models, carries `s102`: an IHO S-102 3.0 bathymetric surface (HDF5)
-over the unit's z9 tile, written with GDAL. Its grid is WGS 84 at 0.0005°
-(about 55 m); each node holds the shoalest depth of the unit's depth grid
-under it, in metres below `verticalDatum` (an S-100 vertical datum code:
-23 LAT, 24 local datum, the mean level of a lake, 27 lower low water large tide, 44 Baltic Sea Chart Datum 2000), negative where
+and models, carries `s102Tiles`: IHO S-102 3.0 bathymetric surfaces (HDF5),
+written with GDAL, in one zip, each listed in `surfaces` like the S-101
+cells. An overview surface covers the unit's z9 tile on a WGS 84 grid of
+0.0005° (about 55 m), for scales from 1:1 500 000 to 1:90 000; each node
+holds the shoalest depth of the unit's depth grid under it, rounded down
+to the decimetre (never deeper). A detail
+surface covers each z12 tile where surveys give depths, measured or
+interpolated between survey lines, on the chart grid itself (0.000125°,
+about 14 m), for scales from 1:90 000 to 1:4 000; elsewhere the overview
+is the only surface. Depths are in metres below `verticalDatum` (an S-100
+vertical datum code: 23 LAT, 24 local datum, the mean level of a lake, 27
+lower low water large tide, 44 Baltic Sea Chart Datum 2000), negative where
 the ground dries. Land and water without a depth have no value. A plotter
-draws it as an S-102 chart: depth shades and its own safety contour. Units
-with depths from an official chart (any `chart` share) have none. The
-grid's nodes are multiples of 0.0005°, so neighbouring units share theirs.
-A region's datum is part of its units' version, so a new datum replaces
-the surfaces. The
-file shares the unit's `version` and is replaced with it. Like the rest of
-the unit, it is not for navigation.
+draws them as an S-102 chart: depth shades and its own safety contour. Put
+the surfaces in an exchange set under their `dataset` names, with their
+display scales. Units with depths from an official chart (any `chart`
+share) have none. Every grid's nodes are multiples of its spacing, so
+neighbouring surfaces share theirs (a surface reaches a node past its
+edges, which its neighbour holds too, with the same depth). A
+region's datum is part of its units' version, so a new datum replaces the
+surfaces. The zip shares the unit's `version` and is replaced with it. Like
+the rest of the unit, they are not for navigation.
 
 ## Coverage
 
@@ -276,7 +305,8 @@ Unit files are assets of a region's long-lived releases
 1000 assets per release), named `<unit id>.<version>.mbtiles`, their
 terrain shading `<unit id>.<version>.hillshade.mbtiles`, their S-101
 cells `<unit id>.<version>.s101.zip` (one zip, as a unit has up to 65 cells)
-and their S-102 surface `<unit id>.<version>.s102.h5`. Units published
+and their S-102 surfaces `<unit id>.<version>.s102.zip` (one zip, as for the
+S-101 cells). Units published
 before that split stay in `units-<region>` until they are replaced; read each
 unit's `url` rather than building it. A new version is
 uploaded before the index points to it; the old asset stays at least 14 days,

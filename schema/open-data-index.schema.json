@@ -138,15 +138,40 @@
             }
           }
         },
-        "s102": {
+        "s102Tiles": {
           "type": "object",
-          "description": "The unit's depths as an S-102 3.0 bathymetric surface (HDF5); absent where the unit has no depth grid or its region no vertical datum",
-          "required": ["url", "size", "sha256", "verticalDatum"],
+          "description": "The unit's depths as S-102 3.0 bathymetric surfaces (HDF5) in one zip: an overview surface over the unit (0.0005° nodes) and detail surfaces on the chart grid (0.000125°) over the z12 tiles where surveys give depths; absent where the unit has no depth grid or its region no vertical datum",
+          "required": ["url", "size", "sha256", "verticalDatum", "surfaces"],
           "properties": {
-            "url": { "type": "string", "format": "uri" },
+            "url": { "type": "string", "format": "uri", "description": "The zip holding every surface, each under its dataset name" },
             "size": { "type": "integer", "minimum": 0 },
             "sha256": { "$ref": "#/$defs/sha256" },
-            "verticalDatum": { "type": "integer", "description": "S-100 vertical datum code of the depths" }
+            "verticalDatum": { "type": "integer", "description": "S-100 vertical datum code of the depths" },
+            "surfaces": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "dataset",
+                  "bbox",
+                  "minimumDisplayScale",
+                  "optimumDisplayScale",
+                  "maximumDisplayScale",
+                  "size",
+                  "sha256"
+                ],
+                "properties": {
+                  "dataset": { "type": "string", "description": "The surface's file name in the zip and in an exchange set" },
+                  "bbox": { "$ref": "#/$defs/bbox" },
+                  "minimumDisplayScale": { "type": "integer", "description": "Denominator of the smallest scale the surface is shown at" },
+                  "optimumDisplayScale": { "type": "integer", "description": "Denominator of the scale the surface is made for" },
+                  "maximumDisplayScale": { "type": "integer", "description": "Denominator of the largest scale the surface is shown at" },
+                  "size": { "type": "integer", "minimum": 0 },
+                  "sha256": { "$ref": "#/$defs/sha256" }
+                }
+              }
+            }
           }
         }
       }

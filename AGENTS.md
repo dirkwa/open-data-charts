@@ -193,9 +193,11 @@ the index and the docs say so.
   its units are built, asking OpenS100 again when the connection drops, else
   taking the copy it keeps in the draft release `inputs-s101-fc` (not
   public, so the catalogue still never ships).
-- `odc/s102.py`: the unit's depths as an S-102 surface (HDF5), from the
-  grid `build_unit` writes, for a region with a `vertical_datum` (S-100
-  code). It runs in GDAL's full image, as the builder's GDAL has no HDF5.
+- `odc/s102.py`: the unit's depths as S-102 surfaces (HDF5) in one zip, an
+  overview over the z9 tile (0.0005°) and a detail surface on the chart
+  grid per z12 tile where surveys give depths, from the grids `build_unit`
+  writes, for a region with a `vertical_datum` (S-100 code). It runs in
+  GDAL's full image, as the builder's GDAL has no HDF5.
 - `odc/run_unit.py`: builds and tiles the units of one CI job.
 - `odc/overview.py` and `overviews/<id>.json`: a sea's overview chart,
   zooms 4 to 8, made from the z9 tiles of its regions' published units.
