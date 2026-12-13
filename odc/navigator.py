@@ -2,7 +2,8 @@
 regions listing `protectedseas-navigator`, read from the regional FlatGeobuf
 extracts dirkwa/restricted-areas-data publishes: the areas closing the water
 to anchoring, entry, transit or stopping, charted as restricted areas (RESARE)
-with those restrictions.
+with those restrictions, and every site with its regulations for the S-122
+marine protected areas (odc.s122).
 
 Navigator's `restricted` codes are left out: it gives them to anything with
 conditions attached, traffic separation schemes and whole Natura 2000 sites
@@ -63,19 +64,35 @@ def sha256_of(path):
     return digest.hexdigest()
 
 
+# The extract's fields a site carries into the chart and S-122; JSON fields stay text.
+FIELDS = (
+    'siteId',
+    'name',
+    'designation',
+    'season',
+    'raw',
+    'authority',
+    'iucnCat',
+    'summary',
+    'sourceUrls',
+)
+
+
 def read(path, bounds):
     """The features of one extract whose envelope reaches bounds."""
     out = []
     ds = ogr.Open(path)
     layer = ds.GetLayer()
     layer.SetSpatialFilterRect(*bounds)
+    defn = layer.GetLayerDefn()
+    fields = [key for key in FIELDS if defn.GetFieldIndex(key) >= 0]
     for f in layer:
         geom = f.GetGeometryRef()
         if geom is None:
             continue
         out.append(
             {
-                'properties': {key: f.GetField(key) for key in ('siteId', 'name', 'designation', 'season', 'raw')},
+                'properties': {key: f.GetField(key) for key in fields},
                 'geometry': json.loads(geom.ExportToJson()),
             }
         )
@@ -119,6 +136,50 @@ def areas(features):
         props['INFORM'] = '; '.join(
             part for part in (p.get('designation'), season if season != YEAR_ROUND else '', SOURCE) if part
         )
+        out.append(
+            {
+                'type': 'Feature',
+                'id': part_id(f'navigator-{p["siteId"]}', f['geometry'], seen),
+                'properties': props,
+                'geometry': f['geometry'],
+            }
+        )
+    return out
+
+
+def parsed(value, default):
+    """A JSON field as the extract stores it (text), or already parsed."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return default
+    return default if value is None else value
+
+
+def text(value):
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def sites(features):
+    """Every site component with its regulations, for odc.s122: the site's
+    name, designation, managing authority, IUCN category, the level
+    of each coded activity (raw), its summary and source links."""
+    out = []
+    seen = {}
+    for f in features:
+        p = f['properties']
+        if not f.get('geometry') or not p.get('siteId'):
+            continue
+        props = {'siteId': str(p['siteId'])}
+        for key in ('name', 'designation', 'authority', 'iucnCat', 'summary', 'season'):
+            value = text(p.get(key))
+            if value:
+                props[key] = value
+        props['raw'] = parsed(p.get('raw'), {})
+        urls = [u for u in parsed(p.get('sourceUrls'), []) if isinstance(u, str) and u.strip()]
+        if urls:
+            props['sourceUrls'] = urls
         out.append(
             {
                 'type': 'Feature',

@@ -4,7 +4,9 @@ Usage: python3 -m odc.run_unit <inputs dir> <surveys dir> <mirror-index.json> <p
 
 Writes <out>/<unit>.<version>.mbtiles and <out>/<unit>.json for each unit,
 <out>/<unit>.<version>.hillshade.mbtiles for a unit with terrain to shade,
-<out>/<unit>.<version>.s101.zip, the unit as S-101 ENC cells, and, in a
+<out>/<unit>.<version>.s101.zip, the unit as S-101 ENC cells,
+<out>/<unit>.<version>.s122.zip, the ProtectedSeas Navigator sites reaching
+the unit as S-122 marine protected areas, in a region with them, and, in a
 region with a vertical datum, <out>/<unit>.<version>.s102/ with the depth
 grids of a unit that has some, which odc.s102 makes the unit's S-102 surfaces.
 """
@@ -179,6 +181,22 @@ def run_unit(inputs, surveys_dir, mirror_index, unit_id, version, attribution, o
             ],
             check=True,
         )
+        # odc.s122 runs only behind its input: it is a builder file of its source alone.
+        sites = os.path.join(inputs, 'navigator-sites.geojsonseq')
+        if os.path.exists(sites):
+            subprocess.run(
+                [
+                    sys.executable,
+                    '-m',
+                    'odc.s122',
+                    sites,
+                    out,
+                    unit_id,
+                    version,
+                    attribution,
+                ],
+                check=True,
+            )
         relief = sorted(glob.glob(os.path.join(inputs, 'relief', '*.tif')))
         shaded = os.path.join(out, hillshade.asset_name(unit_id, version))
         hillshade.write_unit(

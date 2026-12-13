@@ -173,6 +173,30 @@
               }
             }
           }
+        },
+        "s122": {
+          "type": "object",
+          "description": "The ProtectedSeas Navigator marine protected areas reaching the unit as one S-122 1.0 dataset (GML) in a zip, each area whole with its regulations; absent where none reaches it or its region does not list protectedseas-navigator",
+          "required": ["url", "size", "sha256", "datasets"],
+          "properties": {
+            "url": { "type": "string", "format": "uri" },
+            "size": { "type": "integer", "minimum": 0 },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "datasets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["dataset", "bbox", "size", "sha256"],
+                "properties": {
+                  "dataset": { "type": "string", "description": "The dataset's file name in the zip and in an exchange set" },
+                  "bbox": { "$ref": "#/$defs/bbox" },
+                  "size": { "type": "integer", "minimum": 0 },
+                  "sha256": { "$ref": "#/$defs/sha256" }
+                }
+              }
+            }
+          }
         }
       }
     }

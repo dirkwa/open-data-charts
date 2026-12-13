@@ -86,3 +86,20 @@ def test_only_the_extracts_of_basins_reaching_the_bounds_are_read():
     assert navigator.extracts(manifest, (4.5, 52.8, 7.3, 53.7)) == [
         (f'{navigator.RELEASES}/download/v2026.11.23/north-europe.display.fgb', 9, 'ab')
     ]
+
+
+def test_every_site_goes_to_s122_with_its_regulations_parsed():
+    feature = site('A', anchoring='restricted', fishing='allowed')
+    feature['properties'].update(
+        authority=' Parc naturel ',
+        iucnCat='II',
+        summary='',
+        sourceUrls=json.dumps(['https://example.org/a', '']),
+    )
+    (found,) = navigator.sites([feature, {'properties': {'siteId': None}, 'geometry': SQUARE}])
+    assert found['id'].startswith('navigator-A.')
+    p = found['properties']
+    assert p['raw']['anchoring'] == 'restricted'
+    assert p['authority'] == 'Parc naturel'
+    assert 'summary' not in p
+    assert p['sourceUrls'] == ['https://example.org/a']

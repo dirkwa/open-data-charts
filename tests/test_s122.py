@@ -1,0 +1,113 @@
+import json
+import xml.etree.ElementTree as ET
+import zipfile
+
+from odc import index, s122
+from odc.grid import Unit
+
+UNIT = Unit.parse('z9-492-288')
+NS = {'S122': s122.NS['S122'], 'S100': s122.NS['S100'], 'gml': s122.NS['gml'], 'xlink': s122.NS['xlink']}
+
+
+def square(lon, lat, size=0.01):
+    ring = [[lon, lat], [lon + size, lat], [lon + size, lat + size], [lon, lat + size], [lon, lat]]
+    return {'type': 'Polygon', 'coordinates': [ring]}
+
+
+def site(ident, geometry, **props):
+    return {'type': 'Feature', 'id': ident, 'properties': {'siteId': ident, **props}, 'geometry': geometry}
+
+
+def write_sites(path, features):
+    with open(path, 'w', encoding='utf-8') as fh:
+        for f in features:
+            fh.write('\x1e' + json.dumps(f) + '\n')
+
+
+def test_a_group_is_prohibited_only_when_every_coded_activity_in_it_is():
+    assert s122.restrictions({'anchoring': 'prohibited'}) == [1]
+    assert s122.restrictions({'anchoring': 'restricted', 'entry': 'unknown'}) == [2]
+    assert s122.restrictions({'commercial_fishing': 'prohibited', 'recreational_fishing': 'allowed'}) == [4]
+    assert s122.restrictions({'bottom_trawling': 'prohibited', 'pelagic_trawling': 'prohibited'}) == [3, 5]
+    assert s122.restrictions({'stopping': 'restricted', 'landing': 'na'}) == []
+    assert s122.restrictions({'speed': 'prohibited'}) == [7]
+    assert s122.restrictions({'speed': 'restricted'}) == [27]
+
+
+def test_sites_reaching_the_unit_are_written_whole_with_their_regulations(tmp_path):
+    minlon, minlat, maxlon, maxlat = UNIT.bounds
+    crossing = square(maxlon - 0.005, minlat + 0.1)  # reaches past the unit's east edge
+    sites = tmp_path / 'sites.geojsonseq'
+    write_sites(
+        sites,
+        [
+            site(
+                'navigator-1.abc',
+                crossing,
+                name='Grand Lagon Sud',
+                designation='Marine Reserve',
+                summary='No anchoring on the reef.',
+                season='Year-round',
+                authority='Province Sud',
+                iucnCat='Ia',
+                raw={'anchoring': 'prohibited', 'commercial_fishing': 'restricted'},
+                sourceUrls=['https://example.org/gls'],
+            ),
+            site('navigator-2.def', square(maxlon + 1, minlat + 0.1), name='Elsewhere'),
+        ],
+    )
+    out = tmp_path / 'unit.s122.zip'
+    assert s122.write_unit(str(sites), str(out), UNIT, 'Test attribution', today='2026-12-13') == 1
+    with zipfile.ZipFile(out) as archive:
+        (name,) = archive.namelist()
+        assert name == '122ODCXZ9-492-288.gml'
+        root = ET.fromstring(archive.read(name))
+    (mpa,) = root.iterfind('.//S122:MarineProtectedArea', NS)
+    assert mpa.get(f'{{{NS["gml"]}}}id') == 'MPA.navigator-1.abc'
+    assert mpa.findtext('S122:featureName/S122:name', namespaces=NS) == 'Grand Lagon Sud'
+    assert [r.text for r in mpa.iterfind('S122:restriction', NS)] == ['1', '4']
+    assert mpa.findtext('S122:categoryOfMarineProtectedArea', namespaces=NS) == '1'
+    texts = [t.findtext('.//S122:text', namespaces=NS) for t in mpa.iterfind('S122:textContent', NS)]
+    assert 'No anchoring on the reef. Season: Year-round' in texts
+    assert mpa.findtext('.//S122:onlineResource/S122:linkage', namespaces=NS) == 'https://example.org/gls'
+    href = mpa.find('S122:responsibleAuthority', NS).get(f'{{{NS["xlink"]}}}href')
+    (auth,) = root.iterfind('imember/S122:Authority', NS)
+    assert href == '#' + auth.get(f'{{{NS["gml"]}}}id')
+    pos = mpa.findtext('.//gml:exterior//gml:posList', namespaces=NS).split()
+    lats, lons = [float(v) for v in pos[0::2]], [float(v) for v in pos[1::2]]
+    assert max(lons) > maxlon  # not cut at the unit's edge
+    assert all(minlat <= lat <= maxlat for lat in lats)  # latitude first
+    assert root.find('.//S122:DataCoverage', NS) is not None
+    (entry,) = index.dataset_entries(str(out), UNIT.bounds)
+    assert entry['dataset'] == name
+    assert entry['size'] > 0 and len(entry['sha256']) == 64
+
+
+def test_a_unit_no_site_reaches_gets_no_dataset(tmp_path):
+    minlon, minlat, maxlon, maxlat = UNIT.bounds
+    sites = tmp_path / 'sites.geojsonseq'
+    write_sites(sites, [site('navigator-2.def', square(maxlon + 1, minlat + 0.1))])
+    out = tmp_path / 'unit.s122.zip'
+    assert s122.write_unit(str(sites), str(out), UNIT, 'Test', today='2026-12-13') == 0
+    assert not out.exists()
+
+
+def test_the_dataset_is_the_same_for_the_same_sites_and_date(tmp_path):
+    minlon, minlat, _, _ = UNIT.bounds
+    sites = tmp_path / 'sites.geojsonseq'
+    write_sites(sites, [site('navigator-1.abc', square(minlon + 0.1, minlat + 0.1), name='A & <B>')])
+    a, b = tmp_path / 'a.zip', tmp_path / 'b.zip'
+    s122.write_unit(str(sites), str(a), UNIT, 'T', today='2026-12-13')
+    s122.write_unit(str(sites), str(b), UNIT, 'T', today='2026-12-13')
+    assert a.read_bytes() == b.read_bytes()
+
+
+def test_the_index_owns_the_s122_asset():
+    owned = index.owned_assets(
+        {
+            'units': [
+                {'region': 'r', 'url': 'https://x/u/z9-1-2.v.mbtiles', 's122': {'url': 'https://x/u/z9-1-2.v.s122.zip'}}
+            ]
+        }
+    )
+    assert owned['z9-1-2.v.s122.zip'] == 'r'
