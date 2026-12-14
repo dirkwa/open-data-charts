@@ -167,6 +167,12 @@ the index and the docs say so.
   waters (CC BY 4.0; its CC BY-NC UNEP-WCMC polygons left out), for regions
   listing `emodnet-seagrass`, merged into sea grass areas (`WEDKLP`,
   `CATWED` 3) with the land cut out.
+- `odc/seabed.py`: the Allen Coral Atlas benthic map (CC BY 4.0, 5 m,
+  down to about 10 to 15 m), for regions listing
+  `allen-coral-atlas-benthic`: sand, rock, coral and rubble as seabed areas
+  always under water (`SBDARE`, `NATSUR`, rubble with `NATQUA` broken) and
+  seagrass as sea grass areas (`WEDKLP`, `CATWED` 3), patches under
+  1000 m2 left at the service, charted from zoom 13. The anchoring ground.
 - `odc/dep_depth.py`: Digital Earth Pacific's Sentinel-2 bathymetry (the
   Pacific Community's, CC BY 4.0) for regions listing
   `digital-earth-pacific`: its STAC tiles over the region, cut into the

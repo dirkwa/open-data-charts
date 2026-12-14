@@ -58,6 +58,8 @@
   etopo/*.tif                     NOAA NCEI ETOPO 2022 15 arc-second tiles, for deep water
   nc/reefs.geojson, nc/structures.geojson   Gouvernement de la Nouvelle-Calédonie (Licence Ouverte)
   aca/reefs_*.geojsonseq          Allen Coral Atlas reef geomorphology (CC BY 4.0), per 1-degree square
+  aca-benthic/benthic_*.geojsonseq   Allen Coral Atlas bottom types (CC BY 4.0) in the same squares,
+                                  if asked for (odc.seabed)
   aca-depth/depth_*.tif           Allen Coral Atlas satellite-derived bathymetry (CC BY 4.0), the
                                   1-degree squares the aca-depth release has (odc.aca_depth)
   seagrass.geojsonseq             EMODnet Seabed Habitats' seagrass meadows of European waters
@@ -109,6 +111,7 @@ from odc import (
     navigator,
     osm,
     rws_fis,
+    seabed,
     seagrass,
     seamarks,
     shom,
@@ -479,10 +482,9 @@ AUSSEABED_LPT = (
 )
 AUSSEABED_SEPARATION_FILL_CELLS = 16
 ARCGIS_PAGE = 1000
-ACA_WFS = (
-    'https://allencoralatlas.org/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature'
-    '&typeNames=coral-atlas:geomorphic_data_verbose&outputFormat=application/json'
-)
+ACA_WFS = 'https://allencoralatlas.org/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&outputFormat=application/json'
+ACA_GEOMORPHIC = 'coral-atlas:geomorphic_data_verbose'
+ACA_BENTHIC = 'coral-atlas:benthic_data_verbose'
 ACA_PAGE = 5000
 CHUNK = 1 << 20
 SHORT_READ_WAIT_S = 10
@@ -2547,64 +2549,88 @@ def fetch_arcgis(region, out):
         print(f'{len(features):6d}  {layer["file"]}', flush=True)
 
 
-def aca_request(cql, **params):
-    return f'{ACA_WFS}&{urllib.parse.urlencode({"CQL_FILTER": cql, **params})}'
+def aca_request(layer, cql, **params):
+    return f'{ACA_WFS}&{urllib.parse.urlencode({"typeNames": layer, "CQL_FILTER": cql, **params})}'
 
 
-def aca_features(classes, w, s, e, n):
-    """Every feature of these classes meeting the box. The layer has no key
-    to page in a stable order, so a box with more than ACA_PAGE features is
-    split instead, and each answer must hold all the features it matched."""
-    cql = f"class_name IN ({classes}) AND BBOX(geom,{w},{s},{e},{n},'EPSG:4326')"
-    with shom.get(aca_request(cql, resultType='hits'), timeout=600) as response:
+def aca_features(layer, where, w, s, e, n):
+    """Every feature of the layer matching where and meeting the box. The
+    layer has no key to page in a stable order, so a box with more than
+    ACA_PAGE features is split instead, and each answer must hold all the
+    features it matched."""
+    cql = f"{where} AND BBOX(geom,{w},{s},{e},{n},'EPSG:4326')"
+    with shom.get(aca_request(layer, cql, resultType='hits'), timeout=600) as response:
         hits = int(re.search(rb'numberMatched="(\d+)"', response.read()).group(1))
     if hits > ACA_PAGE:
         mx, my = (w + e) / 2, (s + n) / 2
         quarters = ((w, s, mx, my), (mx, s, e, my), (w, my, mx, n), (mx, my, e, n))
-        return [f for q in quarters for f in aca_features(classes, *q)]
+        return [f for q in quarters for f in aca_features(layer, where, *q)]
     features = []
     if hits:
-        features = shom.get_json(aca_request(cql, count=ACA_PAGE), timeout=600).get('features') or []
+        features = shom.get_json(aca_request(layer, cql, count=ACA_PAGE), timeout=600).get('features') or []
     if len(features) != hits:
         raise RuntimeError(f'Allen Coral Atlas answered {len(features)} of {hits} features in {w},{s},{e},{n}')
     return features
 
 
-def fetch_aca(region, out):
-    """The Allen Coral Atlas classes the builder charts, one file per
-    1-degree square that has any. A reef crossing a square's edge is in
-    both files; the builder and the versions read each feature once. The
-    service's feature ids change between requests, so the files leave them
-    out and stay the same while the atlas does."""
-    target = os.path.join(out, 'aca')
-    shutil.rmtree(target, ignore_errors=True)
-    if 'allen-coral-atlas' not in region.get('sources', []):
-        return
+def fetch_aca_squares(region, target, layer, where, prefix, shape=None):
+    """The layer's features matching where, one file per 1-degree square
+    that has any. A feature crossing a square's edge is in both files; the
+    builder and the versions read each feature once. The service's feature
+    ids change between requests, so the files leave them out and stay the
+    same while the atlas does. shape, if given, turns each geometry into
+    the one written, or None to leave the feature out."""
     os.makedirs(target)
-    classes = ','.join(f"'{name}'" for name in build_unit.ACA_WATLEV)
     minlon, minlat, maxlon, maxlat = fetch_bounds(region)
     total = 0
     for s in range(math.floor(minlat), math.ceil(maxlat)):
         for w in range(math.floor(minlon), math.ceil(maxlon)):
-            lines = {
-                json.dumps(
-                    {
-                        'type': 'Feature',
-                        'properties': {'class_name': f['properties']['class_name']},
-                        'geometry': f['geometry'],
-                    },
-                    separators=(',', ':'),
-                )
-                for f in aca_features(classes, w, s, w + 1, s + 1)
-            }
+            lines = set()
+            for f in aca_features(layer, where, w, s, w + 1, s + 1):
+                geometry = shape(f['geometry']) if shape else f['geometry']
+                if geometry is None:
+                    continue
+                record = {
+                    'type': 'Feature',
+                    'properties': {'class_name': f['properties']['class_name']},
+                    'geometry': geometry,
+                }
+                lines.add(json.dumps(record, separators=(',', ':')))
             if not lines:
                 continue
-            path = os.path.join(target, f'reefs_{s:+03d}_{w:+04d}.geojsonseq')
+            path = os.path.join(target, f'{prefix}_{s:+03d}_{w:+04d}.geojsonseq')
             with open(path + '.part', 'w', encoding='utf-8') as fh:
                 fh.writelines(line + '\n' for line in sorted(lines))
             os.replace(path + '.part', path)
             total += len(lines)
+    return total
+
+
+def class_filter(names):
+    return 'class_name IN (' + ','.join(f"'{name}'" for name in names) + ')'
+
+
+def fetch_aca(region, out):
+    """The Allen Coral Atlas reef classes the builder charts as reefs."""
+    target = os.path.join(out, 'aca')
+    shutil.rmtree(target, ignore_errors=True)
+    if 'allen-coral-atlas' not in region.get('sources', []):
+        return
+    total = fetch_aca_squares(region, target, ACA_GEOMORPHIC, class_filter(build_unit.ACA_WATLEV), 'reefs')
     print(f'aca: {total} reef features in {len(os.listdir(target))} squares', flush=True)
+
+
+def fetch_aca_benthic(region, out):
+    """The Allen Coral Atlas bottom types the builder charts as seabed
+    areas, for regions listing allen-coral-atlas-benthic. Patches smaller
+    than seabed.MIN_PATCH_KM2 are left at the service."""
+    target = os.path.join(out, 'aca-benthic')
+    shutil.rmtree(target, ignore_errors=True)
+    if 'allen-coral-atlas-benthic' not in region.get('sources', []):
+        return
+    where = f'{class_filter(seabed.ACA_CLASSES)} AND area_sqkm >= {seabed.MIN_PATCH_KM2}'
+    total = fetch_aca_squares(region, target, ACA_BENTHIC, where, 'benthic', seabed.outline)
+    print(f'aca-benthic: {total} bottom type patches in {len(os.listdir(target))} squares', flush=True)
 
 
 ACA_DEPTH_RELEASE = 'https://api.github.com/repos/{repo}/releases/tags/' + aca_depth.RELEASE
@@ -2761,6 +2787,7 @@ FETCHERS = {
     'etopo': fetch_etopo,
     'arcgis': fetch_arcgis,
     'aca': fetch_aca,
+    'aca-benthic': fetch_aca_benthic,
     'aca-depth': fetch_aca_depth,
     'seagrass': fetch_seagrass,
     'dep-depth': fetch_dep_depth,
