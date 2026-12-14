@@ -114,7 +114,11 @@ the Asturian coast around Avilés and Gijón,
 the Canary Islands, Madeira and the Azores. In Portugal, Madeira and the
 Azores, the Instituto Hidrográfico's high-resolution models from EMODnet
 (surveys of ports and estuaries, and the coastal lidar, 14 to 29 m, on
-LAT) lie on top of the DTM where they reach. On the Spanish shelf of
+LAT) lie on top of the DTM where they reach. Upstream of Lisbon, where they
+do not reach (the Mar da Palha, Montijo, Alcochete and Vila Franca de
+Xira), IH's 25 m model of the Tagus estuary (surveys of 2000 to 2009, on
+Zero Hidrográfico, the datum of its EMODnet models) lies between the DTM
+and them. On the Spanish shelf of
 Galicia, Asturias, Andalusia, Murcia and the Balearics, the Fisheries
 Secretariat's multibeam bathymetry (MAPA, 5 m contours from 5 or 10 m down
 to the shelf edge) lies on top of the DTM: the water between two contours of

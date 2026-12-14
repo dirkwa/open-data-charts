@@ -26,6 +26,9 @@
                                   no data beyond it (odc.lat_model), if asked for
   dem/rion_*.tif                  the University of Patras' 5 m multibeam model of the Rion-Antirion
                                   strait on mean sea level (CC BY 4.0), no data beyond it, if asked for
+  dem/ih_*.tif                    the Instituto Hidrográfico's 25 m model of the Tagus estuary on
+                                  Zero Hidrográfico (CC BY 4.0), no data beyond it, under the
+                                  EMODnet high-resolution DTMs, if asked for
   dem/vanern_*.tif                Lake Vänern's depths below its mean level, digitised from SMHI's
                                   1977 depth map (CC BY 4.0), no data beyond the lake, if asked for
   dem/ausseabed_*.tif             Geoscience Australia's AusBathyTopo models and NSW's 5 m model
@@ -336,6 +339,18 @@ ICGC_GRID = lat_model.Grid(GRID_STEP, 1)
 RION_URL = 'https://download.pangaea.de/dataset/938342/files/MBES_Rion_Rubi_2020.tif'
 RION_BOUNDS = (21.714811, 38.249066, 21.8922, 38.37427)
 RION_GRID = lat_model.Grid(GRID_STEP, 1)
+# The Instituto Hidrográfico's bathymetric model of the Tagus estuary up to
+# Vila Franca de Xira, IH surveys of 2000 to 2009: a 25 m grid on PT-TM06/
+# ETRS89 of heights above Zero Hidrográfico (ZH, Portugal's chart datum and
+# that of IH's EMODnet DTMs), negative under water (CC BY 4.0). IH sent it on
+# request, as its web service is unreachable; it is mirrored unchanged in
+# this repository's release IH_RELEASE.
+IH_TEJO_FILE = 'EstuarioTejo.tiff'
+IH_RELEASE = 'ih-models'
+IH_TEJO_BOUNDS = (-9.3945, 38.6055, -8.8876, 38.9582)
+# The grid of IH's EMODnet DTMs, close to the model's own 25 m: on the chart
+# grid each cell would be copied into blocks of four.
+IH_GRID = lat_model.Grid(1 / 3840, 1)
 # Lake Vänern's depths in metres below the lake's mean level, positive down,
 # at 25 m on SWEREF 99 TM, digitised from SMHI's scan of the 1977 depth map
 # (Svenskt vattenarkiv, object 647666-129906, CC BY 4.0) by colour class and
@@ -1214,6 +1229,7 @@ def dem_grids(inputs):
         + sorted(glob.glob(os.path.join(dem, 'mapa_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'icgc_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'rion_*.tif')))
+        + sorted(glob.glob(os.path.join(dem, 'ih_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'vanern_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ausseabed_*.tif')))
         + sorted(glob.glob(os.path.join(dem, 'ddm_*.tif')))
@@ -2076,6 +2092,31 @@ def fetch_rion(bounds, target, tmp):
     os.remove(model)
 
 
+def ih_tejo_model(tmp):
+    """The mirrored model, checked against its digest."""
+    repo = os.environ.get('GITHUB_REPOSITORY', 'dirkwa/open-data-charts')
+    assets = release_assets(f'https://api.github.com/repos/{repo}/releases/tags/{IH_RELEASE}')
+    if IH_TEJO_FILE not in assets:
+        raise RuntimeError(f'the release {IH_RELEASE} has no {IH_TEJO_FILE}')
+    model = os.path.join(tmp, IH_TEJO_FILE)
+    save_square(*assets[IH_TEJO_FILE], model)
+    return model
+
+
+def fetch_ih_tejo(bounds, target, tmp):
+    """The model's shoalest value in each cell; the region's EMODnet stands
+    beyond it, and IH's EMODnet DTMs over it where they reach."""
+    minlon, minlat, maxlon, maxlat = IH_TEJO_BOUNDS
+    covered = (max(bounds[0], minlon), max(bounds[1], minlat), min(bounds[2], maxlon), min(bounds[3], maxlat))
+    if covered[0] >= covered[2] or covered[1] >= covered[3]:
+        return
+    model = ih_tejo_model(tmp)
+    for s, w in IH_GRID.chunks(covered):
+        path = os.path.join(target, f'ih_{s:+03d}_{w:+04d}.tif')
+        lat_model.write_chunk(model, None, None, IH_GRID, s, w, path, depths=False, resample='max')
+    os.remove(model)
+
+
 def fetch_vanern(bounds, target, tmp):
     """The lake's depths as heights on its mean level, the datum of a region
     that charts it; no data beyond the lake."""
@@ -2223,6 +2264,9 @@ def fetch_dem(region, out):
                 continue
             if dem.get('source') == 'rion-antirion':
                 fetch_rion(fetch_bounds(region), target, tmp)
+                continue
+            if dem.get('source') == 'ih-tejo':
+                fetch_ih_tejo(fetch_bounds(region), target, tmp)
                 continue
             if dem.get('source') == 'svar-vanern':
                 fetch_vanern(fetch_bounds(region), target, tmp)
