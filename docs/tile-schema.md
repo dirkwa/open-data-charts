@@ -50,7 +50,7 @@ classes with their standard attributes.
 | `LNDELV` | line | land contour | `ELEVAT` |
 | `BUISGL` | polygon | building near the sea | |
 | `SLCONS`, `PONTON` | line, polygon | piers, breakwaters, pontoons | `CATSLC` |
-| `BRIDGE` | line, polygon | a bridge: a line across the way under it with its clearance, or OpenStreetMap's outline where it crosses water | `VERCLR`, `VERCCL`, `VERCOP`, `CATBRG` |
+| `BRIDGE` | line, polygon | a bridge: a line across the way under it with its clearance, or OpenStreetMap's outline where it crosses water | `VERCLR`, `VERCCL`, `VERCOP`, `CATBRG`, `COMCHA` |
 | `LNDRGN`, `SEAARE` | point | place names | `OBJNAM` |
 
 Buoys, beacons, lights, anchorages, traffic separation schemes,
@@ -95,6 +95,12 @@ remarks in `INFORM`.
   stands on, or as a disk round it where no line passes close, and states
   no `VERDAT`: the FTIA gives the sea's clearances from mean water and the
   lakes' from high water.
+- **The VHF channel to call** a bridge, lock basin (`LOKBSN`) or gate
+  (`GATCON`) on is in `COMCHA`, a comma-separated list such as `18,22`
+  (a channel number, with `A` or `B` for a simplex half, or the UK's
+  marina channels `M` and `M2`). In the S-101 cells, whose bridges, lock
+  basins and gates have no channel of their own, it is on the
+  `ContactDetails` they link to.
 - **`SOUNDG` depth is in `DEPTH`**, one feature per sounding (GDAL's
   `SPLIT_MULTIPOINT` with `ADD_SOUNDG_DEPTH`), in metres with one decimal.
   `INFORM` says where it comes from; a depth read from a model says so

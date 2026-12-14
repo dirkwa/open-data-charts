@@ -15,6 +15,7 @@ from odc.grid import GRID_STEP, GridBox, Unit
 SIMPLE = {
     'categoryOfLateralMark': ('enumeration', ['CATLAM']),
     'colour': ('enumeration', ['COLOUR']),
+    'communicationChannel': ('text', ['COMCHA']),
     'defaultClearanceDepth': ('real', []),
     'depthRangeMinimumValue': ('real', ['DRVAL1']),
     'language': ('text', []),
@@ -78,7 +79,12 @@ FEATURES = {
     ),
     'SoundingDatum': ([], ['surface'], ['verticalDatum']),
     'VerticalDatumOfData': ([], ['surface'], ['verticalDatum']),
+    'Bridge': (['BRIDGE'], ['curve'], ['featureName']),
+    'RadioCallingInPoint': (['RDOCAL'], ['point'], ['communicationChannel']),
 }
+INFORMATION = {'ContactDetails': ['communicationChannel']}
+# Feature types that link to information types: (association, role, information types).
+LINKS = {'Bridge': ('AdditionalInformation', 'theInformation', ['ContactDetails'])}
 F = 'http://www.iho.int/S100FC/5.2'
 B = 'http://www.iho.int/S100Base/5.0'
 
@@ -90,6 +96,17 @@ def binding(tag, ref, upper=None, permitted=()):
     return (
         f'<f:{tag}><f:multiplicity><b:lower>0</b:lower>{upper_xml}</f:multiplicity>'
         f'{permitted_xml}<f:attribute ref="{ref}"/></f:{tag}>'
+    )
+
+
+def information_binding(code):
+    if code not in LINKS:
+        return ''
+    association, role, types = LINKS[code]
+    refs = ''.join(f'<f:informationType ref="{t}"/>' for t in types)
+    return (
+        '<f:informationBinding><f:multiplicity><b:lower>0</b:lower><b:upper>1</b:upper></f:multiplicity>'
+        f'<f:association ref="{association}"/><f:role ref="{role}"/>{refs}</f:informationBinding>'
     )
 
 
@@ -111,8 +128,15 @@ def catalogue(tmp_path):
             f'<f:S100_FC_FeatureType><f:code>{code}</f:code>'
             + ''.join(f'<f:alias>{a}</f:alias>' for a in aliases)
             + ''.join(binding('attributeBinding', a, None if a in ('restriction', 'colour') else 1) for a in attrs)
+            + information_binding(code)
             + ''.join(f'<f:permittedPrimitives>{p}</f:permittedPrimitives>' for p in primitives)
             + '</f:S100_FC_FeatureType>'
+        )
+    for code, attrs in INFORMATION.items():
+        parts.append(
+            f'<f:S100_FC_InformationType><f:code>{code}</f:code>'
+            + ''.join(binding('attributeBinding', a) for a in attrs)
+            + '</f:S100_FC_InformationType>'
         )
     parts.append('</f:S100_FC_FeatureCatalogue>')
     path = tmp_path / 'fc.xml'
@@ -177,6 +201,16 @@ def features(path):
         assert smin in (None, s101.NULL_SCALE)
         out.append((types[struct.unpack('<H', fields['FRID'][5:7])[0]], rows, fields['FOID'][2:8]))
     return out
+
+
+def attribute_rows(field, attrs):
+    rows = []
+    rest = field[:-1]
+    while rest:
+        code, atix, paix = struct.unpack('<HHH', rest[:6])
+        value, rest = rest[7:].split(s101.UT, 1)
+        rows.append((attrs[code], atix, paix, value.decode()))
+    return rows
 
 
 def write_layers(directory, layers):
@@ -863,3 +897,60 @@ def test_classes_of_the_same_depth_burn_in_a_fixed_order():
     expected = [deeper, reef, charted, other]
     for keys in itertools.permutations(expected):
         assert sorted(keys, key=s101_overview.class_order) == expected
+
+
+def test_a_channel_goes_on_the_feature_or_on_the_contact_details_it_links_to(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 10
+
+    def line(x, props):
+        geometry = {'type': 'LineString', 'coordinates': [[x, cy], [x + d, cy]]}
+        return {'type': 'Feature', 'properties': props, 'geometry': geometry}
+
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'BRIDGE': [line(cx, {'OBJNAM': 'Koebrug', 'COMCHA': '18,22'}), line(cx - 2 * d, {'COMCHA': '18,22'})],
+            'RDOCAL': [point(cx, cy + d, {'COMCHA': '20'})],
+        },
+    )
+    out = tmp_path / 'cell.000'
+    unit_cell(tmp_path / 'gj', out, unit, fc)
+    recs = records(out)
+    head = dict(recs[0])
+    attrs, types = code_table(head['ATCS']), code_table(head['ITCS'])
+    assert code_table(head['IACS']) == {1: 'AdditionalInformation'}
+    assert code_table(head['ARCS']) == {1: 'theInformation'}
+    information = [dict(rec) for rec in recs if 'IRID' in dict(rec)]
+    # Two bridges on the same channels share one record.
+    assert len(information) == 1
+    irid = information[0]['IRID']
+    assert types[struct.unpack('<H', irid[5:7])[0]] == 'ContactDetails'
+    assert attribute_rows(information[0]['ATTR'], attrs) == [
+        ('communicationChannel', 1, 0, '18'),
+        ('communicationChannel', 2, 0, '22'),
+    ]
+    assert struct.unpack('<I', head['DSSI'][36:40])[0] == 1
+    links = [rec for rec in recs if any(tag == 'INAS' for tag, _ in rec)]
+    assert len(links) == 2
+    for rec in links:
+        inas = dict(rec)['INAS']
+        assert inas[0] == s101.IR and struct.unpack('<IHHB', inas[1:10]) == (1, 1, 1, s101.INSERT)
+        assert 'communicationChannel' not in [r[0] for r in attribute_rows(dict(rec).get('ATTR', s101.FT), attrs)]
+    by_type = {code: rows for code, rows, _ in features(out)}
+    assert by_type['RadioCallingInPoint'] == [('communicationChannel', 1, 0, '20')]
+
+
+def test_a_cell_without_linked_information_writes_no_information_tables(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    write_layers(tmp_path / 'gj', {'RDOCAL': [point((w + e) / 2, (s + n) / 2, {'COMCHA': '20'})]})
+    out = tmp_path / 'cell.000'
+    unit_cell(tmp_path / 'gj', out, unit, fc)
+    recs = records(out)
+    assert not {'ITCS', 'IACS', 'ARCS'} & {tag for tag, _ in recs[0]}
+    assert not [rec for rec in recs if 'IRID' in dict(rec)]

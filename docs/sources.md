@@ -216,7 +216,9 @@ or another unit cut to the centimetre below, one in a unit not read left
 out), where no chart has them; an overhead cable
 mapped on a node at the crossing is charted as a point. Lock basins
 (`LOKBSN`) and gates (`GATCON`, with their clearances) come from the same
-tags. Shom's WFS has no bridges, overhead cables or locks, so French waters
+tags. A bridge, lock basin or gate keeps the VHF channel to call it on
+(`COMCHA`, from `vhf` or the seamark's `channel`), as do OpenStreetMap's
+bridge outlines and lock gates charted without seamark tags. Shom's WFS has no bridges, overhead cables or locks, so French waters
 take these, and only these, from OpenStreetMap too, with the wind turbines
 Shom does not chart as landmarks. Dutch bridges,
 overhead cables and lock chambers come from Rijkswaterstaat's Fairway

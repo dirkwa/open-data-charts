@@ -498,6 +498,35 @@ def test_locks_and_gates_are_charted_with_their_clearances():
     assert lock_gate == {'CATGAT': '4', 'HORCLR': 12.5, 'VERCCL': 4, 'INFORM': 'OSM'}
 
 
+def test_bridges_locks_and_gates_keep_the_vhf_channel_to_call_them_on():
+    span = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5)')
+    outline = ogr.CreateGeometryFromWkt('POLYGON ((0.2 0.5, 0.3 0.5, 0.3 0.51, 0.2 0.51, 0.2 0.5))')
+    items = [
+        ({'seamark:type': 'bridge', 'vhf': '80'}, span),
+        ({'seamark:type': 'lock_basin', 'seamark:lock_basin:channel': 'Ch 18 / 22'}, outline),
+        ({'seamark:type': 'gate', 'vhf': 'none'}, ogr.CreateGeometryFromWkt('POINT (0.2 0.505)')),
+        ({'seamark:type': 'cable_overhead', 'vhf': '16'}, span.Clone()),
+    ]
+    layers = seamarks.seamark_layers(items, BBOX, 'OSM')
+    assert [a['COMCHA'] for _, a, _ in layers['BRIDGE']] == ['80']
+    assert [a['COMCHA'] for _, a, _ in layers['LOKBSN']] == ['18,22']
+    assert ['COMCHA' in a for _, a, _ in layers['GATCON'] + layers['CBLOHD']] == [False, False]
+
+
+def test_vhf_channels_are_read_from_how_they_are_written():
+    assert seamarks.channels('16;69') == '16,69'
+    assert seamarks.channels('VHF 9, 16') == '9,16'
+    assert seamarks.channels('M, 80') == 'M,80'
+    assert seamarks.channels('M2') == 'M2'
+    assert seamarks.channels('18 18') == '18'
+    assert seamarks.channels('Ch18/22') == '18,22'
+    assert seamarks.channels('VHF18') == '18'
+    assert seamarks.channels('CH 9') == '9'
+    assert seamarks.channels('18X, 123, A1') is None
+    assert seamarks.channels('none') is None
+    assert seamarks.channels(None) is None
+
+
 def test_an_osm_bridge_gives_way_to_a_charted_one_where_both_chart_it():
     span = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5)')
     charted = ogr.CreateGeometryFromWkt('LINESTRING (0.25 0.499, 0.25 0.501)')

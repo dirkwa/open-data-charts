@@ -766,6 +766,25 @@ def test_osm_lock_gates_weirs_and_dams_are_charted_in_water_where_no_other_sourc
     assert found['GATCON'][0][1]['OBJNAM'] == 'Buitenhoofd'
 
 
+def test_osm_bridges_and_lock_gates_keep_their_vhf_channel():
+    box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
+    water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
+    gates = [
+        ({'waterway': 'lock_gate', 'vhf': '20'}, ogr.CreateGeometryFromWkt('POINT (5.01 52.01)')),
+        ({'waterway': 'weir', 'vhf': '20'}, ogr.CreateGeometryFromWkt('LINESTRING (5.02 52.02, 5.021 52.02)')),
+    ]
+    found = osm_water_structures(gates, water, {}, box)
+    assert [a.get('COMCHA') for _, a, _ in found['GATCON'] + found['DAMCON']] == ['20', None]
+    bridge = ({'man_made': 'bridge', 'vhf': '22'}, ogr.CreateGeometryFromJson(json.dumps(square(5.048, 52.01, 0.004))))
+    [(_, attrs, _)] = osm_bridges([bridge], water, [], box)
+    assert attrs['COMCHA'] == '22'
+    # Where the region charts no seamarks, a seamark bridge keeps the seamark's channel.
+    tags = {'man_made': 'bridge', 'seamark:type': 'bridge', 'seamark:bridge:channel': 'Ch18'}
+    tagged = (tags, ogr.CreateGeometryFromJson(json.dumps(square(5.048, 52.01, 0.004))))
+    [(_, attrs, _)] = osm_bridges([tagged], water, [], box, with_seamarks=False)
+    assert attrs['COMCHA'] == '18'
+
+
 def test_osm_water_structures_give_way_only_to_the_same_structure_charted_at_every_zoom():
     box = bbox_polygon(5.0, 52.0, 5.1, 52.1)
     water = ogr.CreateGeometryFromJson(json.dumps(square(5.0, 52.0, 0.05)))
