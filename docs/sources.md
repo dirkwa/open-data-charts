@@ -228,7 +228,10 @@ Information Services (FIS, CC0): each opening of a bridge with its
 clearance above the waterway's design high water (closed and open for a
 movable one) and its width, drawn across the FIS route through it or as a
 point where none passes. An OpenSeaMap bridge or cable gives way to a FIS
-line across it; beside a FIS point it stays, since a point covers nothing. In every region,
+line across it; beside a FIS point it stays, since a point covers nothing.
+FIS's calling-in points (meldpunten, `RDOCAL`) come with their VHF
+channels, traffic direction and orientation; an OpenSeaMap calling-in
+point gives way to one within 150 m. In every region,
 OpenStreetMap's overhead power lines mapped without seamark tags are
 charted (`CBLOHD`, with no clearance) over the water they cross, where no
 other source charts a cable, and its lock gates (`GATCON`), weirs and dams
