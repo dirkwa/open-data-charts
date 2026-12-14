@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Waits until Pages serves the index just deployed (its sha256), so the next
 # run, which may start seconds later, starts from that one and not from a
-# copy Pages has not replaced yet. Usage: wait-served-index.sh EXPECTED
+# copy Pages has not replaced yet. Pages' CDN keeps a copy for its max-age
+# (600 s) whatever the query string, so the wait must outlast that.
+# Usage: wait-served-index.sh EXPECTED
 set -euo pipefail
 expected=$1
-attempts=${SERVED_INDEX_ATTEMPTS:-60}
+attempts=${SERVED_INDEX_ATTEMPTS:-90}
 wait_s=${SERVED_INDEX_WAIT_S:-10}
 request_s=20
 for ((i = 1; i <= attempts; i++)); do
