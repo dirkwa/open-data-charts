@@ -417,6 +417,11 @@ OUTLINED = {
 OUTLINED_CLASSES = {objl for objl, _, _ in OUTLINED.values()}
 # What a boat passes under or through: no aid, so nothing gives way to another source's aid.
 STRUCTURES = ('bridge', 'cable_overhead', 'pipeline_overhead', 'lock_basin', 'gate')
+# Structures a boat calls on VHF to pass: OpenSeaMap tags their channel `vhf`.
+CALLED = {'BRIDGE', 'LOKBSN', 'GATCON'}
+# A marine VHF channel: a number, with A or B for one simplex half, or the UK's
+# marina channels M and M2.
+CHANNEL = re.compile(r'\b(?:\d{1,2}[AB]?|M2?)\b')
 DIMENSION = {'point': 0, 'line': 1, 'area': 2}
 MULTI = {0: ogr.wkbMultiPoint, 1: ogr.wkbMultiLineString, 2: ogr.wkbMultiPolygon}
 COLLECTIONS = {ogr.wkbGeometryCollection, *MULTI.values()}
@@ -530,6 +535,12 @@ def put(attrs, key, value):
         attrs[key] = value
 
 
+def channels(value):
+    """COMCHA from a channel tag such as '18', 'Ch 18 / 22' or 'none'."""
+    found = dict.fromkeys(CHANNEL.findall((value or '').upper()))
+    return ','.join(found) or None
+
+
 def common(attrs, keys):
     put(attrs, 'COLOUR', enum_list(keys.get('colour'), COLOUR))
     put(attrs, 'COLPAT', enum_list(keys.get('colour_pattern'), COLPAT))
@@ -572,6 +583,8 @@ def outlined_object(kind, tags):
         put(attrs, 'RESTRN', enum_list(keys.get('restriction'), RESTRN))
     if objl == 'TSSLPT':
         put(attrs, 'ORIENT', number(keys.get('orientation')))
+    if objl in CALLED:
+        put(attrs, 'COMCHA', channels(tags.get('vhf') or keys.get('channel')))
     for attribute, names in CLEARANCES.get(objl, ()):
         put(attrs, attribute, next((metres(keys[k]) for k in names if keys.get(k)), None))
     return objl, attrs

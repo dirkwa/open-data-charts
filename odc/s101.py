@@ -178,18 +178,20 @@ class Catalogue:
             ]
             for alias in a.findall('f:alias', FC_NS):
                 alias_of.setdefault(('attr', alias.text), []).append(code)
+        self.information = {
+            _text(it, 'f:code'): _attribute_bindings(it) for it in root.iter(f'{{{FC_NS["f"]}}}S100_FC_InformationType')
+        }
         for ft in root.iter(f'{{{FC_NS["f"]}}}S100_FC_FeatureType'):
             code = _text(ft, 'f:code')
-            binds = {}
-            for b in ft.findall('f:attributeBinding', FC_NS):
-                upper = b.find('f:multiplicity/b:upper', FC_NS)
-                binds[b.find('f:attribute', FC_NS).get('ref')] = (
-                    None if upper is None or upper.get('infinite') == 'true' else int(upper.text),
-                    {int(v.text) for v in b.findall('f:permittedValues/f:value', FC_NS)},
-                )
+            links = {}
+            for b in ft.findall('f:informationBinding', FC_NS):
+                link = (b.find('f:association', FC_NS).get('ref'), b.find('f:role', FC_NS).get('ref'))
+                for info in b.findall('f:informationType', FC_NS):
+                    links[info.get('ref')] = link
             self.features[code] = {
-                'binds': binds,
+                'binds': _attribute_bindings(ft),
                 'primitives': {p.text for p in ft.findall('f:permittedPrimitives', FC_NS)},
+                'information': links,
             }
             for alias in ft.findall('f:alias', FC_NS):
                 alias_of.setdefault(('feature', alias.text), []).append(code)
@@ -202,6 +204,17 @@ class Catalogue:
     def feature_for(self, acronym):
         codes = self.alias_of.get(('feature', acronym), [])
         return codes[0] if len(codes) == 1 else None
+
+
+def _attribute_bindings(element):
+    binds = {}
+    for b in element.findall('f:attributeBinding', FC_NS):
+        upper = b.find('f:multiplicity/b:upper', FC_NS)
+        binds[b.find('f:attribute', FC_NS).get('ref')] = (
+            None if upper is None or upper.get('infinite') == 'true' else int(upper.text),
+            {int(v.text) for v in b.findall('f:permittedValues/f:value', FC_NS)},
+        )
+    return binds
 
 
 def _text(element, path):
@@ -276,9 +289,16 @@ FIELD_DEFINITIONS = {
     'CUCO': ('2100;&   ', 'Curve Component', '*RRNM!RRID!ORNT', '(b11,b14,b11)'),
     'SRID': ('1100;&   ', 'Surface Record Identifier', 'RCNM!RCID!RVER!RUIN', '(b11,b14,b12,b11)'),
     'RIAS': ('2100;&   ', 'Ring Association', '*RRNM!RRID!ORNT!USAG!RAUI', '(b11,b14,3b11)'),
+    'IRID': ('1100;&   ', 'Information Type Record Identifier', 'RCNM!RCID!NITC!RVER!RUIN', '(b11,b14,2b12,b11)'),
     'FRID': ('1100;&   ', 'Feature Type Record Identifier', 'RCNM!RCID!NFTC!RVER!RUIN', '(b11,b14,2b12,b11)'),
     'FOID': ('1100;&   ', 'Feature Object Identifier', 'AGEN!FIDN!FIDS', '(b12,b14,b12)'),
     'ATTR': ('2600;&%/G', 'Attribute', '*NATC!ATIX!PAIX!ATIN!ATVL', '(3b12,b11,A)'),
+    'INAS': (
+        '3600;&   ',
+        'Information Association',
+        'RRNM!RRID!NIAC!NARC!IUIN\\\\*NATC!ATIX!PAIX!ATIN!ATVL',
+        '(b11,b14,2b12,b11,(3b12,b11,A))',
+    ),
     'SPAS': ('2100;&   ', 'Spatial Association', '*RRNM!RRID!ORNT!SMIN!SMAX!SAUI', '(b11,b14,b11,2b14,b11)'),
 }
 # Which field each field follows in a record, for the DDR's field tree.
@@ -300,13 +320,15 @@ FIELD_TREE = [
     ('SEGH', 'C2IL'),
     ('CCID', 'CUCO'),
     ('SRID', 'RIAS'),
+    ('IRID', 'ATTR'),
     ('FRID', 'FOID'),
     ('FRID', 'ATTR'),
+    ('FRID', 'INAS'),
     ('FRID', 'SPAS'),
 ]
 
 # Record names (RCNM).
-DS, CS, PT, MP, CU, CC, SU, FT_RECORD = 10, 15, 110, 115, 120, 125, 130, 100
+DS, CS, PT, MP, CU, CC, SU, FT_RECORD, IR = 10, 15, 110, 115, 120, 125, 130, 100, 150
 INSERT = 1
 NULL_SCALE = 0xFFFFFFFF
 # Record bits of FIDN, under the tile's row (12 bits at z12).
@@ -462,6 +484,8 @@ COMPLEX_DEFAULTS = {
     'featureName': (('language', LANGUAGE), ('nameUsage', '1')),
     'information': (('language', LANGUAGE),),
 }
+# S-57 attributes that S-101 keeps on an information type, for a feature type without them.
+LINKED_ATTRIBUTES = {'COMCHA': 'ContactDetails'}
 # The S-57 list attributes that S-101 pairs into one complex instance per entry.
 SURFACE_CHARACTERISTICS = ('NATSUR', 'natureOfSurface'), ('NATQUA', 'natureOfSurfaceQualifyingTerms')
 
@@ -476,6 +500,18 @@ class Attr:
 
     def key(self):
         return (self.code, self.value, tuple(s.key() for s in self.subs) if self.subs else None)
+
+
+class Info:
+    """An information type instance a feature links to: its type, the association and role, its attributes."""
+
+    __slots__ = ('code', 'association', 'role', 'attrs')
+
+    def __init__(self, code, association, role, attrs):
+        self.code, self.association, self.role, self.attrs = code, association, role, attrs
+
+    def key(self):
+        return (self.code, self.association, self.role, tuple(a.key() for a in self.attrs))
 
 
 def s57_list(value):
@@ -539,6 +575,9 @@ class Mapper:
         for acronym, value in props.items():
             if acronym in SKIPPED_ATTRIBUTES or value is None or value == '':
                 continue
+            if acronym in LINKED_ATTRIBUTES:
+                out.extend(self._linked(code, acronym, value))
+                continue
             if acronym in FOLDED:
                 parent, sub = FOLDED[acronym]
                 # A sectored light's rhythm goes into each sector's characteristics instead.
@@ -558,6 +597,19 @@ class Mapper:
         if code == 'LightSectored':
             out.extend(self._sector_characteristics(props))
         return out
+
+    def _linked(self, code, acronym, value):
+        """A text attribute on the feature where its type binds it, else on the information type it links to."""
+        feature = self.fc.features[code]
+        info = LINKED_ATTRIBUTES[acronym]
+        for target in self.fc.alias_of.get(('attr', acronym), []):
+            values = [Attr(target, v) for v in s57_list(value)]
+            if target in feature['binds']:
+                return values
+            if info in feature['information'] and target in self.fc.information.get(info, {}):
+                association, role = feature['information'][info]
+                return [Info(info, association, role, values)] if values else []
+        return []
 
     @staticmethod
     def _special(code, acronym):
@@ -749,7 +801,8 @@ class Cell:
         self.composites = []
         self.surfaces = []
         self.features = []
-        self.codes = {'ATCS': {}, 'FTCS': {}}
+        self.information = {}  # Info.key() -> (rcid, Info)
+        self.codes = {'ATCS': {}, 'ITCS': {}, 'FTCS': {}, 'IACS': {}, 'ARCS': {}}
 
     def code(self, table, name):
         codes = self.codes[table]
@@ -825,10 +878,19 @@ class Cell:
         return refs
 
     def add(self, code, attrs, spatial, smin):
+        links = [self.info(a) for a in attrs if isinstance(a, Info)]
+        attrs = [a for a in attrs if not isinstance(a, Info)]
         # S-101 2.0 keeps the scale minimum on the feature; the spatial association's is not used.
         if smin is not None and 'scaleMinimum' in self.mapper.fc.features[code]['binds']:
             attrs = [*attrs, Attr('scaleMinimum', str(smin))]
-        self.features.append((code, attrs, spatial))
+        self.features.append((code, attrs, spatial, links))
+
+    def info(self, info):
+        """The information record for info, one per distinct content in the cell."""
+        key = info.key()
+        if key not in self.information:
+            self.information[key] = (len(self.information) + 1, info)
+        return self.information[key]
 
     def records(self, title, issued):
         fields = []
@@ -850,6 +912,12 @@ class Cell:
                 ('VDAT', text(VERTICAL_DATUM_NAMES[datum]) + text(str(datum)) + u8(2) + text('')),
             ]
         )
+        for rcid, info in self.information.values():
+            fs = [('IRID', u8(IR) + u32(rcid) + u16(self.code('ITCS', info.code)) + u16(1) + u8(INSERT))]
+            rows = self.attr_rows(info.attrs)
+            if rows:
+                fs.append(('ATTR', rows))
+            rec(fs)
         for rcid, (y, x) in enumerate(self.point_order, 1):
             rec([('PRID', u8(PT) + u32(rcid) + u16(1) + u8(INSERT)), ('C2IT', i32(y) + i32(x))])
         for rcid, coords in enumerate(self.multipoint_list, 1):
@@ -887,7 +955,7 @@ class Cell:
             )
         if len(self.features) >= 1 << RCID_BITS:
             raise ValueError(f'{len(self.features)} features do not fit the feature identifiers')
-        for rcid, (code, attrs, spatial) in enumerate(self.features, 1):
+        for rcid, (code, attrs, spatial, links) in enumerate(self.features, 1):
             fidn, fids = self.tile.identifier(rcid)
             fs = [
                 ('FRID', u8(FT_RECORD) + u32(rcid) + u16(self.code('FTCS', code)) + u16(1) + u8(INSERT)),
@@ -896,6 +964,17 @@ class Cell:
             rows = self.attr_rows(attrs)
             if rows:
                 fs.append(('ATTR', rows))
+            for irid, info in links:
+                fs.append(
+                    (
+                        'INAS',
+                        u8(IR)
+                        + u32(irid)
+                        + u16(self.code('IACS', info.association))
+                        + u16(self.code('ARCS', info.role))
+                        + u8(INSERT),
+                    )
+                )
             if spatial:
                 fs.append(
                     (
@@ -908,7 +987,7 @@ class Cell:
                 )
             rec(fs)
         counts = (
-            0,
+            len(self.information),
             len(self.point_order),
             len(self.multipoint_list),
             len(self.curves),
@@ -940,8 +1019,9 @@ class Cell:
                 f64(0) + f64(0) + f64(0) + u32(CMF_XY) + u32(CMF_XY) + u32(CMF_Z) + b''.join(u32(n) for n in counts),
             ),
         ]
-        for table, code_tag in (('ATCS', 'ATCS'), ('FTCS', 'FTCS')):
-            head.append((code_tag, b''.join(text(name) + u16(n) for name, n in self.codes[table].items())))
+        for table in ('ATCS', 'ITCS', 'FTCS', 'IACS', 'ARCS'):
+            if table in ('ATCS', 'FTCS') or self.codes[table]:
+                head.append((table, b''.join(text(name) + u16(n) for name, n in self.codes[table].items())))
         tags.update(t for t, _ in head)
         fields.append(head)
         order = [t for t in FIELD_DEFINITIONS if t in tags]
