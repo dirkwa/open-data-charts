@@ -65,6 +65,9 @@ def test_every_region_names_its_extracts_and_dems():
         assert ('rion-antirion' in region['sources']) == rion
         # The survey covers the strait alone; EMODnet charts the rest.
         assert not rion or emodnet
+        ih_tejo = any(dem.get('source') == 'ih-tejo' for dem in region.get('dem', []))
+        assert ('ih-tejo' in region['sources']) == ih_tejo
+        assert not ih_tejo or emodnet
         vanern = any(dem.get('source') == 'svar-vanern' for dem in region.get('dem', []))
         assert ('svar-vanern' in region['sources']) == vanern
         # A lake has no tide: its depths are on the lake's mean level, a local datum.

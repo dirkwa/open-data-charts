@@ -854,6 +854,62 @@ def test_the_rion_survey_keeps_the_shoalest_metre_of_each_chart_cell(tmp_path, m
     assert not (tmp_path / 'rion.tif').exists()
 
 
+def test_the_tagus_model_keeps_its_shoalest_height_per_cell_and_drops_land(tmp_path, monkeypatch):
+    import numpy as np
+    from osgeo import gdal, osr
+
+    from odc import lat_model
+
+    # 5 km of the model in the Mar da Palha on PT-TM06/ETRS89, 25 m, heights
+    # above ZH: a 6 m channel with a 1 m bank in every second row and column,
+    # land of 8 m along the north and no data to the west.
+    heights = np.full((200, 200), -6.0, dtype='float32')
+    heights[::2, ::2] = -1.0
+    heights[:40] = 8.0
+    heights[:, :40] = 3.4028234663852886e38
+    model = tmp_path / 'source.tif'
+    ds = gdal.GetDriverByName('GTiff').Create(str(model), 200, 200, 1, gdal.GDT_Float32)
+    ds.SetGeoTransform((-85000.0, 25.0, 0.0, -90000.0, 0.0, -25.0))
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(3763)
+    ds.SetProjection(srs.ExportToWkt())
+    ds.GetRasterBand(1).SetNoDataValue(3.4028234663852886e38)
+    ds.GetRasterBand(1).WriteArray(heights)
+    ds = None
+    monkeypatch.setattr(sources, 'ih_tejo_model', lambda tmp: str(shutil.copy(model, tmp_path / 'copy.tif')))
+    target = tmp_path / 'dem'
+    target.mkdir()
+    sources.fetch_ih_tejo((-10.545, 35.463, -6.33, 44.086), str(target), str(tmp_path))
+    assert sorted(p.name for p in target.iterdir()) == ['ih_+38_-010.tif']
+    out = gdal.Open(str(target / 'ih_+38_-010.tif')).ReadAsArray()
+    water = out[(out != lat_model.NODATA) & (out < 0)]
+    # Each cell spans about one model cell: most hold a bank, none deepens it.
+    assert water.size and set(np.unique(water)) <= {-1.0, -6.0}
+    assert (water == -1.0).mean() > 0.2
+    assert not ((out > lat_model.MAX_HEIGHT_M) & (out != lat_model.NODATA)).any()
+    assert not (tmp_path / 'copy.tif').exists()
+
+
+def test_the_mirrored_tagus_model_is_checked_against_its_digest(monkeypatch, tmp_path):
+    asset = (f'https://example.org/{sources.IH_TEJO_FILE}', 'sha256:abc')
+    monkeypatch.setattr(sources, 'release_assets', lambda url: {sources.IH_TEJO_FILE: asset})
+    checked = []
+    monkeypatch.setattr(sources, 'save_square', lambda url, digest, path: checked.append((url, digest, path)))
+    model = sources.ih_tejo_model(str(tmp_path))
+    assert checked == [(*asset, model)]
+
+
+def test_a_release_without_the_tagus_model_fails_the_fetch(monkeypatch, tmp_path):
+    monkeypatch.setattr(sources, 'release_assets', lambda url: {})
+    with pytest.raises(RuntimeError):
+        sources.ih_tejo_model(str(tmp_path))
+
+
+def test_a_region_away_from_the_tagus_fetches_no_ih_model(monkeypatch, tmp_path):
+    monkeypatch.setattr(sources, 'ih_tejo_model', lambda tmp: pytest.fail('fetched'))
+    sources.fetch_ih_tejo((-17.576, 31.954, -15.471, 33.722), str(tmp_path), str(tmp_path))
+
+
 def test_vanern_s_depths_become_heights_on_its_mean_level_and_land_stays_empty(tmp_path, monkeypatch):
     import numpy as np
     from osgeo import gdal, osr

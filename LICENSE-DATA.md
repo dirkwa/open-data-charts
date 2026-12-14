@@ -359,6 +359,22 @@ CC BY 4.0", naming APA and IGeo where the lidar models are used. Used as
 the bathymetric models of the regions whose file lists them
 (`"dem": [..., {"source": "emodnet-hr", "dtms": [...]}]`).
 
+## Instituto Hidrográfico: Modelo batimétrico do Estuário do Tejo (Portugal)
+
+The Instituto Hidrográfico's (IHPT) bathymetric model of the Tagus estuary
+up to Vila Franca de Xira, from IH surveys of 2000 to 2009: a 25 m grid on
+PT-TM06/ETRS89 of heights above Zero Hidrográfico (ZH, Portugal's chart
+datum), listed on dados.gov.pt as a High Value Dataset under Creative
+Commons Attribution 4.0 International (CC BY 4.0), as IH confirmed for this
+project (request 0332_2026). IH sent the file on request; it is mirrored
+unchanged in this repository's release `ih-models`. Attribution: "Instituto
+Hidrográfico (IHPT): Modelo batimétrico do Estuário do Tejo (surveys 2000
+to 2009), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)".
+Modified: reduced to the shoalest height per grid cell, land above 5 m
+left out. Used as a bathymetric model of the regions whose file asks for it
+(`"dem": [{"source": "ih-tejo"}]`), under IH's EMODnet DTMs where they
+reach.
+
 ## EMODnet high-resolution DTMs (United Kingdom)
 
 The British Geological Survey's (BGS) multibeam DTMs of Scottish and North

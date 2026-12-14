@@ -489,6 +489,16 @@ def test_the_catalan_model_lies_on_top_of_emodnet_in_the_mosaic(tmp_path):
     assert found == ['emodnet_+40_+002.tif', 'icgc_+41_+002.tif']
 
 
+def test_ih_s_emodnet_dtms_lie_on_top_of_its_tagus_model_in_the_mosaic(tmp_path):
+    from odc import sources
+
+    (tmp_path / 'dem').mkdir()
+    for name in ('emodnethr_12_590_HR_RioTejo.tif', 'ih_+38_-010.tif', 'emodnet_+38_-010.tif'):
+        (tmp_path / 'dem' / name).write_text('')
+    found = [p.rsplit('/', 1)[1] for p in sources.dem_grids(str(tmp_path))]
+    assert found == ['emodnet_+38_-010.tif', 'ih_+38_-010.tif', 'emodnethr_12_590_HR_RioTejo.tif']
+
+
 def test_a_safety_zone_beside_a_build_box_corner_versions_only_the_units_it_meets(tmp_path):
     from odc import human_activities
 
