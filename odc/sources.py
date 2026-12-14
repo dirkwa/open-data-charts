@@ -47,7 +47,7 @@
                                   obstructions as S-57 points (odc.vta_his), if asked for
   navigator.geojsonseq            ProtectedSeas Navigator's areas closed to anchoring, entry,
                                   transit or stopping as RESARE (CC BY 4.0, odc.navigator), if asked for
-  navigator-sites.geojsonseq      every Navigator site with its regulations, for S-122 (odc.s122)
+  navigator-sites.geojsonseq      every Navigator protected area with its regulations, for S-122 (odc.s122)
   osm.geojsonseq                  OSM features the chart uses, buildings only near the sea (ODbL)
   human-activities/<layer>.json   EMODnet Human Activities wind farms, platforms, cables, pipelines,
                                   military areas, munitions and UKHO wrecks (CC BY 4.0), if asked for

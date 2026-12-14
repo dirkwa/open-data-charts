@@ -183,8 +183,7 @@ def sites(features):
         p = f['properties']
         if not f.get('geometry') or not p.get('siteId'):
             continue
-        # An extract without the field predates it and holds protected areas only in part.
-        if 'categoryId' in p and category(p['categoryId']) not in S122_CATEGORIES:
+        if category(p.get('categoryId')) not in S122_CATEGORIES:
             continue
         props = {'siteId': str(p['siteId'])}
         for key in ('name', 'designation', 'authority', 'iucnCat', 'summary', 'season'):
