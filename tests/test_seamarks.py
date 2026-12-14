@@ -513,6 +513,28 @@ def test_bridges_locks_and_gates_keep_the_vhf_channel_to_call_them_on():
     assert ['COMCHA' in a for _, a, _ in layers['GATCON'] + layers['CBLOHD']] == [False, False]
 
 
+def test_calling_in_points_carry_their_channel_direction_and_traffic():
+    line = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5)')
+    items = [
+        (
+            {
+                'seamark:type': 'calling-in_point',
+                'seamark:name': 'Nr 3',
+                'seamark:calling-in_point:channel': '14',
+                'seamark:calling-in_point:traffic_flow': 'two-way',
+                'seamark:calling-in_point:orientation': '125',
+            },
+            ogr.CreateGeometryFromWkt('POINT (0.25 0.5)'),
+        ),
+        ({'seamark:type': 'calling-in_point', 'vhf': '20'}, line),
+    ]
+    layers = seamarks.seamark_layers(items, BBOX, 'OSM')
+    assert [(g.GetDimension(), a) for g, a, _ in layers['RDOCAL']] == [
+        (0, {'OBJNAM': 'Nr 3', 'ORIENT': 125, 'TRAFIC': 4, 'COMCHA': '14', 'INFORM': 'OSM'}),
+        (1, {'COMCHA': '20', 'INFORM': 'OSM'}),
+    ]
+
+
 def test_vhf_channels_are_read_from_how_they_are_written():
     assert seamarks.channels('16;69') == '16,69'
     assert seamarks.channels('VHF 9, 16') == '9,16'

@@ -256,6 +256,7 @@ TYPES = {
     'platform': ('OFSPLF', ('CATOFP', CATOFP), None),
     'pile': ('PILPNT', None, None),
 }
+TRAFIC = {'inbound': 1, 'outbound': 2, 'one-way': 3, 'two-way': 4}
 CATREA = {
     'safety': 1,
     'offshore_safety_zone': 1,
@@ -413,12 +414,15 @@ OUTLINED = {
     'lock_basin': ('LOKBSN', 'area', None),
     # A gate is mapped on a node across the channel as often as along it.
     'gate': ('GATCON', 'point line', ('CATGAT', CATGAT)),
+    # Where a vessel reports to traffic control: a point, or a line across the fairway.
+    'calling-in_point': ('RDOCAL', 'point line', None),
 }
 OUTLINED_CLASSES = {objl for objl, _, _ in OUTLINED.values()}
 # What a boat passes under or through: no aid, so nothing gives way to another source's aid.
 STRUCTURES = ('bridge', 'cable_overhead', 'pipeline_overhead', 'lock_basin', 'gate')
-# Structures a boat calls on VHF to pass: OpenSeaMap tags their channel `vhf`.
-CALLED = {'BRIDGE', 'LOKBSN', 'GATCON'}
+# Structures a boat calls on VHF to pass, and where it reports to traffic
+# control: OpenSeaMap tags their channel `vhf` or the seamark's `channel`.
+CALLED = {'BRIDGE', 'LOKBSN', 'GATCON', 'RDOCAL'}
 # A marine VHF channel: a number, with A or B for one simplex half, or the UK's
 # marina channels M and M2, alone or glued to CH or VHF (CH18).
 CHANNEL = re.compile(r'(?<![A-Z0-9])(?:CH|VHF)?(\d{1,2}[AB]?|M2?)(?![A-Z0-9])')
@@ -587,8 +591,10 @@ def outlined_object(kind, tags):
         put(attrs, category[0], enum_list(keys.get('category'), category[1]))
     if objl in RESTRICTED_CLASSES:
         put(attrs, 'RESTRN', enum_list(keys.get('restriction'), RESTRN))
-    if objl == 'TSSLPT':
+    if objl in ('TSSLPT', 'RDOCAL'):
         put(attrs, 'ORIENT', number(keys.get('orientation')))
+    if objl == 'RDOCAL':
+        put(attrs, 'TRAFIC', enum(keys.get('traffic_flow'), TRAFIC))
     if objl in CALLED:
         put(attrs, 'COMCHA', channel_of(tags))
     for attribute, names in CLEARANCES.get(objl, ()):

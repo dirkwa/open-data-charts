@@ -218,7 +218,9 @@ mapped on a node at the crossing is charted as a point. Lock basins
 (`LOKBSN`) and gates (`GATCON`, with their clearances) come from the same
 tags. A bridge, lock basin or gate keeps the VHF channel to call it on
 (`COMCHA`, from `vhf` or the seamark's `channel`), as do OpenStreetMap's
-bridge outlines and lock gates charted without seamark tags. Shom's WFS has no bridges, overhead cables or locks, so French waters
+bridge outlines and lock gates charted without seamark tags. Calling-in
+points (`RDOCAL`), where a vessel reports to traffic control, come with
+their channel, direction (`ORIENT`) and traffic flow (`TRAFIC`). Shom's WFS has no bridges, overhead cables or locks, so French waters
 take these, and only these, from OpenStreetMap too, with the wind turbines
 Shom does not chart as landmarks. Dutch bridges,
 overhead cables and lock chambers come from Rijkswaterstaat's Fairway
