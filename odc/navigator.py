@@ -75,7 +75,12 @@ FIELDS = (
     'iucnCat',
     'summary',
     'sourceUrls',
+    'categoryId',
 )
+# Navigator's categories S-122 is for: marine protected areas, other effective area-based
+# conservation measures and locally managed marine areas. Fisheries, vessel and reporting
+# areas are not protected areas (ProtectedSeas' own S-122 encoding keeps them out too).
+S122_CATEGORIES = {1, 2, 12}
 
 
 def read(path, bounds):
@@ -161,8 +166,15 @@ def text(value):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+def category(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def sites(features):
-    """Every site component with its regulations, for odc.s122: the site's
+    """Every protected area component with its regulations, for odc.s122: the site's
     name, designation, managing authority, IUCN category, the level
     of each coded activity (raw), its summary and source links."""
     out = []
@@ -170,6 +182,9 @@ def sites(features):
     for f in features:
         p = f['properties']
         if not f.get('geometry') or not p.get('siteId'):
+            continue
+        # An extract without the field predates it and holds protected areas only in part.
+        if 'categoryId' in p and category(p['categoryId']) not in S122_CATEGORIES:
             continue
         props = {'siteId': str(p['siteId'])}
         for key in ('name', 'designation', 'authority', 'iucnCat', 'summary', 'season'):

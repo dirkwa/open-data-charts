@@ -88,6 +88,16 @@ def test_only_the_extracts_of_basins_reaching_the_bounds_are_read():
     ]
 
 
+def test_only_protected_areas_go_to_s122():
+    kept, oecm, fisheries, unknown = (site(name) for name in 'ABCD')
+    kept['properties']['categoryId'] = 1
+    oecm['properties']['categoryId'] = '2'
+    fisheries['properties']['categoryId'] = 3
+    unknown['properties']['categoryId'] = 'unknown'
+    found = navigator.sites([kept, oecm, fisheries, unknown])
+    assert [f['id'].split('.')[0] for f in found] == ['navigator-A', 'navigator-B']
+
+
 def test_every_site_goes_to_s122_with_its_regulations_parsed():
     feature = site('A', anchoring='restricted', fishing='allowed')
     feature['properties'].update(

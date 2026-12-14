@@ -24,17 +24,34 @@ def write_sites(path, features):
             fh.write('\x1e' + json.dumps(f) + '\n')
 
 
-def test_a_group_is_prohibited_only_when_every_coded_activity_in_it_is():
+def test_the_most_restrictive_level_of_a_group_wins():
     assert s122.restrictions({'anchoring': 'prohibited'}) == [1]
     assert s122.restrictions({'anchoring': 'restricted', 'entry': 'unknown'}) == [2]
-    assert s122.restrictions({'commercial_fishing': 'prohibited', 'recreational_fishing': 'allowed'}) == [4]
-    assert s122.restrictions({'bottom_trawling': 'prohibited', 'pelagic_trawling': 'prohibited'}) == [3, 5]
+    assert s122.restrictions({'commercial_fishing': 'prohibited', 'recreational_fishing': 'allowed'}) == [3]
+    assert s122.restrictions({'commercial_fishing': 'restricted', 'nets': 'prohibited'}) == [3]
     assert s122.restrictions({'stopping': 'restricted', 'landing': 'na'}) == []
-    assert s122.uncoded_restricted({'stopping': 'restricted', 'landing': 'na', 'dragging': 'prohibited'}) == [
-        'stopping'
-    ]
-    assert s122.restrictions({'speed': 'prohibited'}) == [7]
+
+
+def test_trawling_is_not_fishing():
+    assert s122.restrictions({'bottom_trawling': 'prohibited', 'pelagic_trawling': 'restricted'}) == [5]
+
+
+def test_speed_is_only_ever_restricted():
+    assert s122.restrictions({'speed': 'prohibited'}) == [27]
     assert s122.restrictions({'speed': 'restricted'}) == [27]
+
+
+def test_levels_s122_has_no_code_for_are_told_in_words():
+    raw = {
+        'stopping': 'restricted',
+        'landing': 'na',
+        'dragging': 'prohibited',
+        'speed': 'prohibited',
+        'mooring': 'prohibited',
+        'overflight_or_drones': 'restricted',
+    }
+    assert s122.uncoded(raw, 'prohibited') == ['speed', 'mooring']
+    assert s122.uncoded(raw, 'restricted') == ['stopping', 'overflight or drones']
 
 
 def test_sites_reaching_the_unit_are_written_whole_with_their_regulations(tmp_path):
