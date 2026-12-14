@@ -47,7 +47,7 @@
                                   obstructions as S-57 points (odc.vta_his), if asked for
   navigator.geojsonseq            ProtectedSeas Navigator's areas closed to anchoring, entry,
                                   transit or stopping as RESARE (CC BY 4.0, odc.navigator), if asked for
-  navigator-sites.geojsonseq      every Navigator site with its regulations, for S-122 (odc.s122)
+  navigator-sites.geojsonseq      every Navigator protected area with its regulations, for S-122 (odc.s122)
   osm.geojsonseq                  OSM features the chart uses, buildings only near the sea (ODbL)
   human-activities/<layer>.json   EMODnet Human Activities wind farms, platforms, cables, pipelines,
                                   military areas, munitions and UKHO wrecks (CC BY 4.0), if asked for
@@ -1152,8 +1152,9 @@ def fetch_restrictions(region, out):
 def fetch_navigator(region, out):
     """ProtectedSeas Navigator over the region's units, for regions listing
     protectedseas-navigator: its areas closing the water to anchoring, entry,
-    transit or stopping (navigator.geojsonseq), and every site with its
-    regulations for S-122 (navigator-sites.geojsonseq)."""
+    transit or stopping (navigator.geojsonseq), and every protected area
+    (categories 1, 2 and 12) with its regulations for S-122
+    (navigator-sites.geojsonseq)."""
     target = os.path.join(out, 'navigator.geojsonseq')
     sites_target = os.path.join(out, 'navigator-sites.geojsonseq')
     if 'protectedseas-navigator' not in region.get('sources', []):

@@ -44,14 +44,11 @@ DECIMALS = 6
 
 PROHIBITED = 'prohibited'
 RESTRICTED = 'restricted'
-CODED = {'allowed', PROHIBITED, RESTRICTED}
 FISHING = (
     'recreational_fishing',
     'commercial_fishing',
     'artisanal_fishing',
     'subsistence_fishing',
-    'bottom_trawling',
-    'pelagic_trawling',
     'hook_and_line',
     'trolling',
     'longlining',
@@ -73,9 +70,8 @@ FISHING = (
     'misc_gear',
 )
 # Navigator activities -> the S-122 `restriction` codes for prohibited and
-# restricted (None where S-122 has no code for it). A group counts as
-# prohibited only when every activity in it Navigator codes is prohibited,
-# as restricted when any is prohibited or restricted.
+# restricted (None where S-122 has no code for it), as ProtectedSeas' own
+# encoding maps them. The most restrictive level of a group wins.
 RESTRICTIONS = (
     (('anchoring',), 1, 2),
     (FISHING, 3, 4),
@@ -92,8 +88,9 @@ RESTRICTIONS = (
     (('stopping',), 25, None),
     (('landing',), 26, None),
 )
-# Navigator codes speed `prohibited` as no transit at all (as odc.navigator).
-SPEED_PROHIBITED = 7
+# Activities S-122 has no restriction for at all: told in words.
+UNCODED = ('mooring', 'aquaculture', 'overflight_or_drones')
+# S-122 has no "speed prohibited": a speed Navigator prohibits is a restricted speed, with words.
 SPEED_RESTRICTED = 27
 IUCN = {'Ia': 1, 'Ib': 2, 'II': 3, 'III': 4, 'IV': 5, 'V': 6, 'VI': 7}
 ABSTRACT = 1
@@ -147,30 +144,33 @@ def restrictions(raw):
     """The S-122 restriction codes Navigator's activity levels amount to."""
     codes = set()
     for activities, prohibited, restricted in RESTRICTIONS:
-        levels = [raw.get(a) for a in activities if raw.get(a) in CODED]
-        if not any(level in (PROHIBITED, RESTRICTED) for level in levels):
-            continue
-        if all(level == PROHIBITED for level in levels):
+        levels = {raw.get(a) for a in activities}
+        if PROHIBITED in levels:
             codes.add(prohibited)
-        elif restricted is not None:
+        elif RESTRICTED in levels and restricted is not None:
             codes.add(restricted)
-    speed = raw.get('speed')
-    if speed == PROHIBITED:
-        codes.add(SPEED_PROHIBITED)
-    elif speed == RESTRICTED:
+    if raw.get('speed') in (PROHIBITED, RESTRICTED):
         codes.add(SPEED_RESTRICTED)
     return sorted(codes)
 
 
-def uncoded_restricted(raw):
-    """Activities Navigator calls restricted that S-122 has a code only for prohibiting, as words."""
-    return [
-        activity.replace('_', ' ')
+def words(activity):
+    return activity.replace('_or_', ' or ').replace('_', ' ')
+
+
+def uncoded(raw, level):
+    """Activities at a level S-122 has no code for, as words."""
+    out = [
+        words(activity)
         for activities, _, restricted in RESTRICTIONS
-        if restricted is None
+        if restricted is None and level == RESTRICTED
         for activity in activities
         if raw.get(activity) == RESTRICTED
     ]
+    if level == PROHIBITED and raw.get('speed') == PROHIBITED:
+        out.append('speed')
+    out += [words(activity) for activity in UNCODED if raw.get(activity) == level]
+    return out
 
 
 def reaching(path, unit):
@@ -260,9 +260,10 @@ def protected_area(feature, part, rings):
         parts.append(text_content(None, summary))
     parts += [text_content(None, None, url) for url in p.get('sourceUrls', [])]
     raw = p.get('raw') or {}
-    uncoded = uncoded_restricted(raw)
-    if uncoded:
-        parts.append(text_content('Restricted activities', ', '.join(uncoded).capitalize() + '.'))
+    for headline, level in (('Prohibited activities', PROHIBITED), ('Restricted activities', RESTRICTED)):
+        listed = uncoded(raw, level)
+        if listed:
+            parts.append(text_content(headline, ', '.join(listed).capitalize() + '.'))
     if p.get('authority'):
         parts.append(text_content('Managing authority', p['authority']))
     iucn = IUCN.get(p.get('iucnCat', ''))

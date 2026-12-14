@@ -311,7 +311,10 @@ the rest of the unit, they are not for navigation.
 ## S-122 marine protected areas
 
 A unit of a region listing `protectedseas-navigator` carries `s122` where
-a ProtectedSeas Navigator site reaches it: one IHO S-122 2.0 dataset (GML,
+a ProtectedSeas Navigator protected area reaches it (Navigator's marine
+protected areas, other effective area-based conservation measures and locally
+managed marine areas; its fisheries, vessel and reporting areas are not
+protected areas): one IHO S-122 2.0 dataset (GML,
 S-100 Part 10b with the S-100 GML 5.0 profile, EPSG:4326 latitude first) in a
 zip, listed in `datasets`.
 Each site is a `MarineProtectedArea`, written whole (not cut to the unit),
@@ -320,10 +323,12 @@ so a site reaching several units is in each of their datasets with the same
 `designation`, Navigator's summary and season as text, its source links, its
 IUCN category (`categoryOfMarineProtectedArea`), the activities Navigator
 lists as prohibited or restricted (`restriction`, the S-122 codes, each with
-its label) and its managing authority as text (S-122's `Authority` needs the
+its label, mapped as ProtectedSeas' own S-122 encoding maps them: the most
+restrictive level of a group wins; levels S-122 has no code for are listed
+as text) and its managing authority as text (S-122's `Authority` needs the
 kind of authority, which Navigator does not give). The areas closing the water to
 anchoring, entry, transit or stopping are in the unit's S-101 cells as well,
-as restricted areas; S-122 adds every other site and the regulations. Put
+as restricted areas; S-122 adds the other protected areas and the regulations. Put
 the dataset in an exchange set under its `dataset` name, with its display
 scales (from the overview cells' smallest to the detail cells' largest). The zip shares the
 unit's `version` and is replaced with it. Like the rest of the unit, it is
