@@ -1152,8 +1152,9 @@ def fetch_restrictions(region, out):
 def fetch_navigator(region, out):
     """ProtectedSeas Navigator over the region's units, for regions listing
     protectedseas-navigator: its areas closing the water to anchoring, entry,
-    transit or stopping (navigator.geojsonseq), and every site with its
-    regulations for S-122 (navigator-sites.geojsonseq)."""
+    transit or stopping (navigator.geojsonseq), and every protected area
+    (categories 1, 2 and 12) with its regulations for S-122
+    (navigator-sites.geojsonseq)."""
     target = os.path.join(out, 'navigator.geojsonseq')
     sites_target = os.path.join(out, 'navigator-sites.geojsonseq')
     if 'protectedseas-navigator' not in region.get('sources', []):
