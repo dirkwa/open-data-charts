@@ -778,6 +778,11 @@ def test_osm_bridges_and_lock_gates_keep_their_vhf_channel():
     bridge = ({'man_made': 'bridge', 'vhf': '22'}, ogr.CreateGeometryFromJson(json.dumps(square(5.048, 52.01, 0.004))))
     [(_, attrs, _)] = osm_bridges([bridge], water, [], box)
     assert attrs['COMCHA'] == '22'
+    # Where the region charts no seamarks, a seamark bridge keeps the seamark's channel.
+    tags = {'man_made': 'bridge', 'seamark:type': 'bridge', 'seamark:bridge:channel': 'Ch18'}
+    tagged = (tags, ogr.CreateGeometryFromJson(json.dumps(square(5.048, 52.01, 0.004))))
+    [(_, attrs, _)] = osm_bridges([tagged], water, [], box, with_seamarks=False)
+    assert attrs['COMCHA'] == '18'
 
 
 def test_osm_water_structures_give_way_only_to_the_same_structure_charted_at_every_zoom():

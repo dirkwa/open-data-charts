@@ -519,6 +519,10 @@ def test_vhf_channels_are_read_from_how_they_are_written():
     assert seamarks.channels('M, 80') == 'M,80'
     assert seamarks.channels('M2') == 'M2'
     assert seamarks.channels('18 18') == '18'
+    assert seamarks.channels('Ch18/22') == '18,22'
+    assert seamarks.channels('VHF18') == '18'
+    assert seamarks.channels('CH 9') == '9'
+    assert seamarks.channels('18X, 123, A1') is None
     assert seamarks.channels('none') is None
     assert seamarks.channels(None) is None
 

@@ -1505,7 +1505,7 @@ def osm_bridges(osm_items, water, charted, bbox_geom, with_seamarks=True):
         attrs = {'INFORM': OSM_SRC, '_minzoom': STRUCTURE_MINZOOM}
         if t.get('name'):
             attrs['OBJNAM'] = t['name']
-        seamarks.put(attrs, 'COMCHA', seamarks.channels(t.get('vhf')))
+        seamarks.put(attrs, 'COMCHA', seamarks.channel_of(t))
         out.append((geom, attrs, None))
     return out
 
@@ -1590,7 +1590,7 @@ def osm_water_structures(osm_items, water, layers, bbox_geom, with_seamarks=True
         if t.get('name'):
             attrs['OBJNAM'] = t['name']
         if objl in seamarks.CALLED:
-            seamarks.put(attrs, 'COMCHA', seamarks.channels(t.get('vhf')))
+            seamarks.put(attrs, 'COMCHA', seamarks.channel_of(t))
         out.setdefault(objl, []).append((geom, attrs, None))
     return out
 

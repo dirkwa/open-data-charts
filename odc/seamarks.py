@@ -420,8 +420,8 @@ STRUCTURES = ('bridge', 'cable_overhead', 'pipeline_overhead', 'lock_basin', 'ga
 # Structures a boat calls on VHF to pass: OpenSeaMap tags their channel `vhf`.
 CALLED = {'BRIDGE', 'LOKBSN', 'GATCON'}
 # A marine VHF channel: a number, with A or B for one simplex half, or the UK's
-# marina channels M and M2.
-CHANNEL = re.compile(r'\b(?:\d{1,2}[AB]?|M2?)\b')
+# marina channels M and M2, alone or glued to CH or VHF (CH18).
+CHANNEL = re.compile(r'(?<![A-Z0-9])(?:CH|VHF)?(\d{1,2}[AB]?|M2?)(?![A-Z0-9])')
 DIMENSION = {'point': 0, 'line': 1, 'area': 2}
 MULTI = {0: ogr.wkbMultiPoint, 1: ogr.wkbMultiLineString, 2: ogr.wkbMultiPolygon}
 COLLECTIONS = {ogr.wkbGeometryCollection, *MULTI.values()}
@@ -541,6 +541,12 @@ def channels(value):
     return ','.join(found) or None
 
 
+def channel_of(tags):
+    """COMCHA of an OSM object: its `vhf`, else its seamark's `channel`."""
+    kind = tags.get('seamark:type')
+    return channels(tags.get('vhf') or (tags.get(f'seamark:{kind}:channel') if kind else None))
+
+
 def common(attrs, keys):
     put(attrs, 'COLOUR', enum_list(keys.get('colour'), COLOUR))
     put(attrs, 'COLPAT', enum_list(keys.get('colour_pattern'), COLPAT))
@@ -584,7 +590,7 @@ def outlined_object(kind, tags):
     if objl == 'TSSLPT':
         put(attrs, 'ORIENT', number(keys.get('orientation')))
     if objl in CALLED:
-        put(attrs, 'COMCHA', channels(tags.get('vhf') or keys.get('channel')))
+        put(attrs, 'COMCHA', channel_of(tags))
     for attribute, names in CLEARANCES.get(objl, ()):
         put(attrs, attribute, next((metres(keys[k]) for k in names if keys.get(k)), None))
     return objl, attrs
