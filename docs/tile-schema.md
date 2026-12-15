@@ -51,6 +51,7 @@ classes with their standard attributes.
 | `BUISGL` | polygon | building near the sea | |
 | `SLCONS`, `PONTON` | line, polygon | piers, breakwaters, pontoons | `CATSLC` |
 | `BRIDGE` | line, polygon | a bridge: a line across the way under it with its clearance, or OpenStreetMap's outline where it crosses water | `VERCLR`, `VERCCL`, `VERCOP`, `CATBRG`, `COMCHA` |
+| `RDOCAL` | point, line | a calling-in point, where a vessel reports to traffic control | `COMCHA`, `ORIENT`, `TRAFIC`, `OBJNAM` |
 | `LNDRGN`, `SEAARE` | point | place names | `OBJNAM` |
 
 Buoys, beacons, lights, anchorages, traffic separation schemes,
@@ -96,11 +97,16 @@ remarks in `INFORM`.
   no `VERDAT`: the FTIA gives the sea's clearances from mean water and the
   lakes' from high water.
 - **The VHF channel to call** a bridge, lock basin (`LOKBSN`) or gate
-  (`GATCON`) on is in `COMCHA`, a comma-separated list such as `18,22`
+  (`GATCON`) on, and of a calling-in point (`RDOCAL`), is in `COMCHA`, a comma-separated list such as `18,22`
   (a channel number, with `A` or `B` for a simplex half, or the UK's
   marina channels `M` and `M2`). In the S-101 cells, whose bridges, lock
   basins and gates have no channel of their own, it is on the
   `ContactDetails` they link to.
+- **A calling-in point's direction** is in `ORIENT` (degrees) and
+  `TRAFIC` (1 inbound, 2 outbound, 3 one-way, 4 two-way), each only where
+  the source gives it; none is guessed. An S-101 `RadioCallingInPoint`
+  without them is drawn with the generic calling-in symbol, as the IHO
+  portrayal does for one whose direction is not known.
 - **`SOUNDG` depth is in `DEPTH`**, one feature per sounding (GDAL's
   `SPLIT_MULTIPOINT` with `ADD_SOUNDG_DEPTH`), in metres with one decimal.
   `INFORM` says where it comes from; a depth read from a model says so

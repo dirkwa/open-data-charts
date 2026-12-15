@@ -580,6 +580,10 @@ class Mapper:
                 continue
             if acronym in FOLDED:
                 parent, sub = FOLDED[acronym]
+                # A calling-in point binds the orientation itself, not the complex one.
+                if parent not in binds and sub in binds:
+                    out.extend(self._generic(code, binds, acronym, value))
+                    continue
                 # A sectored light's rhythm goes into each sector's characteristics instead.
                 if parent in binds and not (code == 'LightSectored' and parent == 'rhythmOfLight'):
                     folded.setdefault(parent, {})[sub] = value
