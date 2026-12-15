@@ -902,6 +902,26 @@ def test_classes_of_the_same_depth_burn_in_a_fixed_order():
         assert sorted(keys, key=s101_overview.class_order) == expected
 
 
+def test_an_overview_shape_stays_valid_when_simplifying_makes_its_rings_cross():
+    from osgeo import ogr
+
+    crossed = ogr.CreateGeometryFromWkt('POLYGON ((0 0, 0.01 0.01, 0.01 0, 0 0.01, 0 0))')
+    assert not crossed.SimplifyPreserveTopology(s101.OVERVIEW_TOLERANCE).IsValid()
+    geom = s101.overview_geometry(crossed)
+    assert geom.IsValid()
+    assert geom.GetDimension() == 2
+    assert s101.cut(geom, s101.box_polygon(-1, -1, 1, 1)) is not None
+
+
+def test_contours_skip_the_empty_lines_two_boundaries_can_meet_in():
+    from osgeo import ogr
+
+    a = ogr.CreateGeometryFromWkt('LINESTRING (0 0, 1 0)')
+    b = ogr.CreateGeometryFromWkt('LINESTRING (1 0, 2 0)')
+    merged = s101_overview.merge_lines([a, ogr.Geometry(ogr.wkbLineString), b])
+    assert [line.GetPointCount() for line in merged] == [3]
+
+
 def test_a_channel_goes_on_the_feature_or_on_the_contact_details_it_links_to(tmp_path):
     fc = catalogue(tmp_path)
     unit = Unit.parse('z9-492-288')

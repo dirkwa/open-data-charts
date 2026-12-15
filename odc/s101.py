@@ -33,7 +33,7 @@ from datetime import date
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import build_unit, s101_overview
+from odc import build_unit, s101_overview, seamarks
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, mercator_pixel, tile_lat, tile_lon
 from odc.shom import USER_AGENT
 
@@ -1537,6 +1537,15 @@ def shown_in_overview(minzoom):
     return minzoom is None or minzoom <= OVERVIEW_MAX_ZOOM
 
 
+def overview_geometry(geom):
+    """geom simplified for the overview cell, still valid: simplifying can
+    make a ring cross another, which GEOS then refuses to cut."""
+    simple = geom.SimplifyPreserveTopology(OVERVIEW_TOLERANCE)
+    if simple.IsValid():
+        return simple
+    return seamarks.parts_of_dimension(simple.MakeValid(), geom.GetDimension()) or geom
+
+
 def overview(content, unit):
     """The unit's content for its overview cell: what the tiles show up to
     OVERVIEW_MAX_ZOOM, with generalised areas and contours."""
@@ -1545,7 +1554,7 @@ def overview(content, unit):
     box = box_polygon(*unit.bounds)
 
     def simplified(shape):
-        geom = cut(shape.geom.SimplifyPreserveTopology(OVERVIEW_TOLERANCE), box)
+        geom = cut(overview_geometry(shape.geom), box)
         return geom and Shape(
             shape.layer,
             shape.code,

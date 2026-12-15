@@ -288,6 +288,8 @@ def metres(line):
 def merge_lines(lines):
     """Lines joined end to end where exactly two of them meet."""
     pieces = [[line.GetPoint_2D(i) for i in range(line.GetPointCount())] for line in lines]
+    # The intersection of two boundaries can hold empty lines.
+    pieces = [coords for coords in pieces if len(coords) >= 2]
     ends = {}
     for i, coords in enumerate(pieces):
         for end in (coords[0], coords[-1]):
