@@ -965,3 +965,21 @@ def test_an_orientation_goes_where_the_feature_type_binds_it(tmp_path):
     assert [(a.code, a.value) for a in calling if a.code == 'orientationValue'] == [('orientationValue', '135')]
     [line] = mapper.attributes('NavigationLine', {'ORIENT': '42.5'})
     assert line.code == 'orientation' and [(c.code, c.value) for c in line.subs] == [('orientationValue', '42.5')]
+
+
+def test_the_overview_keeps_an_area_its_simplification_leaves_invalid(tmp_path):
+    from osgeo import ogr
+
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    dx, dy = (e - w) / 4, (n - s) / 4
+    # Simplified, a ring that crosses itself still does, which GEOS refuses to cut.
+    bowtie = ogr.CreateGeometryFromWkt(
+        f'POLYGON(({w + dx!r} {s + dy!r},{e - dx!r} {n - dy!r},{e - dx!r} {s + dy!r},'
+        f'{w + dx!r} {n - dy!r},{w + dx!r} {s + dy!r}))'
+    )
+    content = s101.Content(s101.Mapper(catalogue(tmp_path)))
+    content.shapes.append(s101.Shape('RESARE', 'RestrictedArea', [], bowtie, 'surface', None, None))
+    out = s101.overview(content, unit)
+    assert [shape.layer for shape in out.shapes] == ['RESARE']
+    assert out.shapes[0].geom.IsValid()
