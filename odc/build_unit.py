@@ -2386,6 +2386,9 @@ def main():
         for objl in ('WRECKS', 'OFSPLF'):
             if objl in marks:
                 marks[objl] = human_activities.not_charted_wrecks(marks[objl], layers.get(objl, ()))
+        # So is a calling-in point Rijkswaterstaat charts within SAME_WRECK_M.
+        if 'RDOCAL' in marks:
+            marks['RDOCAL'] = human_activities.not_charted_wrecks(marks['RDOCAL'], layers.get('RDOCAL', ()))
         window = human_activities.give_way_window(args.bbox)
         # The OSM marks EMODnet gives way to are the ones charted, read wider.
         near = seamarks.seamark_layers(

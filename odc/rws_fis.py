@@ -1,6 +1,7 @@
 """Rijkswaterstaat's Fairway Information Services (FIS, CC0) as S-57 objects:
 the openings of Dutch bridges with their clearances, overhead cables and
-pipes, and lock chambers.
+pipes, lock chambers, and the calling-in points (meldpunten) where a
+vessel reports on VHF before a bridge, lock or harbour.
 
 FIS states a clearance above the design high water of the waterway
 (maatgevend hoogwater, its `mhwreferencelevel`: a river's, a canal's level
@@ -14,7 +15,7 @@ an OpenSeaMap bridge or cable within SAME_OUTLINE_DEG gives way to. One with
 no route through it is charted as a point.
 """
 
-from odc import ftia, shom
+from odc import ftia, seamarks, shom
 
 WFS = 'https://geo.rijkswaterstaat.nl/services/ogc/gdr/fis_vnds/ows'
 LAYERS = {
@@ -23,6 +24,7 @@ LAYERS = {
     'pipes': 'fis_vnds:bovengrondse_pijp',
     'chambers': 'fis_vnds:sluiskolk_v',
     'routes': 'fis_vnds:route',
+    'calling_in_points': 'fis_vnds:meldpunt',
 }
 # FIS opening types (`type`) as S-57 CATBRG; an opening of a storm barrier
 # or weir (OKW) is no bridge and is left out.
@@ -43,6 +45,7 @@ CATBRG = {
 }
 FIXED = 1
 POWER_LINES = {'POWER_LINE': 1}
+TRAFIC = {'INBOUND': 1, 'OUTBOUND': 2, 'TWO_WAY': 4}
 # An opening is drawn this far either side of the route, at least, and no
 # further than half its stated width: a narrow canal bridge stays narrow.
 MIN_HALF_SPAN_M = 5.0
@@ -160,6 +163,28 @@ def chamber_objects(chambers):
     return out
 
 
+def calling_in_objects(points):
+    out = []
+    for f in points:
+        p = f.get('properties') or {}
+        g = f.get('geometry')
+        if not g or g.get('type') != 'Point':
+            continue
+        attrs = {}
+        name = name_of(p)
+        if name:
+            attrs['OBJNAM'] = name
+        seamarks.put(attrs, 'COMCHA', seamarks.channels(p.get('vhfchannels')))
+        seamarks.put(attrs, 'TRAFIC', TRAFIC.get(p.get('radiotraffic')))
+        # FIS gives 0 for a point without a direction, so north is never stated.
+        orient = ftia.positive(p.get('radioorientation'))
+        if orient is not None:
+            attrs['ORIENT'] = ftia.tidy(orient)
+        attrs['INFORM'] = SOURCE
+        out.append(ftia.feature('RDOCAL', f'fis-calling-in.{p.get("id")}', ftia.flat_geometry(g), attrs))
+    return out
+
+
 def objects(layers):
     """(class, feature) of every FIS object, in id order within each kind."""
     routes = sorted(
@@ -179,6 +204,7 @@ def objects(layers):
         + overhead_objects(by_id('cables'), 'CBLOHD', 'cable', routes)
         + overhead_objects(by_id('pipes'), 'PIPOHD', 'pipe', routes)
         + chamber_objects(by_id('chambers'))
+        + calling_in_objects(by_id('calling_in_points'))
     )
 
 

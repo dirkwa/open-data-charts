@@ -92,9 +92,10 @@ the index and the docs say so.
 - `odc/rws_fis.py`: Rijkswaterstaat's Fairway Information Services (FIS,
   CC0) for regions listing `rws-fis`: each bridge opening with its
   clearances above design high water, drawn across the FIS route through
-  it (or a point where no route passes), overhead cables and pipes, and
-  lock chambers; OpenSeaMap's give way to the lines and chambers, not to
-  the points (`fis.geojsonseq`).
+  it (or a point where no route passes), overhead cables and pipes, lock
+  chambers, and calling-in points (`RDOCAL`) with their VHF channels;
+  OpenSeaMap's give way to the lines and chambers and to a calling-in
+  point within 150 m, not to the other points (`fis.geojsonseq`).
 - `odc/canada_aquaculture.py`: the marine aquaculture leases of Nova
   Scotia, New Brunswick and British Columbia (each under its province's Open
   Government Licence), for regions listing `canada-aquaculture`: granted
