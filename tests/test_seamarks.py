@@ -747,8 +747,10 @@ def test_only_a_chart_harbour_shown_at_every_zoom_stands_for_an_osm_one_but_each
 
 def test_a_chart_harbour_stands_for_an_osm_one_only_where_no_larger_scale_takes_over(tmp_path):
     classes, attributes = build_unit.load_s57_tables()
-    harbour = build_unit.bbox_polygon(0.4, 0.4, 0.6, 0.6)
-    finer = build_unit.bbox_polygon(0.5, 0.0, 1.0, 1.0)
+    # About 2.2 km long, too large to be named; its part shown at every zoom
+    # is about 560 m square, small enough on its own.
+    harbour = build_unit.bbox_polygon(0.4, 0.5, 0.42, 0.505)
+    finer = build_unit.bbox_polygon(0.405, 0.0, 1.0, 1.0)
 
     def save(band, objl, ident, geom, **props):
         feature = {'type': 'Feature', 'id': ident, 'properties': props, 'geometry': json.loads(geom.ExportToJson())}
@@ -766,18 +768,19 @@ def test_a_chart_harbour_stands_for_an_osm_one_only_where_no_larger_scale_takes_
         whole=True,
         every_zoom=True,
     )
-    # From z13 the approach chart takes over the eastern half, where the
-    # basin is not drawn, so only its western half stands for an OSM harbour.
+    # From z13 the approach chart takes over all but the western end, where
+    # the basin is not drawn, so only that end stands for an OSM harbour.
     [(whole, _, _, shown)] = charted['HRBFAC']
     assert whole.GetArea() == pytest.approx(harbour.GetArea())
-    assert shown.GetArea() == pytest.approx(harbour.GetArea() / 2)
-    assert shown.Within(build_unit.bbox_polygon(0.4, 0.4, 0.5, 0.6).Buffer(1e-9))
+    assert shown.GetArea() == pytest.approx(harbour.GetArea() / 4)
+    assert shown.Within(build_unit.bbox_polygon(0.4, 0.5, 0.405, 0.505).Buffer(1e-9))
+    assert seamarks.span_m(shown) < seamarks.LARGEST_JUDGED_FACILITY_M <= seamarks.span_m(whole)
     facilities = seamarks.ChartedFacilities(charted)
-    assert facilities.is_charted('HRBFAC', node(0.45, 0.5))
-    assert not facilities.is_charted('HRBFAC', node(0.55, 0.5))
-    # Naming judges the whole basin, far too large for every unit to read: unnamed.
+    assert facilities.is_charted('HRBFAC', node(0.402, 0.502))
+    assert not facilities.is_charted('HRBFAC', node(0.415, 0.502))
+    # Naming judges the whole basin, too large for every unit to read: unnamed.
     layers = {'HRBFAC': [(harbour.Clone(), {}, 'basin')]}
-    facilities.name(layers, [({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.45, 0.5))])
+    facilities.name(layers, [({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.402, 0.502))])
     assert 'OBJNAM' not in layers['HRBFAC'][0][1]
 
 
