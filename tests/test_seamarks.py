@@ -736,6 +736,34 @@ def test_only_a_chart_harbour_shown_at_every_zoom_stands_for_an_osm_one(tmp_path
     assert [ident for _, _, ident in charted['HRBFAC']] == ['small-scale']
 
 
+def test_a_chart_harbour_stands_for_an_osm_one_only_where_no_larger_scale_takes_over(tmp_path):
+    classes, attributes = build_unit.load_s57_tables()
+    harbour = build_unit.bbox_polygon(0.4, 0.4, 0.6, 0.6)
+    finer = build_unit.bbox_polygon(0.5, 0.0, 1.0, 1.0)
+
+    def save(band, objl, ident, geom, **props):
+        feature = {'type': 'Feature', 'id': ident, 'properties': props, 'geometry': json.loads(geom.ExportToJson())}
+        (tmp_path / f'{band}__{objl}__{ident}.json').write_text(json.dumps({'features': [feature]}))
+
+    save(1, 'HRBFAC', 'basin', harbour)
+    save(3, 'M_COVR', 'approach', finer, catcov=1)
+    charted = build_unit.charted_near(
+        str(tmp_path / 'wfs'),
+        attributes,
+        classes,
+        (0.0, 0.0, 1.0, 1.0),
+        str(tmp_path),
+        seamarks.FACILITY_CLASSES,
+        whole=True,
+        every_zoom=True,
+    )
+    # From z13 the approach chart takes over the eastern half, where the
+    # basin is not drawn, so only its western half stands for an OSM harbour.
+    [(geom, _, _)] = charted['HRBFAC']
+    assert geom.GetArea() == pytest.approx(harbour.GetArea() / 2)
+    assert geom.Within(build_unit.bbox_polygon(0.4, 0.4, 0.5, 0.6).Buffer(1e-9))
+
+
 def test_a_metre_matched_fits_the_window_read_in_degrees():
     # A charted harbour SAME_FACILITY_M due north of an OSM one lies inside the
     # aid window the OSM one is read in, on the same scale.

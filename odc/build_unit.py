@@ -1423,8 +1423,21 @@ def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only, whole=Fals
                 continue
             if objl in only:
                 features = chart.read_features(path) if whole else chart.read_features(path, window)
-                found.setdefault(objl, []).extend(f for f in features if f[0].Intersects(window))
+                features = (f for f in features if f[0].Intersects(window))
+                if every_zoom:
+                    features = shown_at_every_zoom(chart_dir, band, features)
+                found.setdefault(objl, []).extend(features)
     return found
+
+
+def shown_at_every_zoom(chart_dir, band, features):
+    """Each chart object cut to its part no larger-scale chart takes over,
+    from the coverage around the object itself, so every unit cuts it alike."""
+    for geom, props, lnam in features:
+        areas = chart.coverage(chart_dir, bbox_polygon(*chart.geometry_bounds(geom)))
+        for part, maxzoom in chart.zoom_parts(geom, band, areas):
+            if maxzoom is None and not part.IsEmpty():
+                yield part, props, lnam
 
 
 def shom_aids_near(wfs_dir, attributes, classes, bbox, chart_dir=None):
