@@ -243,7 +243,7 @@ def add_aca(digests, paths, label='aca', by_geometry=False):
                     seen.add(line)
                     feature = json.loads(line)
                     reach = (
-                        ogr.CreateGeometryFromJson(json.dumps(feature['geometry']))
+                        build_unit.seabed_patch(feature['geometry'])
                         if by_geometry
                         else shom.bbox_of(feature['geometry'])
                     )

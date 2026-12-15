@@ -1786,6 +1786,12 @@ def seagrass_areas(path, bbox, land_index):
     return [(part, attrs, None) for part in polygon_parts(minus(merged, land_index)) if part.GetArea() >= MIN_AREA_DEG2]
 
 
+def seabed_patch(geometry):
+    """A benthic patch as the builder charts it, whole: also its reach for unit versions."""
+    patch = ogr.CreateGeometryFromJson(json.dumps(geometry))
+    return patch.SimplifyPreserveTopology(REEF_SIMPLIFY_DEG).MakeValid()
+
+
 def seabed_areas(directory, bbox_geom, land_index):
     """The Allen Coral Atlas bottom types inside the box, unioned per type and
     cut off the land: {S-57 class: items}. Each patch is simplified whole
@@ -1794,8 +1800,7 @@ def seabed_areas(directory, bbox_geom, land_index):
     minx, maxx, miny, maxy = bbox_geom.GetEnvelope()
     parts = {}
     for name, geometry in seabed.read(directory, minx, miny, maxx, maxy):
-        patch = ogr.CreateGeometryFromJson(json.dumps(geometry))
-        geom = clip_to(patch.SimplifyPreserveTopology(REEF_SIMPLIFY_DEG).MakeValid(), bbox_geom)
+        geom = clip_to(seabed_patch(geometry), bbox_geom)
         if geom is not None:
             parts.setdefault(name, []).append(geom)
     layers = {}
