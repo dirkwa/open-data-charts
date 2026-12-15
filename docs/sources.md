@@ -220,9 +220,19 @@ tags. A bridge, lock basin or gate keeps the VHF channel to call it on
 (`COMCHA`, from `vhf` or the seamark's `channel`), as do OpenStreetMap's
 bridge outlines and lock gates charted without seamark tags. Calling-in
 points (`RDOCAL`), where a vessel reports to traffic control, come with
-their channel, direction (`ORIENT`) and traffic flow (`TRAFIC`). Shom's WFS has no bridges, overhead cables or locks, so French waters
-take these, and only these, from OpenStreetMap too, with the wind turbines
-Shom does not chart as landmarks. Dutch bridges,
+their channel, direction (`ORIENT`) and traffic flow (`TRAFIC`). Harbours
+(`HRBFAC`, with their category and VHF channel; a marina mapped as
+`leisure=marina` alone counts as one) and small craft facilities
+(`SMCFAC`) come from the same tags; one gives way to a charted harbour or
+facility within 300 m of it or meeting its outline (the OSM object whole,
+the charted ones read a mile past the unit, so every unit decides alike;
+an OSM one about 1.5 km across or more is always kept, as no unit could
+see all the charted ones near it), and the nearest such OSM one names the
+charted one where it has no name or channel (found by its id; one without
+an id, or about 1.5 km across or more, is left unnamed). Shom's WFS has no bridges, overhead cables or locks, so French waters
+take these from OpenStreetMap too, with the wind turbines
+Shom does not chart as landmarks and the harbours and small craft
+facilities, which give way to Shom's. Dutch bridges,
 overhead cables and lock chambers come from Rijkswaterstaat's Fairway
 Information Services (FIS, CC0): each opening of a bridge with its
 clearance above the waterway's design high water (closed and open for a

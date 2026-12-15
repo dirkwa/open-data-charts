@@ -1404,17 +1404,22 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
     return by_class
 
 
-def shom_aids_near(wfs_dir, attributes, classes, bbox, chart_dir=None):
-    """The Shom aids, and a chart's (the FTIA's), an OSM aid in bbox may give
-    way to, a mile past its edge included."""
+def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only):
+    """The Shom objects of the classes in only, and a chart's (the FTIA's),
+    a mile past bbox's edge included."""
     window = bbox_polygon(*seamarks.aid_window(bbox))
-    aids = wfs_features(wfs_dir, attributes, classes, None, window, seamarks.AID_CLASSES)
+    found = wfs_features(wfs_dir, attributes, classes, None, window, only)
     if chart_dir:
         for path in chart.chart_files(chart_dir, chart.geometry_bounds(window)):
             _, objl, _ = chart.parse_file_name(path)
-            if objl in seamarks.AID_CLASSES:
-                aids.setdefault(objl, []).extend(chart.read_features(path, window))
-    return seamarks.shom_aids(aids)
+            if objl in only:
+                found.setdefault(objl, []).extend(chart.read_features(path, window))
+    return found
+
+
+def shom_aids_near(wfs_dir, attributes, classes, bbox, chart_dir=None):
+    """The Shom aids, and a chart's, an OSM aid in bbox may give way to."""
+    return seamarks.shom_aids(charted_near(wfs_dir, attributes, classes, bbox, chart_dir, seamarks.AID_CLASSES))
 
 
 # ------------------------------------------------------------------ output
@@ -2373,6 +2378,10 @@ def main():
         def off_land(geom):
             return minus(geom, land_parts())
 
+        # An OSM harbour or small craft facility Shom or a chart has is that one.
+        facilities = seamarks.ChartedFacilities(
+            charted_near(args.wfs, attributes, classes, args.bbox, args.chart, seamarks.FACILITY_CLASSES)
+        )
         marks = seamarks.seamark_layers(
             osm.read_features(args.seamarks, args.bbox),
             bbox_geom,
@@ -2381,7 +2390,9 @@ def main():
             elsewhere,
             on_land,
             off_land=off_land,
+            facilities=facilities,
         )
+        facilities.name(layers, osm.read_features(args.seamarks, seamarks.aid_window(args.bbox)))
         # A wreck or platform another source charts within SAME_WRECK_M is that one.
         for objl in ('WRECKS', 'OFSPLF'):
             if objl in marks:

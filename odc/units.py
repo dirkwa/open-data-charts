@@ -197,9 +197,13 @@ def geometry_reach(feature, bbox):
     return ogr.CreateGeometryFromJson(json.dumps(feature['geometry']))
 
 
+# Structures, harbours and small craft facilities give way to no aid.
+NO_AIDS = set(seamarks.STRUCTURES + seamarks.FACILITIES)
+
+
 def has_aids(seamarks_path):
     """Whether the OSM seamarks hold an aid that gives way to another
-    source's, anything but structures and untagged hazards."""
+    source's, anything but structures, harbours and untagged hazards."""
     if not os.path.exists(seamarks_path):
         return False
     with open(seamarks_path, encoding='utf-8') as fh:
@@ -207,20 +211,53 @@ def has_aids(seamarks_path):
             # The export keeps the tagged nodes of a structure's way too (a pylon): no seamark, no aid.
             tags = seamarks.as_seamark(json.loads(line.lstrip('\x1e')).get('properties') or {})
             # An untagged farm, wreck or platform is outlined or a danger: no aid either.
-            if tags is not None and tags['seamark:type'] not in seamarks.STRUCTURES and seamarks.AT_SEA not in tags:
+            if tags is not None and tags['seamark:type'] not in NO_AIDS and seamarks.AT_SEA not in tags:
                 return True
     return False
 
 
+def has_facilities(seamarks_path):
+    """Whether the OSM seamarks hold a harbour or small craft facility,
+    which another source's a mile past the build box may stand for."""
+    if not os.path.exists(seamarks_path):
+        return False
+    with open(seamarks_path, encoding='utf-8') as fh:
+        for line in fh:
+            tags = seamarks.as_seamark(json.loads(line.lstrip('\x1e')).get('properties') or {})
+            if tags is not None and tags['seamark:type'] in seamarks.FACILITIES:
+                return True
+    return False
+
+
+def facility_window(_, bbox):
+    return seamarks.aid_window(bbox)
+
+
+def wider(objl, with_seamarks, with_facilities, aid_window):
+    """How far past the build box another source's objl counts, if it does:
+    an aid as far as aid_window, a harbour or small craft facility a mile."""
+    if with_seamarks and objl in seamarks.AID_CLASSES:
+        return aid_window
+    if with_facilities and objl in seamarks.FACILITY_CLASSES:
+        return facility_window
+    return None
+
+
 def seamark_reach(with_human_activities):
     """An OSM light or farm just beyond the build box decides whether
-    EMODnet's stays; every other OSM mark counts only inside it."""
+    EMODnet's stays, and a harbour or small craft facility up to a mile
+    beyond it names another source's; every other OSM mark counts only
+    inside it."""
 
     def reach(feature, bbox):
-        radius = human_activities.gives_way_within(feature.get('properties') or {})
+        properties = feature.get('properties') or {}
+        tags = seamarks.as_seamark(properties)
+        if tags is not None and tags['seamark:type'] in seamarks.FACILITIES:
+            return seamarks.aid_window(bbox)
+        radius = with_human_activities and human_activities.gives_way_within(properties)
         return human_activities.give_way_window(bbox, radius) if radius else bbox
 
-    return reach if with_human_activities else None
+    return reach
 
 
 def wfs_aid_window(with_human_activities):
@@ -327,11 +364,13 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     seamarks_path = os.path.join(inputs, 'seamarks.geojsonseq')
     # OSM aids give way to Shom aids up to a mile beyond the build box.
     with_seamarks = has_aids(seamarks_path)
+    # An OSM harbour gives way to another source's up to a mile beyond it.
+    with_facilities = has_facilities(seamarks_path)
     with_human_activities = bool(human_activities.layer_files(os.path.join(inputs, 'human-activities')))
     aid_window = wfs_aid_window(with_human_activities)
     for path in sorted(glob.glob(os.path.join(inputs, 'wfs', '*.json'))):
-        aids = with_seamarks and build_unit.wfs_layer_class(build_unit.wfs_layer(path)) in seamarks.AID_CLASSES
-        add_feature_collection(digests, 'wfs ' + os.path.basename(path), path, aid_window if aids else None)
+        grow = wider(build_unit.wfs_layer_class(build_unit.wfs_layer(path)), with_seamarks, with_facilities, aid_window)
+        add_feature_collection(digests, 'wfs ' + os.path.basename(path), path, grow)
     for path in human_activities.layer_files(os.path.join(inputs, 'human-activities')):
         grow = human_activities.grown_for(path)
         add_feature_collection(digests, 'human-activities ' + os.path.basename(path), path, grow)
@@ -339,8 +378,8 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
         add_feature_collection(digests, 'nc ' + os.path.basename(path), path)
     for path in chart.chart_files(os.path.join(inputs, 'chart')):
         # An OSM aid gives way to a chart's (the FTIA's) as to a Shom aid.
-        aids = with_seamarks and chart.parse_file_name(path)[1] in seamarks.AID_CLASSES
-        grow = aid_window if aids else chart.split_reach(path)
+        grow = wider(chart.parse_file_name(path)[1], with_seamarks, with_facilities, aid_window)
+        grow = grow or chart.split_reach(path)
         add_feature_collection(digests, 'chart ' + os.path.basename(path), path, grow)
     add_aca(digests, sorted(glob.glob(os.path.join(inputs, 'aca', '*.geojsonseq'))))
     benthic = sorted(glob.glob(os.path.join(inputs, 'aca-benthic', '*.geojsonseq')))

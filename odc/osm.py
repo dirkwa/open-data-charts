@@ -12,7 +12,7 @@ import os
 
 from osgeo import ogr
 
-from odc.seamarks import OUTLINED, STRUCTURES
+from odc.seamarks import FACILITIES, OUTLINED, STRUCTURES
 from odc.shom import bbox_of, intersects
 
 OSMIUM_FILTER = (
@@ -47,11 +47,17 @@ SEAMARK_FILTER = (
     'nwr/landuse=aquaculture',
     'nwr/historic=wreck',
     'nwr/man_made=offshore_platform',
+    'nwr/leisure=marina',
 )
 # Where a chart service gives the aids but not what a boat passes under or
-# through (Shom's WFS has no bridges, overhead cables or locks), and wind
-# turbines, which give way to the service's landmarks: Shom charts only some.
-STRUCTURE_FILTER = (f'nwr/seamark:type={",".join(STRUCTURES)}', 'n/generator:source=wind')
+# through (Shom's WFS has no bridges, overhead cables or locks), wind
+# turbines, which give way to the service's landmarks: Shom charts only some,
+# and harbours and small craft facilities, which give way to the service's.
+STRUCTURE_FILTER = (
+    f'nwr/seamark:type={",".join(STRUCTURES + FACILITIES)}',
+    'n/generator:source=wind',
+    'nwr/leisure=marina',
+)
 # Harbour basins, docks, canals, rivers and lakes behind the coastline: the
 # land polygons follow the coastline only, so these are cut out of the land.
 WATER_FILTER = ('nwr/natural=water', 'nwr/waterway=riverbank,dock', 'nwr/landuse=basin,reservoir')
@@ -85,6 +91,7 @@ def is_area(tags, from_relation):
         or tags.get('waterway') == 'dam'
         or tags.get('seamark:type') in SEAMARK_AREAS
         or tags.get('landuse') == 'aquaculture'
+        or tags.get('leisure') == 'marina'
         or 'building' in tags
     )
 
