@@ -733,3 +733,22 @@ def test_a_sounding_beside_the_build_box_reaches_it_through_a_depth_area_split_w
     contours.write_text(json.dumps({'type': 'FeatureCollection', 'features': [contour]}))
     assert versions(inside_area, 1.5) != versions(inside_area, 4.5)
     assert versions(away, 1.5) == versions(away, 4.5)
+
+
+def test_a_benthic_patch_ringing_a_build_box_leaves_its_version_alone(tmp_path):
+    west, south, east, north = A.build_box.bbox
+
+    def box(d):
+        return [[west - d, south - d], [east + d, south - d], [east + d, north + d], [west - d, north + d]]
+
+    outer, inner = box(0.1), box(0.01)[::-1]
+
+    def versions(cls):
+        ring = {'type': 'Polygon', 'coordinates': [outer + outer[:1], inner + inner[:1]]}
+        path = tmp_path / f'{cls}.geojsonseq'
+        path.write_text(json.dumps({'type': 'Feature', 'properties': {'class_name': cls}, 'geometry': ring}) + '\n')
+        digests = units.Digests([A, B])
+        units.add_aca(digests, [str(path)], 'aca-benthic', by_geometry=True)
+        return digests.versions()
+
+    assert versions('Sand')[A.id] == versions('Rock')[A.id]

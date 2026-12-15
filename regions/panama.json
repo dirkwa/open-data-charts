@@ -10,6 +10,7 @@
   "vertical_datum": 23,
   "sources": [
     "allen-coral-atlas",
+    "allen-coral-atlas-benthic",
     "osm",
     "protectedseas-navigator",
     "openseamap",

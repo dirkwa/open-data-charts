@@ -47,6 +47,7 @@ BUILDER_FILES = (
 # Builder files only a region listing the source runs, so a change to one
 # rebuilds only those regions.
 SOURCE_BUILDER_FILES = {
+    'allen-coral-atlas-benthic': ('odc/seabed.py',),
     'emodnet-seagrass': ('odc/seagrass.py',),
     'linz-hydro': ('odc/linz_hydro_layers.json',),
     'protectedseas-navigator': ('odc/navigator.py', 'odc/s122.py'),
@@ -230,8 +231,10 @@ def wfs_aid_window(with_human_activities):
     return lambda _, bbox: seamarks.aid_window(bbox)
 
 
-def add_aca(digests, paths):
-    """A reef crossing a square's edge is in both squares' files: hashed once."""
+def add_aca(digests, paths, label='aca', by_geometry=False):
+    """A feature crossing a square's edge is in both squares' files: hashed once.
+    by_geometry: a unit takes a patch only where its outline meets the build
+    box, as the builder clips it; a patch ringing the box leaves it alone."""
     seen = set()
     for path in paths:
         with open(path, encoding='utf-8') as fh:
@@ -239,7 +242,12 @@ def add_aca(digests, paths):
                 if line not in seen:
                     seen.add(line)
                     feature = json.loads(line)
-                    digests.add(shom.bbox_of(feature['geometry']), f'aca {canonical(feature)}')
+                    reach = (
+                        build_unit.seabed_patch(feature['geometry'])
+                        if by_geometry
+                        else shom.bbox_of(feature['geometry'])
+                    )
+                    digests.add(reach, f'{label} {canonical(feature)}')
 
 
 def add_land(digests, path):
@@ -335,6 +343,8 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
         grow = aid_window if aids else chart.split_reach(path)
         add_feature_collection(digests, 'chart ' + os.path.basename(path), path, grow)
     add_aca(digests, sorted(glob.glob(os.path.join(inputs, 'aca', '*.geojsonseq'))))
+    benthic = sorted(glob.glob(os.path.join(inputs, 'aca-benthic', '*.geojsonseq')))
+    add_aca(digests, benthic, 'aca-benthic', by_geometry=True)
     osm_path = os.path.join(inputs, 'osm.geojsonseq')
     if os.path.exists(osm_path):
         add_geojsonseq(digests, 'osm', osm_path, osm_reach)

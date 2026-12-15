@@ -22,6 +22,7 @@ Sources (all open):
     geomorphology (IRD / DINUM) and OBLIC coastal structures 2016 of Nouméa
   - Allen Coral Atlas reef geomorphology (CC BY 4.0)
   - EMODnet Seabed Habitats seagrass cover (CC BY 4.0)
+  - Allen Coral Atlas bottom types (CC BY 4.0)
 None of it is meant for navigation.
 """
 
@@ -36,7 +37,7 @@ import time
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import chart, human_activities, navigator, osm, s102, seagrass, seamarks, vta_his
+from odc import chart, human_activities, navigator, osm, s102, seabed, seagrass, seamarks, vta_his
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel, tile_lat, tile_lon
 
 gdal.UseExceptions()
@@ -1785,6 +1786,31 @@ def seagrass_areas(path, bbox, land_index):
     return [(part, attrs, None) for part in polygon_parts(minus(merged, land_index)) if part.GetArea() >= MIN_AREA_DEG2]
 
 
+def seabed_patch(geometry):
+    """A benthic patch as the builder charts it, whole: also its reach for unit versions."""
+    patch = ogr.CreateGeometryFromJson(json.dumps(geometry))
+    return patch.SimplifyPreserveTopology(REEF_SIMPLIFY_DEG).MakeValid()
+
+
+def seabed_areas(directory, bbox_geom, land_index):
+    """The Allen Coral Atlas bottom types inside the box, unioned per type and
+    cut off the land: {S-57 class: items}. Each patch is simplified whole
+    before the clip and no piece is dropped by its area after it, so a cell
+    comes out alike in every unit whose build box holds it."""
+    minx, maxx, miny, maxy = bbox_geom.GetEnvelope()
+    parts = {}
+    for name, geometry in seabed.read(directory, minx, miny, maxx, maxy):
+        geom = clip_to(seabed_patch(geometry), bbox_geom)
+        if geom is not None:
+            parts.setdefault(name, []).append(geom)
+    layers = {}
+    for name, geoms in sorted(parts.items()):
+        merged = minus(multipolygon(geoms).UnionCascaded().MakeValid(), land_index)
+        objl, attrs = seabed.attributes(name)
+        layers.setdefault(objl, []).extend((part, attrs, None) for part in polygon_parts(merged))
+    return layers
+
+
 def dilate(mask, cells):
     out = mask.copy()
     for _ in range(cells):
@@ -2224,6 +2250,7 @@ def main():
     ap.add_argument('--deep-dem', nargs='*', help='ETOPO 2022 15 arc-second tiles, for deep water only')
     ap.add_argument('--nc-reefs', help='reef geomorphology GeoJSON (odc.sources)')
     ap.add_argument('--aca-reefs', help='directory of Allen Coral Atlas reef GeoJSONSeq squares (odc.sources)')
+    ap.add_argument('--aca-benthic', help='directory of Allen Coral Atlas bottom type GeoJSONSeq squares (odc.sources)')
     ap.add_argument('--seagrass', help='GeoJSONSeq of seagrass meadows (odc.seagrass)')
     ap.add_argument(
         '--satellite-depth',
@@ -2404,6 +2431,11 @@ def main():
         land_index = tiled_parts(land, args.bbox)
         reefs = build_reefs(args.nc_reefs, args.aca_reefs, osm_reefs, land_index, bbox_geom)
         layers.setdefault('OBSTRN', []).extend(submerge_reefs(reefs, layers.get('DEPARE', [])))
+    if args.aca_benthic:
+        step('Allen Coral Atlas bottom types')
+        found = seabed_areas(args.aca_benthic, bbox_geom, tiled_parts(land, args.bbox))
+        for objl, items in found.items():
+            layers.setdefault(objl, []).extend(items)
     if args.seagrass:
         step('Seagrass meadows')
         layers.setdefault('WEDKLP', []).extend(seagrass_areas(args.seagrass, args.bbox, tiled_parts(land, args.bbox)))
