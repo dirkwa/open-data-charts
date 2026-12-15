@@ -983,3 +983,21 @@ def test_the_overview_keeps_an_area_its_simplification_leaves_invalid(tmp_path):
     out = s101.overview(content, unit)
     assert [shape.layer for shape in out.shapes] == ['RESARE']
     assert out.shapes[0].geom.IsValid()
+
+
+def test_the_overview_keeps_the_detail_geometry_where_geos_refuses_the_simplified_one(tmp_path, monkeypatch):
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    dx, dy = (e - w) / 4, (n - s) / 4
+    area = s101.box_polygon(w + dx, s + dy, e - dx, n - dy)
+    attrs = [s101.Attr('featureName', 'Kept')]
+    content = s101.Content(s101.Mapper(catalogue(tmp_path)))
+    content.shapes.append(s101.Shape('RESARE', 'RestrictedArea', attrs, area, 'surface', None, None))
+
+    def refuse(geom):
+        raise RuntimeError('TopologyException')
+
+    monkeypatch.setattr(s101, 'valid', refuse)
+    [kept] = s101.overview(content, unit).shapes
+    assert (kept.layer, kept.code, kept.attrs) == ('RESARE', 'RestrictedArea', attrs)
+    assert kept.geom.Equals(area)
