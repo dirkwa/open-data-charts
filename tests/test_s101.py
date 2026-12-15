@@ -23,6 +23,7 @@ SIMPLE = {
     'maximumDisplayScale': ('integer', []),
     'minimumDisplayScale': ('integer', []),
     'name': ('text', ['OBJNAM']),
+    'orientationValue': ('real', ['ORIENT']),
     'nameUsage': ('enumeration', []),
     'optimumDisplayScale': ('integer', []),
     'restriction': ('enumeration', ['RESTRN']),
@@ -46,6 +47,7 @@ COMPLEX = {
     'sectorLimit': ['sectorLimitOne', 'sectorLimitTwo'],
     'lightSector': ['colour', 'sectorLimit', 'valueOfNominalRange'],
     'sectorCharacteristics': ['lightCharacteristic', 'lightSector'],
+    'orientation': ['orientationValue'],
 }
 FEATURES = {
     'DepthArea': (['DEPARE'], ['surface'], ['depthRangeMinimumValue']),
@@ -80,7 +82,8 @@ FEATURES = {
     'SoundingDatum': ([], ['surface'], ['verticalDatum']),
     'VerticalDatumOfData': ([], ['surface'], ['verticalDatum']),
     'Bridge': (['BRIDGE'], ['curve'], ['featureName']),
-    'RadioCallingInPoint': (['RDOCAL'], ['point'], ['communicationChannel']),
+    'RadioCallingInPoint': (['RDOCAL'], ['point'], ['communicationChannel', 'orientationValue']),
+    'NavigationLine': (['NAVLNE'], ['curve'], ['orientation']),
 }
 INFORMATION = {'ContactDetails': ['communicationChannel']}
 # Feature types that link to information types: (association, role, information types).
@@ -914,7 +917,7 @@ def test_a_channel_goes_on_the_feature_or_on_the_contact_details_it_links_to(tmp
         tmp_path / 'gj',
         {
             'BRIDGE': [line(cx, {'OBJNAM': 'Koebrug', 'COMCHA': '18,22'}), line(cx - 2 * d, {'COMCHA': '18,22'})],
-            'RDOCAL': [point(cx, cy + d, {'COMCHA': '20'})],
+            'RDOCAL': [point(cx, cy + d, {'COMCHA': '20', 'ORIENT': '135'})],
         },
     )
     out = tmp_path / 'cell.000'
@@ -941,7 +944,7 @@ def test_a_channel_goes_on_the_feature_or_on_the_contact_details_it_links_to(tmp
         assert inas[0] == s101.IR and struct.unpack('<IHHB', inas[1:10]) == (1, 1, 1, s101.INSERT)
         assert 'communicationChannel' not in [r[0] for r in attribute_rows(dict(rec).get('ATTR', s101.FT), attrs)]
     by_type = {code: rows for code, rows, _ in features(out)}
-    assert by_type['RadioCallingInPoint'] == [('communicationChannel', 1, 0, '20')]
+    assert by_type['RadioCallingInPoint'] == [('communicationChannel', 1, 0, '20'), ('orientationValue', 1, 0, '135')]
 
 
 def test_a_cell_without_linked_information_writes_no_information_tables(tmp_path):
@@ -954,3 +957,11 @@ def test_a_cell_without_linked_information_writes_no_information_tables(tmp_path
     recs = records(out)
     assert not {'ITCS', 'IACS', 'ARCS'} & {tag for tag, _ in recs[0]}
     assert not [rec for rec in recs if 'IRID' in dict(rec)]
+
+
+def test_an_orientation_goes_where_the_feature_type_binds_it(tmp_path):
+    mapper = s101.Mapper(catalogue(tmp_path))
+    calling = mapper.attributes('RadioCallingInPoint', {'ORIENT': '135', 'COMCHA': '20'})
+    assert [(a.code, a.value) for a in calling if a.code == 'orientationValue'] == [('orientationValue', '135')]
+    [line] = mapper.attributes('NavigationLine', {'ORIENT': '42.5'})
+    assert line.code == 'orientation' and [(c.code, c.value) for c in line.subs] == [('orientationValue', '42.5')]

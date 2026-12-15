@@ -102,6 +102,11 @@ remarks in `INFORM`.
   marina channels `M` and `M2`). In the S-101 cells, whose bridges, lock
   basins and gates have no channel of their own, it is on the
   `ContactDetails` they link to.
+- **A calling-in point's direction** is in `ORIENT` (degrees) and
+  `TRAFIC` (1 inbound, 2 outbound, 3 one-way, 4 two-way), each only where
+  the source gives it; none is guessed. An S-101 `RadioCallingInPoint`
+  without them is drawn with the generic calling-in symbol, as the IHO
+  portrayal does for one whose direction is not known.
 - **`SOUNDG` depth is in `DEPTH`**, one feature per sounding (GDAL's
   `SPLIT_MULTIPOINT` with `ADD_SOUNDG_DEPTH`), in metres with one decimal.
   `INFORM` says where it comes from; a depth read from a model says so
