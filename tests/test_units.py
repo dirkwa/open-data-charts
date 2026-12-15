@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip('osgeo')
 
-from odc import chart, index, seamarks, units  # noqa: E402
+from odc import build_unit, chart, index, seamarks, units  # noqa: E402
 from odc.grid import Unit  # noqa: E402
 
 REGION = {'id': 'test', 'name': 'Test', 'bbox': [165.9, -22.6, 167.3, -21.95]}
@@ -808,3 +808,16 @@ def test_a_benthic_patch_ringing_a_build_box_leaves_its_version_alone(tmp_path):
         return digests.versions()
 
     assert versions('Sand')[A.id] == versions('Rock')[A.id]
+
+
+def test_chart_coverage_reaches_as_far_as_an_osm_facility_gives_way():
+    # It cuts a charted harbour's part shown at every zoom where it lies, and
+    # an OSM harbour gives way to that part up to a mile past its build box.
+    bbox = (0.0, 0.0, 0.01, 0.01)
+    grown = units.coverage_reach(None)({}, bbox)
+    assert grown == seamarks.aid_window(bbox)
+    split = units.coverage_reach(lambda feature, bbox: chart.reach_of_areas([(0.005, 0.1, 0.005, 0.1)], feature, bbox))
+    reach = split({}, bbox)
+    for x, y in ((-0.016, -0.016), (0.09, 0.09)):
+        assert reach.Intersects(build_unit.bbox_polygon(x, y, x + 1e-4, y + 1e-4))
+    assert not reach.Intersects(build_unit.bbox_polygon(-0.02, 0.05, -0.019, 0.051))

@@ -243,6 +243,24 @@ def wider(objl, with_seamarks, with_facilities, aid_window):
     return None
 
 
+def coverage_reach(split):
+    """A chart's coverage cuts a charted facility's part shown at every zoom
+    (build_unit.with_every_zoom_part) where it lies, and an OSM facility
+    gives way to that part up to a mile past the build box: a coverage
+    feature reaches that far, besides what split gives it."""
+
+    def reach(feature, bbox):
+        grown = seamarks.aid_window(bbox)
+        if split is None:
+            return grown
+        # Boxes that may overlap, as reach_of_areas gives them: only met, never merged.
+        reach = split(feature, bbox)
+        reach.AddGeometry(build_unit.bbox_polygon(*grown))
+        return reach
+
+    return reach
+
+
 def seamark_reach(with_human_activities):
     """An OSM light or farm just beyond the build box decides whether
     EMODnet's stays, and a harbour or small craft facility up to a mile
@@ -378,7 +396,10 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
         add_feature_collection(digests, 'nc ' + os.path.basename(path), path)
     for path in chart.chart_files(os.path.join(inputs, 'chart')):
         # An OSM aid gives way to a chart's (the FTIA's) as to a Shom aid.
-        grow = wider(chart.parse_file_name(path)[1], with_seamarks, with_facilities, aid_window)
+        _, objl, layer_id = chart.parse_file_name(path)
+        grow = wider(objl, with_seamarks, with_facilities, aid_window)
+        if grow is None and with_facilities and chart.covering_layer(objl, layer_id):
+            grow = coverage_reach(chart.split_reach(path))
         grow = grow or chart.split_reach(path)
         add_feature_collection(digests, 'chart ' + os.path.basename(path), path, grow)
     add_aca(digests, sorted(glob.glob(os.path.join(inputs, 'aca', '*.geojsonseq'))))

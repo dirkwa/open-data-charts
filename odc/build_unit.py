@@ -1429,6 +1429,9 @@ def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only, whole=Fals
     return found
 
 
+COVERAGE_MARGIN_DEG = 1e-5
+
+
 def with_every_zoom_part(chart_dir, band, features):
     """Each chart object with its part shown from the smallest zoom on and
     taken over by no larger scale, from the coverage around the object
@@ -1436,7 +1439,10 @@ def with_every_zoom_part(chart_dir, band, features):
     for geom, props, lnam in features:
         shown = None
         if chart.BAND_MINZOOM[band] == chart.BAND_MINZOOM[0]:
-            areas = chart.coverage(chart_dir, bbox_polygon(*chart.geometry_bounds(geom)))
+            # A point or a straight line has no area to read coverage in.
+            minlon, minlat, maxlon, maxlat = chart.geometry_bounds(geom)
+            m = COVERAGE_MARGIN_DEG
+            areas = chart.coverage(chart_dir, bbox_polygon(minlon - m, minlat - m, maxlon + m, maxlat + m))
             for part, maxzoom in chart.zoom_parts(geom, band, areas):
                 if maxzoom is None and not part.IsEmpty():
                     shown = part
