@@ -1788,21 +1788,21 @@ def seagrass_areas(path, bbox, land_index):
 
 def seabed_areas(directory, bbox_geom, land_index):
     """The Allen Coral Atlas bottom types inside the box, unioned per type and
-    cut off the land: {S-57 class: items}."""
+    cut off the land: {S-57 class: items}. Each patch is simplified whole
+    before the clip and no piece is dropped by its area after it, so a cell
+    comes out alike in every unit whose build box holds it."""
     minx, maxx, miny, maxy = bbox_geom.GetEnvelope()
     parts = {}
     for name, geometry in seabed.read(directory, minx, miny, maxx, maxy):
-        geom = clip_to(ogr.CreateGeometryFromJson(json.dumps(geometry)), bbox_geom)
+        patch = ogr.CreateGeometryFromJson(json.dumps(geometry))
+        geom = clip_to(patch.SimplifyPreserveTopology(REEF_SIMPLIFY_DEG).MakeValid(), bbox_geom)
         if geom is not None:
             parts.setdefault(name, []).append(geom)
     layers = {}
     for name, geoms in sorted(parts.items()):
-        merged = multipolygon(geoms).UnionCascaded().MakeValid()
-        merged = minus(merged.SimplifyPreserveTopology(REEF_SIMPLIFY_DEG).MakeValid(), land_index)
+        merged = minus(multipolygon(geoms).UnionCascaded().MakeValid(), land_index)
         objl, attrs = seabed.attributes(name)
-        layers.setdefault(objl, []).extend(
-            (part, attrs, None) for part in polygon_parts(merged) if part.GetArea() >= MIN_AREA_DEG2
-        )
+        layers.setdefault(objl, []).extend((part, attrs, None) for part in polygon_parts(merged))
     return layers
 
 

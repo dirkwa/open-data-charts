@@ -116,3 +116,19 @@ def test_an_outline_loses_its_pixel_steps():
     ring += [[166.0 + 20 * step, -22.0], [166.0, -22.0]]
     simplified = seabed.outline({'type': 'Polygon', 'coordinates': [ring]})
     assert len(simplified['coordinates'][0]) < 10
+
+
+def test_a_patch_comes_out_alike_in_two_boxes_that_both_hold_it(tmp_path):
+    # a jagged patch over the edge of the first box, and a sliver of it inside
+    ring = [[166.400 + 0.0001 * i, -22.350 + (0.00003 if i % 2 else 0)] for i in range(40)]
+    ring += [[166.404, -22.346], [166.400, -22.346], ring[0]]
+    patch = {'type': 'Polygon', 'coordinates': [ring]}
+    directory = write_squares(tmp_path, {'benthic_-23_+166.geojsonseq': [('Sand', patch)]})
+    overlap = bbox_polygon(166.399, -22.351, 166.4002, -22.345)
+    pieces = []
+    for box in ((166.39, -22.36, 166.4002, -22.34), (166.399, -22.351, 166.41, -22.345)):
+        layers = seabed_areas(directory, bbox_polygon(*box), [])
+        ((geom, _, _),) = layers['SBDARE']
+        pieces.append(geom.Intersection(overlap))
+    assert pieces[0].GetArea() > 0
+    assert pieces[0].SymDifference(pieces[1]).GetArea() == pytest.approx(0, abs=1e-14)
