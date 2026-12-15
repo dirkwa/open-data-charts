@@ -1,6 +1,7 @@
 import json
 import math
 
+import pytest
 from osgeo import ogr
 
 from odc import build_unit, chart, grid, seamarks
@@ -642,7 +643,9 @@ def test_units_judge_an_osm_harbour_they_share_alike(tmp_path):
         ({'leisure': 'marina', 'name': 'Port du Nord'}, square(0.9 * mile, 0.499, 1.25 * mile, 0.501)),
     ]
     for box in (west, east):
-        charted = build_unit.charted_near(str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES)
+        charted = build_unit.charted_near(
+            str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES, whole=True
+        )
         facilities = seamarks.ChartedFacilities(charted)
         layers = seamarks.seamark_layers(marinas, build_unit.bbox_polygon(*box), 'OSM', facilities=facilities)
         # Too long to be judged alike, the first stays in both; the second is the charted one.
@@ -674,7 +677,9 @@ def test_a_charted_harbour_outline_far_north_is_as_far_as_it_is(tmp_path):
     south, north_box = (9.9, lat - 0.1, 10.1, lat), (9.9, lat, 10.1, lat + 0.1)
     seen = []
     for box in (south, north_box):
-        charted = build_unit.charted_near(str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES)
+        charted = build_unit.charted_near(
+            str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES, whole=True
+        )
         seen.append(len(charted.get('HRBFAC', ())))
         layers = seamarks.seamark_layers(
             [({'seamark:type': 'harbour'}, harbour)],
@@ -684,6 +689,26 @@ def test_a_charted_harbour_outline_far_north_is_as_far_as_it_is(tmp_path):
         )
         assert len(layers['HRBFAC']) == 1
     assert seen == [0, 1]
+
+
+def test_each_unit_names_a_charted_harbour_from_all_of_it(tmp_path):
+    mile = 1852 / 111320
+    # Its western end reaches the west unit; the rest lies past that unit's mile.
+    basin = square(-0.0001, 0.499, 3 * mile, 0.4995)
+    shom = {'type': 'Feature', 'id': 'hrbfac.1', 'properties': {}, 'geometry': json.loads(basin.ExportToJson())}
+    (tmp_path / 'INFORMATIONS_PORTUAIRES_BDD_WFS__hrbfac_polygon.json').write_text(json.dumps({'features': [shom]}))
+    classes, attributes = build_unit.load_s57_tables()
+    items = [({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.0, 0.4993))]
+    for box in ((-1.0, 0.0, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0)):
+        charted = build_unit.charted_near(
+            str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES, whole=True
+        )
+        [(seen, _, _)] = charted['HRBFAC']
+        assert seen.GetArea() == pytest.approx(basin.GetArea())
+        layers = {'HRBFAC': [(basin.Clone(), {}, 'hrbfac.1')]}
+        seamarks.ChartedFacilities(charted).name(layers, items)
+        # Too large to be read whole by every unit it reaches: neither names it.
+        assert 'OBJNAM' not in layers['HRBFAC'][0][1]
 
 
 def test_an_osm_bridge_gives_way_to_a_charted_one_where_both_chart_it():

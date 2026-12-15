@@ -1361,8 +1361,9 @@ def wfs_layer(path):
     return os.path.basename(path)[:-5].split('__', 1)[1]
 
 
-def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
-    """S-57 features from the WFS downloads, clipped to the chart bbox.
+def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None, clip=True):
+    """S-57 features from the WFS downloads, clipped to the chart bbox (or,
+    without clip, whole where they reach it).
 
     The WFS returns whole features that touch the bbox: submarine cables to
     Australia, EEZ-sized restricted areas. Unclipped they stretch the tile
@@ -1379,7 +1380,10 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
             if not geom_json:
                 continue
             geom = ogr.CreateGeometryFromJson(json.dumps(geom_json))
-            if not bbox_geom.Contains(geom):
+            if not clip:
+                if not geom.Intersects(bbox_geom):
+                    continue
+            elif not bbox_geom.Contains(geom):
                 geom = geom.MakeValid().Intersection(bbox_geom)
                 if geom is None or geom.IsEmpty():
                     continue
@@ -1404,16 +1408,18 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
     return by_class
 
 
-def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only):
+def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only, whole=False):
     """The Shom objects of the classes in only, and a chart's (the FTIA's),
-    a mile past bbox's edge included."""
+    a mile past bbox's edge included; with whole, each uncut, so every unit
+    that reads one measures the same object."""
     window = bbox_polygon(*seamarks.aid_window(bbox))
-    found = wfs_features(wfs_dir, attributes, classes, None, window, only)
+    found = wfs_features(wfs_dir, attributes, classes, None, window, only, clip=not whole)
     if chart_dir:
         for path in chart.chart_files(chart_dir, chart.geometry_bounds(window)):
             _, objl, _ = chart.parse_file_name(path)
             if objl in only:
-                found.setdefault(objl, []).extend(chart.read_features(path, window))
+                features = chart.read_features(path) if whole else chart.read_features(path, window)
+                found.setdefault(objl, []).extend(f for f in features if f[0].Intersects(window))
     return found
 
 
@@ -2380,7 +2386,7 @@ def main():
 
         # An OSM harbour or small craft facility Shom or a chart has is that one.
         facilities = seamarks.ChartedFacilities(
-            charted_near(args.wfs, attributes, classes, args.bbox, args.chart, seamarks.FACILITY_CLASSES)
+            charted_near(args.wfs, attributes, classes, args.bbox, args.chart, seamarks.FACILITY_CLASSES, whole=True)
         )
         marks = seamarks.seamark_layers(
             osm.read_features(args.seamarks, args.bbox),
