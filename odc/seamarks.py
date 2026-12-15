@@ -1064,10 +1064,17 @@ class ChartedFacilities:
     reach judges them alike."""
 
     def __init__(self, charted):
-        self.charted = {objl: [(geom, ident) for geom, _, ident in charted.get(objl, ())] for objl in FACILITY_CLASSES}
+        # (whole, id, the part shown at every zoom): a chart's object may carry
+        # that part; one without it is shown whole at every zoom.
+        self.charted = {
+            objl: [(item[0], item[2], item[3] if len(item) > 3 else item[0]) for item in charted.get(objl, ())]
+            for objl in FACILITY_CLASSES
+        }
 
     def is_charted(self, objl, geom):
-        return any(stands_for(geom, other) is not None for other, _ in self.charted.get(objl, ()))
+        return any(
+            shown is not None and stands_for(geom, shown) is not None for _, _, shown in self.charted.get(objl, ())
+        )
 
     def name(self, layers, osm_items):
         """Give each charted one in layers without a name or channel the
@@ -1082,7 +1089,7 @@ class ChartedFacilities:
                 osm.append((geom, *outlined_object(kind, tags)))
         for objl, charted in self.charted.items():
             donors = {}
-            for other, ident in charted:
+            for other, ident, _ in charted:
                 # A charted one this large may reach past what some unit reads
                 # around it, so no unit names it.
                 if ident is None or ident in donors or span_m(other) >= LARGEST_JUDGED_FACILITY_M:

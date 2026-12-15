@@ -1411,33 +1411,36 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None, clip=
 def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only, whole=False, every_zoom=False):
     """The Shom objects of the classes in only, and a chart's (the FTIA's),
     a mile past bbox's edge included; with whole, each uncut, so every unit
-    that reads one measures the same object; with every_zoom, only the
-    chart's that it shows at every zoom, as one shown at some zooms only
-    leaves the other source's object missing at the rest."""
+    that reads one measures the same object; with every_zoom, each chart
+    object also carries the part of it shown at every zoom (None if none),
+    as one shown at some zooms only leaves the other source's object
+    missing at the rest."""
     window = bbox_polygon(*seamarks.aid_window(bbox))
     found = wfs_features(wfs_dir, attributes, classes, None, window, only, clip=not whole)
     if chart_dir:
         for path in chart.chart_files(chart_dir, chart.geometry_bounds(window)):
             band, objl, _ = chart.parse_file_name(path)
-            if every_zoom and chart.BAND_MINZOOM[band] > chart.BAND_MINZOOM[0]:
-                continue
             if objl in only:
                 features = chart.read_features(path) if whole else chart.read_features(path, window)
                 features = (f for f in features if f[0].Intersects(window))
                 if every_zoom:
-                    features = shown_at_every_zoom(chart_dir, band, features)
+                    features = with_every_zoom_part(chart_dir, band, features)
                 found.setdefault(objl, []).extend(features)
     return found
 
 
-def shown_at_every_zoom(chart_dir, band, features):
-    """Each chart object cut to its part no larger-scale chart takes over,
-    from the coverage around the object itself, so every unit cuts it alike."""
+def with_every_zoom_part(chart_dir, band, features):
+    """Each chart object with its part shown from the smallest zoom on and
+    taken over by no larger scale, from the coverage around the object
+    itself, so every unit cuts it alike."""
     for geom, props, lnam in features:
-        areas = chart.coverage(chart_dir, bbox_polygon(*chart.geometry_bounds(geom)))
-        for part, maxzoom in chart.zoom_parts(geom, band, areas):
-            if maxzoom is None and not part.IsEmpty():
-                yield part, props, lnam
+        shown = None
+        if chart.BAND_MINZOOM[band] == chart.BAND_MINZOOM[0]:
+            areas = chart.coverage(chart_dir, bbox_polygon(*chart.geometry_bounds(geom)))
+            for part, maxzoom in chart.zoom_parts(geom, band, areas):
+                if maxzoom is None and not part.IsEmpty():
+                    shown = part
+        yield geom, props, lnam, shown
 
 
 def shom_aids_near(wfs_dir, attributes, classes, bbox, chart_dir=None):

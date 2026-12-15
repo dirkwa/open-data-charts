@@ -711,7 +711,7 @@ def test_each_unit_names_a_charted_harbour_from_all_of_it(tmp_path):
         assert 'OBJNAM' not in layers['HRBFAC'][0][1]
 
 
-def test_only_a_chart_harbour_shown_at_every_zoom_stands_for_an_osm_one(tmp_path):
+def test_only_a_chart_harbour_shown_at_every_zoom_stands_for_an_osm_one_but_each_is_named(tmp_path):
     classes, attributes = build_unit.load_s57_tables()
     box = (0.0, 0.0, 1.0, 1.0)
     for band, ident in ((1, 'small-scale'), (4, 'berthing')):
@@ -733,7 +733,16 @@ def test_only_a_chart_harbour_shown_at_every_zoom_stands_for_an_osm_one(tmp_path
         every_zoom=True,
     )
     # The berthing-scale harbour shows from z15 only, so below it the OSM one is all there is.
-    assert [ident for _, _, ident in charted['HRBFAC']] == ['small-scale']
+    assert [(ident, shown is not None) for _, _, ident, shown in charted['HRBFAC']] == [
+        ('small-scale', True),
+        ('berthing', False),
+    ]
+    facilities = seamarks.ChartedFacilities(charted)
+    assert facilities.is_charted('HRBFAC', node(0.5, 0.5))
+    # It still names the charted one, whatever zooms that one shows at.
+    layers = {'HRBFAC': [(node(0.5, 0.5), {}, 'berthing')]}
+    facilities.name(layers, [({'seamark:type': 'harbour', 'name': 'Quay'}, node(0.5, 0.5))])
+    assert layers['HRBFAC'][0][1] == {'OBJNAM': 'Quay'}
 
 
 def test_a_chart_harbour_stands_for_an_osm_one_only_where_no_larger_scale_takes_over(tmp_path):
@@ -759,9 +768,17 @@ def test_a_chart_harbour_stands_for_an_osm_one_only_where_no_larger_scale_takes_
     )
     # From z13 the approach chart takes over the eastern half, where the
     # basin is not drawn, so only its western half stands for an OSM harbour.
-    [(geom, _, _)] = charted['HRBFAC']
-    assert geom.GetArea() == pytest.approx(harbour.GetArea() / 2)
-    assert geom.Within(build_unit.bbox_polygon(0.4, 0.4, 0.5, 0.6).Buffer(1e-9))
+    [(whole, _, _, shown)] = charted['HRBFAC']
+    assert whole.GetArea() == pytest.approx(harbour.GetArea())
+    assert shown.GetArea() == pytest.approx(harbour.GetArea() / 2)
+    assert shown.Within(build_unit.bbox_polygon(0.4, 0.4, 0.5, 0.6).Buffer(1e-9))
+    facilities = seamarks.ChartedFacilities(charted)
+    assert facilities.is_charted('HRBFAC', node(0.45, 0.5))
+    assert not facilities.is_charted('HRBFAC', node(0.55, 0.5))
+    # Naming judges the whole basin, far too large for every unit to read: unnamed.
+    layers = {'HRBFAC': [(harbour.Clone(), {}, 'basin')]}
+    facilities.name(layers, [({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.45, 0.5))])
+    assert 'OBJNAM' not in layers['HRBFAC'][0][1]
 
 
 def test_a_metre_matched_fits_the_window_read_in_degrees():
