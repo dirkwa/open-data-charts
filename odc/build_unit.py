@@ -1361,8 +1361,9 @@ def wfs_layer(path):
     return os.path.basename(path)[:-5].split('__', 1)[1]
 
 
-def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
-    """S-57 features from the WFS downloads, clipped to the chart bbox.
+def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None, clip=True):
+    """S-57 features from the WFS downloads, clipped to the chart bbox (or,
+    without clip, whole where they reach it).
 
     The WFS returns whole features that touch the bbox: submarine cables to
     Australia, EEZ-sized restricted areas. Unclipped they stretch the tile
@@ -1379,7 +1380,10 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
             if not geom_json:
                 continue
             geom = ogr.CreateGeometryFromJson(json.dumps(geom_json))
-            if not bbox_geom.Contains(geom):
+            if not clip:
+                if not geom.Intersects(bbox_geom):
+                    continue
+            elif not bbox_geom.Contains(geom):
                 geom = geom.MakeValid().Intersection(bbox_geom)
                 if geom is None or geom.IsEmpty():
                     continue
@@ -1404,17 +1408,50 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None):
     return by_class
 
 
-def shom_aids_near(wfs_dir, attributes, classes, bbox, chart_dir=None):
-    """The Shom aids, and a chart's (the FTIA's), an OSM aid in bbox may give
-    way to, a mile past its edge included."""
+def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only, whole=False, every_zoom=False):
+    """The Shom objects of the classes in only, and a chart's (the FTIA's),
+    a mile past bbox's edge included; with whole, each uncut, so every unit
+    that reads one measures the same object; with every_zoom, each chart
+    object also carries the part of it shown at every zoom (None if none),
+    as one shown at some zooms only leaves the other source's object
+    missing at the rest."""
     window = bbox_polygon(*seamarks.aid_window(bbox))
-    aids = wfs_features(wfs_dir, attributes, classes, None, window, seamarks.AID_CLASSES)
+    found = wfs_features(wfs_dir, attributes, classes, None, window, only, clip=not whole)
     if chart_dir:
         for path in chart.chart_files(chart_dir, chart.geometry_bounds(window)):
-            _, objl, _ = chart.parse_file_name(path)
-            if objl in seamarks.AID_CLASSES:
-                aids.setdefault(objl, []).extend(chart.read_features(path, window))
-    return seamarks.shom_aids(aids)
+            band, objl, _ = chart.parse_file_name(path)
+            if objl in only:
+                features = chart.read_features(path) if whole else chart.read_features(path, window)
+                features = (f for f in features if f[0].Intersects(window))
+                if every_zoom:
+                    features = with_every_zoom_part(chart_dir, band, features)
+                found.setdefault(objl, []).extend(features)
+    return found
+
+
+COVERAGE_MARGIN_DEG = 1e-5
+
+
+def with_every_zoom_part(chart_dir, band, features):
+    """Each chart object with its part shown from the smallest zoom on and
+    taken over by no larger scale, from the coverage around the object
+    itself, so every unit cuts it alike."""
+    for geom, props, lnam in features:
+        shown = None
+        if chart.BAND_MINZOOM[band] == chart.BAND_MINZOOM[0]:
+            # A point or a straight line has no area to read coverage in.
+            minlon, minlat, maxlon, maxlat = chart.geometry_bounds(geom)
+            m = COVERAGE_MARGIN_DEG
+            areas = chart.coverage(chart_dir, bbox_polygon(minlon - m, minlat - m, maxlon + m, maxlat + m))
+            for part, maxzoom in chart.zoom_parts(geom, band, areas):
+                if maxzoom is None and not part.IsEmpty():
+                    shown = part
+        yield geom, props, lnam, shown
+
+
+def shom_aids_near(wfs_dir, attributes, classes, bbox, chart_dir=None):
+    """The Shom aids, and a chart's, an OSM aid in bbox may give way to."""
+    return seamarks.shom_aids(charted_near(wfs_dir, attributes, classes, bbox, chart_dir, seamarks.AID_CLASSES))
 
 
 # ------------------------------------------------------------------ output
@@ -2373,6 +2410,19 @@ def main():
         def off_land(geom):
             return minus(geom, land_parts())
 
+        # An OSM harbour or small craft facility Shom or a chart has is that one.
+        facilities = seamarks.ChartedFacilities(
+            charted_near(
+                args.wfs,
+                attributes,
+                classes,
+                args.bbox,
+                args.chart,
+                seamarks.FACILITY_CLASSES,
+                whole=True,
+                every_zoom=True,
+            )
+        )
         marks = seamarks.seamark_layers(
             osm.read_features(args.seamarks, args.bbox),
             bbox_geom,
@@ -2381,7 +2431,9 @@ def main():
             elsewhere,
             on_land,
             off_land=off_land,
+            facilities=facilities,
         )
+        facilities.name(layers, osm.read_features(args.seamarks, seamarks.aid_window(args.bbox)))
         # A wreck or platform another source charts within SAME_WRECK_M is that one.
         for objl in ('WRECKS', 'OFSPLF'):
             if objl in marks:

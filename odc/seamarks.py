@@ -15,7 +15,9 @@ turbines off the land that carry no seamark tags are charted too.
 import math
 import re
 
-from osgeo import ogr
+from osgeo import ogr, osr
+
+osr.UseExceptions()
 
 COLOUR = {
     'white': 1,
@@ -257,6 +259,58 @@ TYPES = {
     'pile': ('PILPNT', None, None),
 }
 TRAFIC = {'inbound': 1, 'outbound': 2, 'one-way': 3, 'two-way': 4}
+CATHAF = {
+    'roro': 1,
+    'ferry': 3,
+    'fishing': 4,
+    'marina': 5,
+    'marina_no_facilities': 5,
+    'naval': 6,
+    'tanker': 7,
+    'passenger': 8,
+    'shipyard': 9,
+    'container': 10,
+    'bulk': 11,
+    'syncrolift': 12,
+    'straddle_carrier': 13,
+    'service': 14,
+    'pilotage': 15,
+}
+CATSCF = {
+    'visitor_berth': 1,
+    'nautical_club': 2,
+    'boat_hoist': 3,
+    'sailmaker': 4,
+    'boatyard': 5,
+    'public_inn': 6,
+    'restaurant': 7,
+    'chandler': 8,
+    'provisions': 9,
+    'doctor': 10,
+    'pharmacy': 11,
+    'water_tap': 12,
+    'fuel_station': 13,
+    'electricity': 14,
+    'bottle_gas': 15,
+    'showers': 16,
+    'laundrette': 17,
+    'toilets': 18,
+    'post_box': 19,
+    'telephone': 20,
+    'refuse_bin': 21,
+    'car_park': 22,
+    'boat_trailers_park': 23,
+    'caravan_site': 24,
+    'camping_site': 25,
+    'pump-out': 26,
+    'emergency_telephone': 27,
+    'slipway': 28,
+    'visitors_mooring': 29,
+    'scrubbing_berth': 30,
+    'picnic_area': 31,
+    'mechanics_workshop': 32,
+    'security_service': 33,
+}
 CATREA = {
     'safety': 1,
     'offshore_safety_zone': 1,
@@ -416,13 +470,21 @@ OUTLINED = {
     'gate': ('GATCON', 'point line', ('CATGAT', CATGAT)),
     # Where a vessel reports to traffic control: a point, or a line across the fairway.
     'calling-in_point': ('RDOCAL', 'point line', None),
+    'harbour': ('HRBFAC', 'point area', ('CATHAF', CATHAF)),
+    'small_craft_facility': ('SMCFAC', 'point area', ('CATSCF', CATSCF)),
 }
 OUTLINED_CLASSES = {objl for objl, _, _ in OUTLINED.values()}
 # What a boat passes under or through: no aid, so nothing gives way to another source's aid.
 STRUCTURES = ('bridge', 'cable_overhead', 'pipeline_overhead', 'lock_basin', 'gate')
-# Structures a boat calls on VHF to pass, and where it reports to traffic
-# control: OpenSeaMap tags their channel `vhf` or the seamark's `channel`.
-CALLED = {'BRIDGE', 'LOKBSN', 'GATCON', 'RDOCAL'}
+# Harbours and what they offer small craft: no aid either.
+FACILITIES = ('harbour', 'small_craft_facility')
+FACILITY_CLASSES = {OUTLINED[kind][0] for kind in FACILITIES}
+# Another source's harbour or facility of the same class this close to an
+# OSM one's point, or inside its outline, is the same.
+SAME_FACILITY_M = 300.0
+# Structures a boat calls on VHF to pass, where it reports to traffic
+# control, and harbours: OpenSeaMap tags their channel `vhf` or the seamark's `channel`.
+CALLED = {'BRIDGE', 'LOKBSN', 'GATCON', 'RDOCAL', 'HRBFAC'}
 # A marine VHF channel: a number, with A or B for one simplex half, or the UK's
 # marina channels M and M2, alone or glued to CH or VHF (CH18).
 CHANNEL = re.compile(r'(?<![A-Z0-9])(?:CH|VHF)?(\d{1,2}[AB]?|M2?)(?![A-Z0-9])')
@@ -794,7 +856,8 @@ def as_seamark(tags):
     cable on land). A turbine is marked TURBINE, with seamark tags or
     without, since only one off the land is charted and it gives way only
     to a landmark at its place; an untagged farm, wreck or platform is
-    marked AT_SEA, charted only off the land."""
+    marked AT_SEA, charted only off the land. A marina (leisure=marina)
+    is a harbour."""
     if 'seamark:type' in tags:
         return {**tags, TURBINE: True} if tags.get('generator:source') == 'wind' else tags
     in_water = tags.get('location') in WATER_LOCATIONS
@@ -812,6 +875,8 @@ def as_seamark(tags):
         return {**tags, 'seamark:type': 'wreck', AT_SEA: True}
     if tags.get('man_made') == 'offshore_platform':
         return {**tags, 'seamark:type': 'platform', AT_SEA: True}
+    if tags.get('leisure') == 'marina':
+        return {'seamark:harbour:category': 'marina', **tags, 'seamark:type': 'harbour'}
     return None
 
 
@@ -829,6 +894,7 @@ def seamark_layers(
     turbines=True,
     off_land=None,
     untagged=True,
+    facilities=None,
 ):
     """S-57 items per class from (tags, geometry) of seamark-tagged OSM objects
     inside bbox_geom, each at a point of its object, leaving out aids
@@ -843,7 +909,9 @@ def seamark_layers(
     mooring dolphin or post is left out within QUAY_CLEAR_M of the land,
     or wherever the land is not known.
     Outlined objects keep their geometry, cut to bbox_geom, less what
-    outlined_elsewhere(objl, geom) says another source charts."""
+    outlined_elsewhere(objl, geom) says another source charts, and a
+    harbour or small craft facility left out where facilities (a
+    ChartedFacilities) finds it charted."""
     layers = {}
     for osm_tags, geom in items:
         tags = as_seamark(osm_tags)
@@ -857,6 +925,8 @@ def seamark_layers(
             if not fits(kind, geom):
                 continue
             objl, attrs = outlined_object(kind, tags)
+            if facilities is not None and facilities.is_charted(objl, geom):
+                continue
             geom = clip(geom, bbox_geom)
             if geom is not None and at_sea and off_land is not None:
                 geom = off_land(geom)
@@ -927,3 +997,113 @@ def outlined_in(layers, tolerance=SAME_OUTLINE_DEG):
         return parts_of_dimension(geom.Difference(covered), dimension)
 
     return uncharted
+
+
+def lon_lat():
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(4326)
+    srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    return srs
+
+
+LON_LAT = lon_lat()
+# The sphere on which a degree of latitude is METRES_PER_DEGREE, so a distance
+# measured on it fits the windows read in degrees around a unit.
+SPHERE_M = METRES_PER_DEGREE * 180 / math.pi
+
+
+def metres_between(geom, other):
+    """The least distance between two geometries, on a projection true to
+    distance from geom's point."""
+    if geom.GetDimension() == 0 and other.GetDimension() == 0:
+        east = (other.GetX() - geom.GetX()) * METRES_PER_DEGREE * math.cos(math.radians(geom.GetY()))
+        return math.hypot(east, (other.GetY() - geom.GetY()) * METRES_PER_DEGREE)
+    where = point_of(geom)
+    around = osr.SpatialReference()
+    around.ImportFromProj4(f'+proj=aeqd +lat_0={where.GetY()} +lon_0={where.GetX()} +units=m +R={SPHERE_M}')
+    to_around = osr.CoordinateTransformation(LON_LAT, around)
+    local = []
+    for part in (geom, other):
+        part = part.Clone()
+        part.AssignSpatialReference(None)
+        part.Transform(to_around)
+        local.append(part)
+    return local[0].Distance(local[1])
+
+
+# An OSM harbour or small craft facility this wide or wider is never judged
+# charted: every unit it reaches sees the charted ones near all of it only
+# while it and SAME_FACILITY_M around it fit in the mile they are read past
+# the build box.
+LARGEST_JUDGED_FACILITY_M = SHOM_AID_RADIUS_M - SAME_FACILITY_M
+
+
+def span_m(geom):
+    minx, maxx, miny, maxy = geom.GetEnvelope()
+    east = (maxx - minx) * METRES_PER_DEGREE * math.cos(math.radians(min(abs(miny), abs(maxy))))
+    return math.hypot(east, (maxy - miny) * METRES_PER_DEGREE)
+
+
+def stands_for(geom, other):
+    """Metres from an OSM facility to a charted one, if the charted one is
+    that facility: within SAME_FACILITY_M of any part of it, or in its
+    outline."""
+    if span_m(geom) >= LARGEST_JUDGED_FACILITY_M:
+        return None
+    if geom.GetDimension() == 2 and geom.Intersects(other):
+        return 0.0
+    metres = metres_between(geom, other)
+    return metres if metres <= SAME_FACILITY_M else None
+
+
+class ChartedFacilities:
+    """The harbours and small craft facilities Shom or a chart has, read
+    a mile past the build box: an OSM one of the same class that one of
+    them stands for is left out, and the nearest OSM one that stands for a
+    charted one names it. OSM ones are judged whole, so every unit they
+    reach judges them alike."""
+
+    def __init__(self, charted):
+        # (whole, id, the part shown at every zoom): a chart's object may carry
+        # that part; one without it is shown whole at every zoom.
+        self.charted = {
+            objl: [(item[0], item[2], item[3] if len(item) > 3 else item[0]) for item in charted.get(objl, ())]
+            for objl in FACILITY_CLASSES
+        }
+
+    def is_charted(self, objl, geom):
+        return any(
+            shown is not None and stands_for(geom, shown) is not None for _, _, shown in self.charted.get(objl, ())
+        )
+
+    def name(self, layers, osm_items):
+        """Give each charted one in layers without a name or channel the
+        nearest OSM one's that it stands for, from osm_items read as wide.
+        A charted one is found in layers by its id; one without an id, or
+        as wide as an OSM one is never judged, is left as it is."""
+        osm = []
+        for osm_tags, geom in osm_items:
+            tags = as_seamark(osm_tags)
+            kind = tags and tags.get('seamark:type')
+            if kind in FACILITIES and fits(kind, geom):
+                osm.append((geom, *outlined_object(kind, tags)))
+        for objl, charted in self.charted.items():
+            donors = {}
+            for other, ident, _ in charted:
+                # A charted one this large may reach past what some unit reads
+                # around it, so no unit names it.
+                if ident is None or ident in donors or span_m(other) >= LARGEST_JUDGED_FACILITY_M:
+                    continue
+                ranked = []
+                for geom, osm_objl, attrs in osm:
+                    metres = stands_for(geom, other) if osm_objl == objl else None
+                    if metres is not None:
+                        centre = metres_between(point_of(geom), other)
+                        ranked.append((metres, centre, attrs.get('OBJNAM', ''), attrs.get('COMCHA', ''), attrs))
+                if ranked:
+                    donors[ident] = min(ranked, key=lambda found: found[:4])[4]
+            for _, layer_attrs, ident in layers.get(objl, ()):
+                attrs = donors.get(ident) if ident is not None else None
+                for key in ('OBJNAM', 'COMCHA'):
+                    if attrs and key in attrs and not layer_attrs.get(key):
+                        layer_attrs[key] = attrs[key]

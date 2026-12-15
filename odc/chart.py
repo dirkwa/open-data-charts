@@ -96,6 +96,11 @@ def geometry_bounds(geom):
     return minlon, minlat, maxlon, maxlat
 
 
+def covering_layer(objl, layer_id):
+    """Whether a layer's objects can count as their band's coverage."""
+    return objl == COVERAGE or depth_coverage(objl, layer_id)
+
+
 def covering(objl, layer_id, props):
     """Whether an object counts as its band's coverage."""
     if depth_coverage(objl, layer_id):
@@ -129,7 +134,7 @@ def coverage(chart_dir, bbox_geom):
     parts = [ogr.Geometry(ogr.wkbGeometryCollection) for _ in BAND_MINZOOM]
     for path in chart_files(chart_dir, geometry_bounds(bbox_geom)):
         band, objl, layer_id = parse_file_name(path)
-        if objl != COVERAGE and not depth_coverage(objl, layer_id):
+        if not covering_layer(objl, layer_id):
             continue
         for geom, props, _ in read_features(path, bbox_geom):
             if covering(objl, layer_id, props):
@@ -398,7 +403,7 @@ def coverage_index(chart_dir):
     index = []
     for path in chart_files(chart_dir):
         band, objl, layer_id = parse_file_name(path)
-        if objl != COVERAGE and not depth_coverage(objl, layer_id):
+        if not covering_layer(objl, layer_id):
             continue
         boxes = []
         with open(path, encoding='utf-8') as fh:

@@ -666,12 +666,13 @@ def fetch_bounds(region):
 
 
 def wfs_bounds(region):
-    """With OSM seamarks, a mile wider: an OSM aid gives way to a Shom aid
-    up to a mile beyond the region's edge as well."""
+    """With OSM seamarks, a mile wider: an OSM aid, harbour or small craft
+    facility gives way to a Shom one up to a mile beyond the region's edge
+    as well."""
     bounds = fetch_bounds(region)
     sources = region.get('sources', [])
     if 'openseamap' not in sources:
-        return bounds
+        return seamarks.aid_window(bounds) if 'openseamap-structures' in sources else bounds
     if 'emodnet-human-activities' in sources:
         # The OSM marks EMODnet's lighthouses and farms give way to reach further.
         bounds = human_activities.give_way_window(bounds)
@@ -2394,8 +2395,8 @@ def fetch_osm(region, out):
 def seamark_filter_of(region):
     """The osmium filter of the OSM seamarks a region charts: all of them
     with `openseamap`, only bridges, overhead cables and pipelines, locks
-    and gates, and wind turbines, with `openseamap-structures`, none
-    otherwise."""
+    and gates, wind turbines, harbours and small craft facilities, with
+    `openseamap-structures`, none otherwise."""
     sources = region.get('sources', [])
     if 'openseamap' in sources:
         return osm.SEAMARK_FILTER

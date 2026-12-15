@@ -1,6 +1,7 @@
 import json
 import math
 
+import pytest
 from osgeo import ogr
 
 from odc import build_unit, chart, grid, seamarks
@@ -175,13 +176,20 @@ def test_the_aid_window_reaches_a_mile_beyond_the_box():
 
 
 def test_with_seamarks_the_shom_aids_are_fetched_a_mile_past_the_region():
-    from odc import sources
+    from odc import human_activities, sources
 
     region = {'bbox': [-1.0, 49.0, 0.0, 50.0], 'sources': ['shom-wfs']}
     plain = sources.wfs_bounds(region)
     wider = sources.wfs_bounds({**region, 'sources': ['shom-wfs', 'openseamap']})
     assert plain == sources.fetch_bounds(region)
     assert wider == seamarks.aid_window(plain)
+    # A Shom harbour there may be the one an OSM harbour in the region is.
+    structures = sources.wfs_bounds({**region, 'sources': ['shom-wfs', 'openseamap-structures']})
+    assert structures == seamarks.aid_window(plain)
+    # With OSM seamarks as well, the marks EMODnet's give way to still reach further.
+    both = ['shom-wfs', 'openseamap', 'openseamap-structures', 'emodnet-human-activities']
+    combined = sources.wfs_bounds({**region, 'sources': both})
+    assert combined == seamarks.aid_window(human_activities.give_way_window(plain))
 
 
 def test_a_shom_aid_past_the_build_box_still_takes_the_place_of_an_osm_aid(tmp_path):
@@ -547,6 +555,272 @@ def test_vhf_channels_are_read_from_how_they_are_written():
     assert seamarks.channels('18X, 123, A1') is None
     assert seamarks.channels('none') is None
     assert seamarks.channels(None) is None
+
+
+def test_harbours_and_small_craft_facilities_are_charted_with_their_category_and_channel():
+    basin = ogr.CreateGeometryFromWkt('POLYGON ((0.2 0.5, 0.21 0.5, 0.21 0.51, 0.2 0.51, 0.2 0.5))')
+    items = [
+        ({'seamark:type': 'harbour', 'seamark:harbour:category': 'marina', 'name': 'Port Moselle', 'vhf': '67'}, basin),
+        ({'leisure': 'marina', 'name': 'Marina de Boulari'}, ogr.CreateGeometryFromWkt('POINT (0.3 0.5)')),
+        (
+            {'seamark:type': 'small_craft_facility', 'seamark:small_craft_facility:category': 'fuel_station;water_tap'},
+            ogr.CreateGeometryFromWkt('POINT (0.205 0.505)'),
+        ),
+    ]
+    layers = seamarks.seamark_layers(items, BBOX, 'OSM')
+    harbours = [(g.GetDimension(), a) for g, a, _ in layers['HRBFAC']]
+    assert harbours == [
+        (2, {'OBJNAM': 'Port Moselle', 'CATHAF': '5', 'COMCHA': '67', 'INFORM': 'OSM'}),
+        (0, {'OBJNAM': 'Marina de Boulari', 'CATHAF': '5', 'INFORM': 'OSM'}),
+    ]
+    assert [a['CATSCF'] for _, a, _ in layers['SMCFAC']] == ['13,12']
+
+
+def test_an_osm_harbour_gives_way_to_a_charted_one_and_names_it():
+    basin = square(0.2, 0.5, 0.205, 0.505)
+    items = [
+        ({'seamark:type': 'harbour', 'name': 'Port Moselle', 'vhf': '67'}, basin),
+        ({'seamark:type': 'harbour', 'name': 'Boulari'}, node(0.3, 0.5)),
+        ({'seamark:type': 'harbour', 'name': 'Touho'}, node(0.4, 0.5)),
+        ({'seamark:type': 'harbour', 'name': 'Touho Est'}, node(0.4005, 0.5021)),
+        ({'seamark:type': 'harbour', 'name': 'Touho Nord'}, node(0.4, 0.502)),
+    ]
+    inside = (node(0.204, 0.504), {'CATHAF': '5'}, 'hrbfac.1')
+    named = (node(0.401, 0.5), {'OBJNAM': 'Darse de Touho'}, 'hrbfac.2')
+    unnamed = (node(0.4, 0.5021), {'CATHAF': '5'}, 'hrbfac.3')
+    charted = {'HRBFAC': [inside, named, unnamed]}
+    facilities = seamarks.ChartedFacilities(charted)
+    kept = seamarks.seamark_layers(items, BBOX, 'OSM', facilities=facilities)['HRBFAC']
+    assert [a['OBJNAM'] for _, a, _ in kept] == ['Boulari']
+    layers = {'HRBFAC': [(g.Clone(), dict(a), r) for g, a, r in charted['HRBFAC']]}
+    facilities.name(layers, items)
+    assert [a for _, a, _ in layers['HRBFAC']] == [
+        {'CATHAF': '5', 'OBJNAM': 'Port Moselle', 'COMCHA': '67'},
+        {'OBJNAM': 'Darse de Touho'},
+        # The nearest OSM harbour names it, whichever is read first.
+        {'CATHAF': '5', 'OBJNAM': 'Touho Nord'},
+    ]
+
+
+def test_each_charted_harbour_is_named_by_its_own_osm_one():
+    # Alike and overlapping, the two charted basins are told apart by id.
+    west, east = square(0.2, 0.5, 0.206, 0.504), square(0.204, 0.5, 0.21, 0.504)
+    charted = {'HRBFAC': [(west, {'CATHAF': '5'}, 'hrbfac.1'), (east, {'CATHAF': '5'}, 'hrbfac.2')]}
+    items = [
+        ({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.201, 0.502)),
+        ({'seamark:type': 'harbour', 'name': 'Est'}, node(0.209, 0.502)),
+    ]
+    layers = {'HRBFAC': [(g.Clone(), dict(a), r) for g, a, r in charted['HRBFAC']]}
+    layers['HRBFAC'].append((west.Clone(), {'CATHAF': '5'}, None))
+    seamarks.ChartedFacilities(charted).name(layers, items)
+    # One without an id is no charted one's.
+    assert [a.get('OBJNAM') for _, a, _ in layers['HRBFAC']] == ['Ouest', 'Est', None]
+
+
+def test_a_charted_harbour_too_large_to_be_read_whole_is_left_unnamed():
+    mile = 1852 / 111320
+    basin = square(0.2, 0.5, 0.2 + mile, 0.501)
+    charted = {'HRBFAC': [(basin, {'CATHAF': '5'}, 'hrbfac.1')]}
+    items = [({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.201, 0.5005))]
+    layers = {'HRBFAC': [(basin.Clone(), {'CATHAF': '5'}, 'hrbfac.1')]}
+    seamarks.ChartedFacilities(charted).name(layers, items)
+    assert 'OBJNAM' not in layers['HRBFAC'][0][1]
+
+
+def test_a_long_marina_stands_for_a_charted_harbour_just_past_its_far_end():
+    marina = square(0.2, 0.5, 0.2 + 1000 / 111320, 0.5001)
+    beyond = node(0.2 + 1100 / 111320, 0.50005)
+    facilities = seamarks.ChartedFacilities({'HRBFAC': [(beyond, {}, 'hrbfac.1')]})
+    assert facilities.is_charted('HRBFAC', marina)
+    assert not facilities.is_charted('HRBFAC', square(0.2, 0.5, 0.2 + 700 / 111320, 0.5001))
+
+
+def test_units_judge_an_osm_harbour_they_share_alike(tmp_path):
+    mile = 1852 / 111320
+    west, east = (-1.0, 0.0, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0)
+    # A charted harbour more than a mile past the west unit, at the far end of each marina.
+    shom = {'type': 'Feature', 'properties': {}, 'geometry': {'type': 'Point', 'coordinates': [1.2 * mile, 0.5]}}
+    (tmp_path / 'INFORMATIONS_PORTUAIRES_BDD_WFS__hrbfac_point.json').write_text(json.dumps({'features': [shom]}))
+    classes, attributes = build_unit.load_s57_tables()
+    marinas = [
+        ({'leisure': 'marina', 'name': 'Port du Sud'}, square(-0.001, 0.499, 1.25 * mile, 0.501)),
+        ({'leisure': 'marina', 'name': 'Port du Nord'}, square(0.9 * mile, 0.499, 1.25 * mile, 0.501)),
+    ]
+    for box in (west, east):
+        charted = build_unit.charted_near(
+            str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES, whole=True
+        )
+        facilities = seamarks.ChartedFacilities(charted)
+        layers = seamarks.seamark_layers(marinas, build_unit.bbox_polygon(*box), 'OSM', facilities=facilities)
+        # Too long to be judged alike, the first stays in both; the second is the charted one.
+        assert [a['OBJNAM'] for _, a, _ in layers.get('HRBFAC', ())] == ['Port du Sud']
+
+
+def test_a_harbour_far_north_gives_way_by_metres_not_degrees():
+    lat = 75.0
+    charted = {'SMCFAC': [(node(10.0, lat), {}, None)]}
+    facilities = seamarks.ChartedFacilities(charted)
+    # 0.01 degree of longitude is about 290 m there, 0.003 of latitude about 330 m.
+    assert facilities.is_charted('SMCFAC', node(10.01, lat))
+    assert not facilities.is_charted('SMCFAC', node(10.0, lat + 0.003))
+    assert not facilities.is_charted('HRBFAC', node(10.0, lat))
+
+
+def test_a_charted_harbour_outline_far_north_is_as_far_as_it_is(tmp_path):
+    lat = 85.0
+    north = 3200 / 111320
+    outline = square(10.0, lat + north, 10.01, lat + north + 0.001)
+    assert not seamarks.ChartedFacilities({'HRBFAC': [(outline, {}, None)]}).is_charted('HRBFAC', node(10.005, lat))
+    near = square(10.0, lat + 0.002, 10.01, lat + 0.003)
+    assert seamarks.ChartedFacilities({'HRBFAC': [(near, {}, None)]}).is_charted('HRBFAC', node(10.005, lat))
+    shom = {'type': 'Feature', 'properties': {}, 'geometry': json.loads(outline.ExportToJson())}
+    (tmp_path / 'INFORMATIONS_PORTUAIRES_BDD_WFS__hrbfac_polygon.json').write_text(json.dumps({'features': [shom]}))
+    classes, attributes = build_unit.load_s57_tables()
+    harbour = square(10.004, lat - 0.0005, 10.006, lat + 0.0005)
+    # The outline lies beyond the southern unit's window and inside the northern one's.
+    south, north_box = (9.9, lat - 0.1, 10.1, lat), (9.9, lat, 10.1, lat + 0.1)
+    seen = []
+    for box in (south, north_box):
+        charted = build_unit.charted_near(
+            str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES, whole=True
+        )
+        seen.append(len(charted.get('HRBFAC', ())))
+        layers = seamarks.seamark_layers(
+            [({'seamark:type': 'harbour'}, harbour)],
+            build_unit.bbox_polygon(*box),
+            'OSM',
+            facilities=seamarks.ChartedFacilities(charted),
+        )
+        assert len(layers['HRBFAC']) == 1
+    assert seen == [0, 1]
+
+
+def test_each_unit_names_a_charted_harbour_from_all_of_it(tmp_path):
+    mile = 1852 / 111320
+    # Its western end reaches the west unit; the rest lies past that unit's mile.
+    basin = square(-0.0001, 0.499, 3 * mile, 0.4995)
+    shom = {'type': 'Feature', 'id': 'hrbfac.1', 'properties': {}, 'geometry': json.loads(basin.ExportToJson())}
+    (tmp_path / 'INFORMATIONS_PORTUAIRES_BDD_WFS__hrbfac_polygon.json').write_text(json.dumps({'features': [shom]}))
+    classes, attributes = build_unit.load_s57_tables()
+    items = [({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.0, 0.4993))]
+    for box in ((-1.0, 0.0, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0)):
+        charted = build_unit.charted_near(
+            str(tmp_path), attributes, classes, box, None, seamarks.FACILITY_CLASSES, whole=True
+        )
+        [(seen, _, _)] = charted['HRBFAC']
+        assert seen.GetArea() == pytest.approx(basin.GetArea())
+        layers = {'HRBFAC': [(basin.Clone(), {}, 'hrbfac.1')]}
+        seamarks.ChartedFacilities(charted).name(layers, items)
+        # Too large to be read whole by every unit it reaches: neither names it.
+        assert 'OBJNAM' not in layers['HRBFAC'][0][1]
+
+
+def test_only_a_chart_harbour_shown_at_every_zoom_stands_for_an_osm_one_but_each_is_named(tmp_path):
+    classes, attributes = build_unit.load_s57_tables()
+    box = (0.0, 0.0, 1.0, 1.0)
+    for band, ident in ((1, 'small-scale'), (4, 'berthing')):
+        feature = {
+            'type': 'Feature',
+            'id': ident,
+            'properties': {},
+            'geometry': json.loads(node(0.5, 0.5).ExportToJson()),
+        }
+        (tmp_path / f'{band}__HRBFAC__{ident}.json').write_text(json.dumps({'features': [feature]}))
+    charted = build_unit.charted_near(
+        str(tmp_path / 'wfs'),
+        attributes,
+        classes,
+        box,
+        str(tmp_path),
+        seamarks.FACILITY_CLASSES,
+        whole=True,
+        every_zoom=True,
+    )
+    # The berthing-scale harbour shows from z15 only, so below it the OSM one is all there is.
+    assert [(ident, shown is not None) for _, _, ident, shown in charted['HRBFAC']] == [
+        ('small-scale', True),
+        ('berthing', False),
+    ]
+    facilities = seamarks.ChartedFacilities(charted)
+    assert facilities.is_charted('HRBFAC', node(0.5, 0.5))
+    # It still names the charted one, whatever zooms that one shows at.
+    layers = {'HRBFAC': [(node(0.5, 0.5), {}, 'berthing')]}
+    facilities.name(layers, [({'seamark:type': 'harbour', 'name': 'Quay'}, node(0.5, 0.5))])
+    assert layers['HRBFAC'][0][1] == {'OBJNAM': 'Quay'}
+
+
+def test_a_chart_harbour_stands_for_an_osm_one_only_where_no_larger_scale_takes_over(tmp_path):
+    classes, attributes = build_unit.load_s57_tables()
+    # About 2.2 km long, too large to be named; its part shown at every zoom
+    # is about 560 m square, small enough on its own.
+    harbour = build_unit.bbox_polygon(0.4, 0.5, 0.42, 0.505)
+    finer = build_unit.bbox_polygon(0.405, 0.0, 1.0, 1.0)
+
+    def save(band, objl, ident, geom, **props):
+        feature = {'type': 'Feature', 'id': ident, 'properties': props, 'geometry': json.loads(geom.ExportToJson())}
+        (tmp_path / f'{band}__{objl}__{ident}.json').write_text(json.dumps({'features': [feature]}))
+
+    save(1, 'HRBFAC', 'basin', harbour)
+    save(3, 'M_COVR', 'approach', finer, catcov=1)
+    charted = build_unit.charted_near(
+        str(tmp_path / 'wfs'),
+        attributes,
+        classes,
+        (0.0, 0.0, 1.0, 1.0),
+        str(tmp_path),
+        seamarks.FACILITY_CLASSES,
+        whole=True,
+        every_zoom=True,
+    )
+    # From z13 the approach chart takes over all but the western end, where
+    # the basin is not drawn, so only that end stands for an OSM harbour.
+    [(whole, _, _, shown)] = charted['HRBFAC']
+    assert whole.GetArea() == pytest.approx(harbour.GetArea())
+    assert shown.GetArea() == pytest.approx(harbour.GetArea() / 4)
+    assert shown.Within(build_unit.bbox_polygon(0.4, 0.5, 0.405, 0.505).Buffer(1e-9))
+    assert seamarks.span_m(shown) < seamarks.LARGEST_JUDGED_FACILITY_M <= seamarks.span_m(whole)
+    facilities = seamarks.ChartedFacilities(charted)
+    assert facilities.is_charted('HRBFAC', node(0.402, 0.502))
+    assert not facilities.is_charted('HRBFAC', node(0.415, 0.502))
+    # Naming judges the whole basin, too large for every unit to read: unnamed.
+    layers = {'HRBFAC': [(harbour.Clone(), {}, 'basin')]}
+    facilities.name(layers, [({'seamark:type': 'harbour', 'name': 'Ouest'}, node(0.402, 0.502))])
+    assert 'OBJNAM' not in layers['HRBFAC'][0][1]
+
+
+def test_a_point_chart_harbour_a_larger_scale_takes_over_stands_for_no_osm_one(tmp_path):
+    classes, attributes = build_unit.load_s57_tables()
+
+    def save(band, objl, ident, geom, **props):
+        feature = {'type': 'Feature', 'id': ident, 'properties': props, 'geometry': json.loads(geom.ExportToJson())}
+        (tmp_path / f'{band}__{objl}__{ident}.json').write_text(json.dumps({'features': [feature]}))
+
+    save(1, 'HRBFAC', 'harbour', node(0.5, 0.5))
+    save(3, 'M_COVR', 'approach', build_unit.bbox_polygon(0.4, 0.4, 0.6, 0.6), catcov=1)
+    charted = build_unit.charted_near(
+        str(tmp_path / 'wfs'),
+        attributes,
+        classes,
+        (0.0, 0.0, 1.0, 1.0),
+        str(tmp_path),
+        seamarks.FACILITY_CLASSES,
+        whole=True,
+        every_zoom=True,
+    )
+    [(_, _, _, shown)] = charted['HRBFAC']
+    assert shown is None
+
+
+def test_a_metre_matched_fits_the_window_read_in_degrees():
+    # A charted harbour SAME_FACILITY_M due north of an OSM one lies inside the
+    # aid window the OSM one is read in, on the same scale.
+    lat = 0.0
+    osm = node(0.0, lat)
+    charted = node(0.0, lat + seamarks.SAME_FACILITY_M / seamarks.METRES_PER_DEGREE)
+    assert seamarks.metres_between(square(-0.0001, -0.0001, 0.0001, 0.0001), charted) == pytest.approx(
+        seamarks.SAME_FACILITY_M - 0.0001 * seamarks.METRES_PER_DEGREE, rel=1e-6
+    )
+    assert seamarks.metres_between(osm, charted) == pytest.approx(seamarks.SAME_FACILITY_M)
 
 
 def test_an_osm_bridge_gives_way_to_a_charted_one_where_both_chart_it():

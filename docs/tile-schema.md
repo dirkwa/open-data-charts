@@ -52,6 +52,8 @@ classes with their standard attributes.
 | `SLCONS`, `PONTON` | line, polygon | piers, breakwaters, pontoons | `CATSLC` |
 | `BRIDGE` | line, polygon | a bridge: a line across the way under it with its clearance, or OpenStreetMap's outline where it crosses water | `VERCLR`, `VERCCL`, `VERCOP`, `CATBRG`, `COMCHA` |
 | `RDOCAL` | point, line | a calling-in point, where a vessel reports to traffic control | `COMCHA`, `ORIENT`, `TRAFIC`, `OBJNAM` |
+| `HRBFAC` | point, polygon | a harbour | `CATHAF`, `OBJNAM`, `COMCHA` |
+| `SMCFAC` | point, polygon | a small craft facility: fuel, water, slipway, club and so on | `CATSCF`, `OBJNAM` |
 | `LNDRGN`, `SEAARE` | point | place names | `OBJNAM` |
 
 Buoys, beacons, lights, anchorages, traffic separation schemes,
@@ -96,12 +98,12 @@ remarks in `INFORM`.
   stands on, or as a disk round it where no line passes close, and states
   no `VERDAT`: the FTIA gives the sea's clearances from mean water and the
   lakes' from high water.
-- **The VHF channel to call** a bridge, lock basin (`LOKBSN`) or gate
-  (`GATCON`) on, and of a calling-in point (`RDOCAL`), is in `COMCHA`, a comma-separated list such as `18,22`
+- **The VHF channel to call** a bridge, lock basin (`LOKBSN`), gate
+  (`GATCON`) or harbour (`HRBFAC`) on, and of a calling-in point (`RDOCAL`), is in `COMCHA`, a comma-separated list such as `18,22`
   (a channel number, with `A` or `B` for a simplex half, or the UK's
   marina channels `M` and `M2`). In the S-101 cells, whose bridges, lock
   basins and gates have no channel of their own, it is on the
-  `ContactDetails` they link to.
+  `ContactDetails` they link to; a harbour carries its own.
 - **A calling-in point's direction** is in `ORIENT` (degrees) and
   `TRAFIC` (1 inbound, 2 outbound, 3 one-way, 4 two-way), each only where
   the source gives it; none is guessed. An S-101 `RadioCallingInPoint`

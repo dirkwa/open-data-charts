@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip('osgeo')
 
-from odc import chart, index, units  # noqa: E402
+from odc import build_unit, chart, index, seamarks, units  # noqa: E402
 from odc.grid import Unit  # noqa: E402
 
 REGION = {'id': 'test', 'name': 'Test', 'bbox': [165.9, -22.6, 167.3, -21.95]}
@@ -570,6 +570,62 @@ def test_structures_alone_do_not_widen_the_shom_aid_digest(tmp_path):
     farm = {'type': 'Feature', 'geometry': None, 'properties': {'landuse': 'aquaculture'}}
     path.write_text(json.dumps(wreck) + '\n' + json.dumps(farm) + '\n')
     assert not units.has_aids(str(path))
+    # Nor is a harbour, a marina or a small craft facility.
+    harbour = {'type': 'Feature', 'geometry': None, 'properties': {'seamark:type': 'harbour'}}
+    marina = {'type': 'Feature', 'geometry': None, 'properties': {'leisure': 'marina'}}
+    facility = {'type': 'Feature', 'geometry': None, 'properties': {'seamark:type': 'small_craft_facility'}}
+    path.write_text('\n'.join(json.dumps(f) for f in (harbour, marina, facility)) + '\n')
+    assert not units.has_aids(str(path))
+    assert units.has_facilities(str(path))
+
+
+def test_another_sources_harbour_counts_a_mile_past_the_build_box_where_osm_has_harbours():
+    aid_window = units.wfs_aid_window(True)
+    assert units.wider('HRBFAC', False, True, aid_window) is units.facility_window
+    assert units.wider('SMCFAC', True, True, aid_window) is units.facility_window
+    assert units.wider('HRBFAC', True, False, aid_window) is None
+    assert units.wider('BOYLAT', True, False, aid_window) is aid_window
+    assert units.wider('BOYLAT', False, True, aid_window) is None
+    reach = units.seamark_reach(False)
+    harbour = {'properties': {'leisure': 'marina'}}
+    buoy = {'properties': {'seamark:type': 'buoy_lateral'}}
+    box = (166.0, -22.0, 166.1, -21.9)
+    assert reach(buoy, box) == box
+    assert reach(harbour, box) == seamarks.aid_window(box)
+
+
+def test_with_emodnet_another_sources_harbour_past_a_mile_leaves_the_unit_as_it_is(tmp_path):
+    (tmp_path / 'dem').mkdir()
+    (tmp_path / 'wfs').mkdir()
+    (tmp_path / 'human-activities').mkdir()
+    (tmp_path / 'human-activities' / 'lighthouses.json').write_text('{"type": "FeatureCollection", "features": []}')
+    write_land(tmp_path / 'land.gpkg', [box_wkt(166.2, -22.3, 166.21, -22.29)])
+    write_grid(tmp_path / 'dem' / 'emodnet_a.tif', A.bounds[0], A.bounds[3], 0.01, 50)
+    far = [
+        {'type': 'Feature', 'properties': props, 'geometry': {'type': 'Point', 'coordinates': [0, 0]}}
+        for props in ({'seamark:type': 'buoy_lateral'}, {'leisure': 'marina'})
+    ]
+    (tmp_path / 'seamarks.geojsonseq').write_text(''.join(json.dumps(f) + '\n' for f in far))
+    box = A.build_box.bbox
+    lat = (box[1] + box[3]) / 2
+
+    def versions(layer, name, metres_west=2_000):
+        lon = box[0] - metres_west / (seamarks.METRES_PER_DEGREE * math.cos(math.radians(lat)))
+        feature = {
+            'type': 'Feature',
+            'properties': {'objnam': name},
+            'geometry': {'type': 'Point', 'coordinates': [lon, lat]},
+        }
+        path = tmp_path / 'wfs' / f'NS__{layer}.json'
+        path.write_text(json.dumps({'type': 'FeatureCollection', 'features': [feature]}))
+        out = units.unit_versions([A], str(tmp_path), {'surveys': {}}, 'b', 'x')[A.id]
+        path.unlink()
+        return out
+
+    # Past the mile, within EMODnet's give-way radius beyond it.
+    assert versions('boylat', 'one') != versions('boylat', 'two')
+    assert versions('hrbfac_point', 'one') == versions('hrbfac_point', 'two')
+    assert versions('hrbfac_point', 'one', 1_000) != versions('hrbfac_point', 'two', 1_000)
 
 
 def test_a_fis_line_counts_only_for_the_units_its_geometry_reaches(tmp_path):
@@ -752,3 +808,16 @@ def test_a_benthic_patch_ringing_a_build_box_leaves_its_version_alone(tmp_path):
         return digests.versions()
 
     assert versions('Sand')[A.id] == versions('Rock')[A.id]
+
+
+def test_chart_coverage_reaches_as_far_as_an_osm_facility_gives_way():
+    # It cuts a charted harbour's part shown at every zoom where it lies, and
+    # an OSM harbour gives way to that part up to a mile past its build box.
+    bbox = (0.0, 0.0, 0.01, 0.01)
+    grown = units.coverage_reach(None)({}, bbox)
+    assert grown == seamarks.aid_window(bbox)
+    split = units.coverage_reach(lambda feature, bbox: chart.reach_of_areas([(0.005, 0.1, 0.005, 0.1)], feature, bbox))
+    reach = split({}, bbox)
+    for x, y in ((-0.016, -0.016), (0.09, 0.09)):
+        assert reach.Intersects(build_unit.bbox_polygon(x, y, x + 1e-4, y + 1e-4))
+    assert not reach.Intersects(build_unit.bbox_polygon(-0.02, 0.05, -0.019, 0.051))
