@@ -224,7 +224,8 @@ their channel, direction (`ORIENT`) and traffic flow (`TRAFIC`). Harbours
 (`HRBFAC`, with their category and VHF channel; a marina mapped as
 `leisure=marina` alone counts as one) and small craft facilities
 (`SMCFAC`) come from the same tags; one gives way to a charted harbour or
-facility within 300 m of it or meeting its outline (the OSM object whole,
+facility within 300 m of it or meeting its outline (a chart's only where it
+is shown at every zoom; the OSM object whole,
 the charted ones read a mile past the unit, so every unit decides alike;
 an OSM one about 1.5 km across or more is always kept, as no unit could
 see all the charted ones near it), and the nearest such OSM one names the

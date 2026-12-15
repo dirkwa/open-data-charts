@@ -1408,15 +1408,19 @@ def wfs_features(wfs_dir, attributes, classes, land, bbox_geom, only=None, clip=
     return by_class
 
 
-def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only, whole=False):
+def charted_near(wfs_dir, attributes, classes, bbox, chart_dir, only, whole=False, every_zoom=False):
     """The Shom objects of the classes in only, and a chart's (the FTIA's),
     a mile past bbox's edge included; with whole, each uncut, so every unit
-    that reads one measures the same object."""
+    that reads one measures the same object; with every_zoom, only the
+    chart's that it shows at every zoom, as one shown at some zooms only
+    leaves the other source's object missing at the rest."""
     window = bbox_polygon(*seamarks.aid_window(bbox))
     found = wfs_features(wfs_dir, attributes, classes, None, window, only, clip=not whole)
     if chart_dir:
         for path in chart.chart_files(chart_dir, chart.geometry_bounds(window)):
-            _, objl, _ = chart.parse_file_name(path)
+            band, objl, _ = chart.parse_file_name(path)
+            if every_zoom and chart.BAND_MINZOOM[band] > chart.BAND_MINZOOM[0]:
+                continue
             if objl in only:
                 features = chart.read_features(path) if whole else chart.read_features(path, window)
                 found.setdefault(objl, []).extend(f for f in features if f[0].Intersects(window))
@@ -2386,7 +2390,16 @@ def main():
 
         # An OSM harbour or small craft facility Shom or a chart has is that one.
         facilities = seamarks.ChartedFacilities(
-            charted_near(args.wfs, attributes, classes, args.bbox, args.chart, seamarks.FACILITY_CLASSES, whole=True)
+            charted_near(
+                args.wfs,
+                attributes,
+                classes,
+                args.bbox,
+                args.chart,
+                seamarks.FACILITY_CLASSES,
+                whole=True,
+                every_zoom=True,
+            )
         )
         marks = seamarks.seamark_layers(
             osm.read_features(args.seamarks, args.bbox),

@@ -711,6 +711,43 @@ def test_each_unit_names_a_charted_harbour_from_all_of_it(tmp_path):
         assert 'OBJNAM' not in layers['HRBFAC'][0][1]
 
 
+def test_only_a_chart_harbour_shown_at_every_zoom_stands_for_an_osm_one(tmp_path):
+    classes, attributes = build_unit.load_s57_tables()
+    box = (0.0, 0.0, 1.0, 1.0)
+    for band, ident in ((1, 'small-scale'), (4, 'berthing')):
+        feature = {
+            'type': 'Feature',
+            'id': ident,
+            'properties': {},
+            'geometry': json.loads(node(0.5, 0.5).ExportToJson()),
+        }
+        (tmp_path / f'{band}__HRBFAC__{ident}.json').write_text(json.dumps({'features': [feature]}))
+    charted = build_unit.charted_near(
+        str(tmp_path / 'wfs'),
+        attributes,
+        classes,
+        box,
+        str(tmp_path),
+        seamarks.FACILITY_CLASSES,
+        whole=True,
+        every_zoom=True,
+    )
+    # The berthing-scale harbour shows from z15 only, so below it the OSM one is all there is.
+    assert [ident for _, _, ident in charted['HRBFAC']] == ['small-scale']
+
+
+def test_a_metre_matched_fits_the_window_read_in_degrees():
+    # A charted harbour SAME_FACILITY_M due north of an OSM one lies inside the
+    # aid window the OSM one is read in, on the same scale.
+    lat = 0.0
+    osm = node(0.0, lat)
+    charted = node(0.0, lat + seamarks.SAME_FACILITY_M / seamarks.METRES_PER_DEGREE)
+    assert seamarks.metres_between(square(-0.0001, -0.0001, 0.0001, 0.0001), charted) == pytest.approx(
+        seamarks.SAME_FACILITY_M - 0.0001 * seamarks.METRES_PER_DEGREE, rel=1e-6
+    )
+    assert seamarks.metres_between(osm, charted) == pytest.approx(seamarks.SAME_FACILITY_M)
+
+
 def test_an_osm_bridge_gives_way_to_a_charted_one_where_both_chart_it():
     span = ogr.CreateGeometryFromWkt('LINESTRING (0.2 0.5, 0.3 0.5)')
     charted = ogr.CreateGeometryFromWkt('LINESTRING (0.25 0.499, 0.25 0.501)')

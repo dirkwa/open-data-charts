@@ -1007,6 +1007,9 @@ def lon_lat():
 
 
 LON_LAT = lon_lat()
+# The sphere on which a degree of latitude is METRES_PER_DEGREE, so a distance
+# measured on it fits the windows read in degrees around a unit.
+SPHERE_M = METRES_PER_DEGREE * 180 / math.pi
 
 
 def metres_between(geom, other):
@@ -1017,7 +1020,7 @@ def metres_between(geom, other):
         return math.hypot(east, (other.GetY() - geom.GetY()) * METRES_PER_DEGREE)
     where = point_of(geom)
     around = osr.SpatialReference()
-    around.ImportFromProj4(f'+proj=aeqd +lat_0={where.GetY()} +lon_0={where.GetX()} +units=m +R=6371008.8')
+    around.ImportFromProj4(f'+proj=aeqd +lat_0={where.GetY()} +lon_0={where.GetX()} +units=m +R={SPHERE_M}')
     to_around = osr.CoordinateTransformation(LON_LAT, around)
     local = []
     for part in (geom, other):
