@@ -1001,3 +1001,12 @@ def test_the_overview_keeps_the_detail_geometry_where_geos_refuses_the_simplifie
     [kept] = s101.overview(content, unit).shapes
     assert (kept.layer, kept.code, kept.attrs) == ('RESARE', 'RestrictedArea', attrs)
     assert kept.geom.Equals(area)
+
+
+def test_contours_skip_the_empty_lines_two_boundaries_can_meet_in():
+    from osgeo import ogr
+
+    a = ogr.CreateGeometryFromWkt('LINESTRING (0 0, 1 0)')
+    b = ogr.CreateGeometryFromWkt('LINESTRING (1 0, 2 0)')
+    merged = s101_overview.merge_lines([a, ogr.Geometry(ogr.wkbLineString), b])
+    assert [line.GetPointCount() for line in merged] == [3]
