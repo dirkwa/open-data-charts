@@ -176,7 +176,7 @@ def test_the_aid_window_reaches_a_mile_beyond_the_box():
 
 
 def test_with_seamarks_the_shom_aids_are_fetched_a_mile_past_the_region():
-    from odc import sources
+    from odc import human_activities, sources
 
     region = {'bbox': [-1.0, 49.0, 0.0, 50.0], 'sources': ['shom-wfs']}
     plain = sources.wfs_bounds(region)
@@ -186,6 +186,10 @@ def test_with_seamarks_the_shom_aids_are_fetched_a_mile_past_the_region():
     # A Shom harbour there may be the one an OSM harbour in the region is.
     structures = sources.wfs_bounds({**region, 'sources': ['shom-wfs', 'openseamap-structures']})
     assert structures == seamarks.aid_window(plain)
+    # With OSM seamarks as well, the marks EMODnet's give way to still reach further.
+    both = ['shom-wfs', 'openseamap', 'openseamap-structures', 'emodnet-human-activities']
+    combined = sources.wfs_bounds({**region, 'sources': both})
+    assert combined == seamarks.aid_window(human_activities.give_way_window(plain))
 
 
 def test_a_shom_aid_past_the_build_box_still_takes_the_place_of_an_osm_aid(tmp_path):

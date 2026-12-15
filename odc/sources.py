@@ -671,10 +671,8 @@ def wfs_bounds(region):
     as well."""
     bounds = fetch_bounds(region)
     sources = region.get('sources', [])
-    if 'openseamap-structures' in sources:
-        return seamarks.aid_window(bounds)
     if 'openseamap' not in sources:
-        return bounds
+        return seamarks.aid_window(bounds) if 'openseamap-structures' in sources else bounds
     if 'emodnet-human-activities' in sources:
         # The OSM marks EMODnet's lighthouses and farms give way to reach further.
         bounds = human_activities.give_way_window(bounds)
