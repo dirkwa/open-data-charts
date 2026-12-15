@@ -1070,8 +1070,12 @@ def read_layers(geojson_dir):
 
 
 def ogr_geometry(geometry):
-    geom = ogr.CreateGeometryFromJson(json.dumps(geometry))
-    # Depth bands on the chart grid touch themselves at corners: GEOS says why for each.
+    # Depth bands on the chart grid touch themselves at corners.
+    return valid(ogr.CreateGeometryFromJson(json.dumps(geometry)))
+
+
+def valid(geom):
+    # GEOS says why for each invalid geometry; quietly repaired here.
     gdal.PushErrorHandler('CPLQuietErrorHandler')
     try:
         return geom if geom.IsValid() else geom.MakeValid()
@@ -1545,7 +1549,12 @@ def overview(content, unit):
     box = box_polygon(*unit.bounds)
 
     def simplified(shape):
-        geom = cut(shape.geom.SimplifyPreserveTopology(OVERVIEW_TOLERANCE), box)
+        # Simplifying can leave a ring crossing itself or another, which GEOS cannot cut.
+        try:
+            geom = cut(valid(shape.geom.SimplifyPreserveTopology(OVERVIEW_TOLERANCE)), box)
+        except RuntimeError:
+            # GEOS refuses a few rings MakeValid leaves; the detail geometry stands.
+            geom = shape.geom
         return geom and Shape(
             shape.layer,
             shape.code,
