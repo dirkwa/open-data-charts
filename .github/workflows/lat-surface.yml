@@ -1,0 +1,63 @@
+name: LAT surface
+
+# Builds the surface of LAT below mean sea level (odc.msl_lat) from the EOT20
+# tide model and the TICON-3 gauges, and puts it in the release
+# "lat-surface", where the depth models on mean sea level take it from. Run
+# by hand: its inputs change only with a new EOT20 or TICON release, and a
+# new surface changes the version of every unit it reaches.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lat-surface
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  RELEASE: lat-surface
+  ASSET: msl-lat-eot20.tif
+  EOT20_URL: https://www.seanoe.org/data/00683/79489/data/85762.zip
+  TICON_URL: https://download.pangaea.de/dataset/951610/files/TICON_3.zip
+  PYTMD_VERSION: 3.1.0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the builder image
+        run: docker build -f builder/Dockerfile -t odc-builder .
+      - name: Download EOT20 and TICON-3
+        run: |
+          sudo mkdir -p /mnt/tides && sudo chown "$USER" /mnt/tides
+          cd /mnt/tides
+          agent='open-data-charts/0.1 (+https://github.com/dirkwa/open-data-charts)'
+          # The archive holds the ocean and the load tides; only the ocean tides are used.
+          curl -fsSL --retry 5 --retry-delay 10 -C - -A "$agent" -o eot20.zip "$EOT20_URL"
+          unzip -q eot20.zip ocean_tides.zip && rm eot20.zip
+          unzip -q ocean_tides.zip -x '__MACOSX/*' && rm ocean_tides.zip
+          curl -fsSL --retry 5 --retry-delay 10 -A "$agent" -o ticon.zip "$TICON_URL"
+          unzip -q ticon.zip TICON_3.txt && rm ticon.zip
+          ls ocean_tides | grep -q '_ocean_eot20\.nc$'
+      - name: Build the surface
+        run: |
+          mkdir -p out && chmod 777 out
+          docker run --rm --user root -v "$PWD:/src" -v /mnt/tides:/tides:ro -w /src -e PYTHONPATH=/src odc-builder sh -c "
+            apt-get update -q && apt-get install -y -q --no-install-recommends python3-pip python3-scipy python3-xarray python3-netcdf4 libopenblas0-pthread &&
+            pip3 install -q --break-system-packages pyTMD==$PYTMD_VERSION &&
+            python3 -m odc.msl_lat --eot20 /tides/ocean_tides --ticon /tides/TICON_3.txt out/$ASSET"
+      - name: Upload the surface
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 ||
+            gh release create "$RELEASE" --latest=false --title 'LAT surface' \
+              --notes 'LAT below mean sea level from the EOT20 tide model scaled to the TICON-3 tide gauges (both CC BY 4.0), for moving depth models from mean sea level to LAT (odc.msl_lat). Not for navigation.'
+          # The surface goes up as next-<asset> and replaces the old one only
+          # once it is complete, so a stopped run never loses it.
+          cp "out/$ASSET" "next-$ASSET"
+          gh release upload "$RELEASE" "next-$ASSET" --clobber
+          sh .github/scripts/replace-release-asset.sh "$ASSET"

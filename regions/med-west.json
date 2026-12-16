@@ -26,8 +26,7 @@
       "microtidal": true
     },
     {
-      "source": "mapa",
-      "msl_above_datum_m": 0.0
+      "source": "mapa"
     },
     {
       "source": "icgc"
@@ -72,6 +71,7 @@
     "EMODnet Human Activities (https://emodnet.ec.europa.eu/en/human-activities): wind farms, offshore installations, pipelines, cables, military areas, dumped munitions, UKHO worldwide wreck locations, lighthouses (Amateur Radio Lighthouse Society list), aquaculture, dredge spoil grounds, aggregate extraction areas and oil and gas wells, CC BY 4.0; not suitable for navigation",
     "EMODnet Seabed Habitats (2025): Seagrass cover (Essential Ocean Variable) in Europe, version 2025, https://emodnet.ec.europa.eu/geonetwork/srv/eng/catalog.search#/metadata/39746d9c-4220-425c-bc26-7cb3056c36a5, contains information sourced from multiple organisations through EMODnet Seabed Habitats, CC BY 4.0",
     "ProtectedSeas Navigator: Zetterlind, V. et al. (2025), Navigator - a global database of verified marine protected and managed area regulations and boundaries, Scientific Data 12, 1212, doi:10.1038/s41597-025-05535-2, ProtectedSeas, https://navigatormap.org, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified: only areas closed to anchoring, entry, transit or stopping, cut to the water, not a legal record, not to be used for navigation",
-    "Govern de les Illes Balears, Zones a regular (Decret 25/2018 conservació Posidonia), https://intranet.caib.es/opendatacataleg/dataset/zones-a-regular-decret-25-2018, CC BY (http://www.opendefinition.org/licenses/cc-by), modified: charted as areas where anchoring is restricted, not a legal record, not to be used for navigation"
+    "Govern de les Illes Balears, Zones a regular (Decret 25/2018 conservació Posidonia), https://intranet.caib.es/opendatacataleg/dataset/zones-a-regular-decret-25-2018, CC BY (http://www.opendefinition.org/licenses/cc-by), modified: charted as areas where anchoring is restricted, not a legal record, not to be used for navigation",
+    "LAT below mean sea level from the EOT20 tide model (Hart-Davis, M. et al. (2021), EOT20: a global ocean tide model from multi-mission satellite altimetry, Earth System Science Data 13, 3869-3884, DGFI-TUM, doi:10.17882/79489, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)) scaled to the TICON-3 tide gauges (Hart-Davis, M. et al. (2022), PANGAEA, doi:10.1594/PANGAEA.951610, CC BY 4.0); modified: lowest tide predicted over 19 years, scaled to the gauges and enlarged by a margin"
   ]
 }

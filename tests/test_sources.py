@@ -12,6 +12,27 @@ import pytest
 from odc import chart, osm, shom, sources, units
 
 
+def separation_tif(path, value, bounds=(-180.0, -90.0, 180.0, 90.0), step=0.5):
+    """A separation of `value` metres over `bounds`, nodata elsewhere."""
+    from osgeo import gdal
+
+    from odc import lat_model
+
+    width, height = round((bounds[2] - bounds[0]) / step), round((bounds[3] - bounds[1]) / step)
+    ds = gdal.GetDriverByName('GTiff').Create(str(path), width, height, 1, gdal.GDT_Float32)
+    ds.SetGeoTransform((bounds[0], step, 0.0, bounds[3], 0.0, -step))
+    ds.SetProjection(lat_model.wgs84())
+    ds.GetRasterBand(1).SetNoDataValue(lat_model.NODATA)
+    ds.GetRasterBand(1).Fill(value)
+    ds = None
+    return str(path)
+
+
+def uniform_separation(monkeypatch, tmp_path, value, bounds=(-180.0, -90.0, 180.0, 90.0), step=0.5):
+    path = separation_tif(tmp_path / 'separation.tif', value, bounds, step)
+    monkeypatch.setattr(sources, 'msl_separation', lambda region_bounds, tmp: path)
+
+
 def test_wfs_layers_are_paged_by_their_key_and_keep_stable_ids(monkeypatch):
     rows = [{'type': 'Feature', 'id': f'x.fid-{i}', 'properties': {'gid': 10 + i}, 'geometry': None} for i in range(5)]
     asked = []
@@ -785,14 +806,16 @@ def test_the_catalan_model_keeps_the_shoalest_metre_of_each_cell_and_only_its_ow
     monkeypatch.setattr(sources, 'icgc_model', lambda tmp: str(tmp_path / 'copy.tif'))
     shutil.copy(model, tmp_path / 'copy.tif')
     monkeypatch.setattr(sources, 'ICGC_GRID', lat_model.Grid(1 / 4000, 1))
+    uniform_separation(monkeypatch, tmp_path, 0.25)
     target = tmp_path / 'dem'
     target.mkdir()
     sources.fetch_icgc((-1.0, 39.0, 3.5, 43.0), str(target), str(tmp_path))
     assert sorted(p.name for p in target.iterdir()) == ['icgc_+41_+002.tif']
     out = gdal.Open(str(target / 'icgc_+41_+002.tif')).ReadAsArray()
     water = out[(out != lat_model.NODATA) & (out < 0)]
-    # Only a cell that a chunk edge cuts to a sliver can miss its rocks.
-    assert water.size and (water == -1.0).mean() > 0.95
+    # On LAT, a quarter metre below mean sea level here. Only a cell that a
+    # chunk edge cuts to a sliver can miss its rocks.
+    assert water.size and (water == -0.75).mean() > 0.95
     assert not ((out > lat_model.MAX_HEIGHT_M) & (out != lat_model.NODATA)).any()
 
 
@@ -816,6 +839,7 @@ def test_the_mirrored_catalan_model_is_joined_from_its_checked_parts(monkeypatch
 
 def test_a_region_away_from_catalonia_fetches_no_catalan_model(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, 'icgc_model', lambda tmp: pytest.fail('fetched'))
+    monkeypatch.setattr(sources, 'msl_separation', lambda bounds, tmp: pytest.fail('fetched'))
     sources.fetch_icgc((10.0, 40.0, 12.0, 42.0), str(tmp_path), str(tmp_path))
 
 
@@ -842,15 +866,16 @@ def test_the_rion_survey_keeps_the_shoalest_metre_of_each_chart_cell(tmp_path, m
     ds.GetRasterBand(1).WriteArray(depths)
     ds = None
     monkeypatch.setattr(sources, 'save_url', lambda url, path, **kw: shutil.copy(model, path))
+    uniform_separation(monkeypatch, tmp_path, 0.5)
     target = tmp_path / 'dem'
     target.mkdir()
     sources.fetch_rion((21.08, 34.3, 31.66, 42.05), str(target), str(tmp_path))
     assert sorted(p.name for p in target.iterdir()) == ['rion_+38_+021.tif']
     out = gdal.Open(str(target / 'rion_+38_+021.tif')).ReadAsArray()
     water = out[out != lat_model.NODATA]
-    assert water.size and set(np.unique(water)) <= {-52.0, -60.0}
+    assert water.size and set(np.unique(water)) <= {-51.5, -59.5}
     # Only a cell that the survey's edge cuts to a sliver can miss its crest.
-    assert (water == -52.0).mean() > 0.95
+    assert (water == -51.5).mean() > 0.95
     assert not (tmp_path / 'rion.tif').exists()
 
 
@@ -948,6 +973,7 @@ def test_a_region_away_from_vanern_fetches_no_lake_model(monkeypatch, tmp_path):
 
 def test_a_region_away_from_the_strait_fetches_no_rion_survey(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, 'save_url', lambda url, path, **kw: pytest.fail('fetched'))
+    monkeypatch.setattr(sources, 'msl_separation', lambda bounds, tmp: pytest.fail('fetched'))
     sources.fetch_rion((9.8, 34.3, 21.1, 39.9), str(tmp_path), str(tmp_path))
 
 
@@ -1252,7 +1278,7 @@ def test_between_two_crossings_of_one_contour_nothing_is_filled():
     assert (filled[0, 5:8] == nodata).all()
 
 
-def test_mapa_contours_go_on_the_chart_datum_shoaler_first_and_never_across_land(monkeypatch, tmp_path):
+def test_mapa_contours_go_on_lat_shoaler_first_and_never_across_land(monkeypatch, tmp_path):
     from osgeo import gdal, ogr
 
     def line(contour, coords):
@@ -1283,9 +1309,12 @@ def test_mapa_contours_go_on_the_chart_datum_shoaler_first_and_never_across_land
     feature.SetGeometry(ogr.CreateGeometryFromWkt('POLYGON((0.203 0.4,0.207 0.4,0.207 0.7,0.203 0.7,0.203 0.4))'))
     layer.CreateFeature(feature)
     ds = layer = feature = None
+    # LAT lies 1.5 m below mean sea level west of 0.15 degrees; east of it
+    # no surface reaches.
+    uniform_separation(monkeypatch, tmp_path, 1.5, (-1.0, -1.0, 0.15, 1.0), 0.05)
     target = tmp_path / 'dem'
     target.mkdir()
-    sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), 1.5, land_path)
+    sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), land_path)
     assert sorted(os.listdir(target)) == ['mapa_+00_+000.tif']
     ds = gdal.Open(str(target / 'mapa_+00_+000.tif'))
     x0, dx, _, y0, _, dy = ds.GetGeoTransform()
@@ -1297,7 +1326,8 @@ def test_mapa_contours_go_on_the_chart_datum_shoaler_first_and_never_across_land
 
     assert at(0.1, 0.55) == -13.5
     assert -8.5 < at(0.1075, 0.55) < -3.5
-    for lon in (0.2015, 0.205, 0.2085):
+    # Without a separation the contours are left to the region's model.
+    for lon in (0.2, 0.2015, 0.205, 0.2085, 0.21):
         assert at(lon, 0.55) == band.GetNoDataValue()
 
 
@@ -1325,6 +1355,7 @@ def test_mapa_one_page_burns_the_shoalest_contour_and_a_refresh_drops_stale_tile
     ds = ogr.GetDriverByName('GPKG').CreateDataSource(land_path)
     ds.CreateLayer('land', geom_type=ogr.wkbPolygon)
     ds = None
+    uniform_separation(monkeypatch, tmp_path, 0.0)
     target = tmp_path / 'dem'
     target.mkdir()
     stale = target / 'mapa_+05_+005.tif'
@@ -1335,11 +1366,11 @@ def test_mapa_one_page_burns_the_shoalest_contour_and_a_refresh_drops_stale_tile
 
     monkeypatch.setattr(sources, 'mapa_pages', failing)
     with pytest.raises(OSError):
-        sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), 0.0, land_path)
+        sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), land_path)
     assert stale.exists()
 
     monkeypatch.setattr(sources, 'mapa_pages', mapa_pages)
-    sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), 0.0, land_path)
+    sources.fetch_mapa((0.05, 0.45, 0.3, 0.65), str(target), str(tmp_path), land_path)
     assert sorted(os.listdir(target)) == ['mapa_+00_+000.tif']
     ds = gdal.Open(str(target / 'mapa_+00_+000.tif'))
     x0, dx, _, y0, _, dy = ds.GetGeoTransform()
@@ -1429,3 +1460,38 @@ def test_an_osm_export_with_nothing_in_it_is_left_empty(monkeypatch, tmp_path, w
     assert target.read_bytes() == (written if kept is None else kept)
     if kept is not None:
         assert not units.has_aids(str(target))
+
+
+def test_a_shom_grid_on_mean_sea_level_moves_to_chart_datum_and_drops_cells_without_a_separation(tmp_path):
+    from osgeo import gdal
+
+    from odc import lat_model
+
+    heights = np.array([[-10.0, 5.0, -99999.0], [-20.0, -1.0, -3.0]], dtype='float32')
+    path = str(tmp_path / 'shom.asc')
+    mem = gdal.GetDriverByName('MEM').Create('', 3, 2, 1, gdal.GDT_Float32)
+    mem.SetGeoTransform((9.0, 0.1, 0.0, 42.2, 0.0, -0.1))
+    mem.GetRasterBand(1).SetNoDataValue(-99999.0)
+    mem.GetRasterBand(1).WriteArray(heights)
+    gdal.GetDriverByName('AAIGrid').CreateCopy(path, mem)
+    # The separation reaches the two western columns only.
+    separation = separation_tif(tmp_path / 'separation.tif', 0.4, (8.0, 41.0, 9.2, 43.0), 0.01)
+    sources.asc_on_lat(path, separation)
+    out = gdal.Open(path)
+    assert out.GetGeoTransform() == mem.GetGeoTransform()
+    np.testing.assert_allclose(out.ReadAsArray(), [[-9.6, 5.4, -99999.0], [-19.6, -0.6, -99999.0]], atol=1e-4)
+    assert lat_model.NODATA != out.GetRasterBand(1).GetNoDataValue()
+
+
+def test_the_separation_takes_bathyelli_only_where_france_s_surface_reaches(monkeypatch, tmp_path):
+    from odc import msl_lat
+
+    asked = []
+    monkeypatch.setattr(sources, 'msl_lat_surface', lambda tmp: 'surface.tif')
+    monkeypatch.setattr(msl_lat, 'france', lambda tmp: 'france.tif')
+    monkeypatch.setattr(
+        msl_lat, 'separation', lambda surface, bounds, path, national=None: asked.append((surface, national))
+    )
+    sources.msl_separation((-6.3, 43.0, -5.6, 44.1), str(tmp_path / 'a'))
+    sources.msl_separation((21.1, 34.3, 31.6, 42.0), str(tmp_path / 'b'))
+    assert asked == [('surface.tif', 'france.tif'), ('surface.tif', None)]

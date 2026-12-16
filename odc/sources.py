@@ -1,7 +1,8 @@
 """Download a region's chart inputs other than the surveys (see odc.mirror):
 
   wfs/<namespace>__<layer>.json   Shom WFS S-57 objects (Licence Ouverte 2.0)
-  dem/*.asc                       Shom bathymetric DEMs of the region's coasts, if any
+  dem/*.asc                       Shom bathymetric DEMs of the region's coasts, if any; one on mean
+                                  sea level (`"msl": true`) moved to chart datum (odc.msl_lat)
   dem/emodnet_*.tif               EMODnet Bathymetry DTM over the region (CC BY 4.0), if asked for
   dem/emodnethr_*.tif             EMODnet Bathymetry high-resolution DTMs the region lists, on top
                                   of every other model, the later in the list on top, if asked for
@@ -19,13 +20,14 @@
                                   or a coarser one, if asked for
   dem/nonna_*.tif                 CHS's NONNA-100 and NONNA-10 models of Canadian waters on chart
                                   datum (CHS NONNA Licence), no data beyond them, if asked for
-  dem/mapa_*.tif                  MAPA's 5 m shelf contours of Spain (CC BY 4.0) on the region's
-                                  chart datum, the water between two contours interpolated, no
-                                  data beyond them, if asked for
-  dem/icgc_*.tif                  ICGC's Catalan coastal topobathymetric model on mean sea level,
-                                  no data beyond it (odc.lat_model), if asked for
+  dem/mapa_*.tif                  MAPA's 5 m shelf contours of Spain (CC BY 4.0) moved from mean sea
+                                  level to LAT (odc.msl_lat), the water between two contours
+                                  interpolated, no data beyond them, if asked for
+  dem/icgc_*.tif                  ICGC's Catalan coastal topobathymetric model moved from mean sea
+                                  level to LAT (odc.msl_lat), no data beyond it, if asked for
   dem/rion_*.tif                  the University of Patras' 5 m multibeam model of the Rion-Antirion
-                                  strait on mean sea level (CC BY 4.0), no data beyond it, if asked for
+                                  strait (CC BY 4.0) moved from mean sea level to LAT (odc.msl_lat),
+                                  no data beyond it, if asked for
   dem/ih_*.tif                    the Instituto Hidrográfico's 25 m model of the Tagus estuary on
                                   Zero Hidrográfico (CC BY 4.0), no data beyond it, under the
                                   EMODnet high-resolution DTMs, if asked for
@@ -108,6 +110,8 @@ from odc import (
     human_activities,
     input_mirror,
     lat_model,
+    litto3d,
+    msl_lat,
     navigator,
     osm,
     rws_fis,
@@ -323,9 +327,8 @@ KARTVERKET_MARGIN_M = 1000
 KARTVERKET_GRID = lat_model.Grid(1 / 1920, 2)
 # ICGC's topobathymetric model of the Catalan coast, 1 m, one Cloud Optimized
 # GeoTIFF in ETRS89 UTM 31N, heights above mean sea level at Alicante, the
-# datum of Spain's levelling, negative under water (CC BY 4.0). Mean sea level
-# lies a decimetre or two above the chart datum of this microtidal coast, the
-# datum EMODnet's Mediterranean depths are on too. ICGC's server refuses
+# datum of Spain's levelling, negative under water (CC BY 4.0), moved to LAT
+# by odc.msl_lat. ICGC's server refuses
 # GitHub's runners, so the file is mirrored, cut into parts under GitHub's
 # 2 GiB asset limit, in this repository's release ICGC_RELEASE.
 ICGC_FILE = 'batimetria-v2r1-elevacions-2021-2025.tif'
@@ -336,9 +339,8 @@ ICGC_GRID = lat_model.Grid(GRID_STEP, 1)
 # The University of Patras' multibeam survey of the Rion-Antirion strait,
 # the sills between the Gulfs of Patras and Corinth, May 2019: a 5 m grid of
 # whole metres, negative under water, on mean sea level from Patras' tide
-# curves (Christodoulou et al. 2021, PANGAEA, CC BY 4.0). The strait's tide
-# is a few decimetres, so mean sea level lies close to the chart datum of
-# EMODnet's Mediterranean depths around it.
+# curves (Christodoulou et al. 2021, PANGAEA, CC BY 4.0), moved to LAT by
+# odc.msl_lat.
 RION_URL = 'https://download.pangaea.de/dataset/938342/files/MBES_Rion_Rubi_2020.tif'
 RION_BOUNDS = (21.714811, 38.249066, 21.8922, 38.37427)
 RION_GRID = lat_model.Grid(GRID_STEP, 1)
@@ -371,8 +373,8 @@ LAKE_MODELS = ('vanern',)
 # (Batimetría de la Plataforma Continental, MAPA, CC BY 4.0): 5 m depth
 # contours from its multibeam surveys of the mainland and Balearic shelf,
 # from 5 or 10 m down to the shelf edge, served by the ministry's OGC API -
-# Features. Its contours are heights on mean sea level, which a region moves
-# to the chart datum of its model by `msl_above_datum_m`.
+# Features. Its contours are heights on mean sea level, moved to LAT by
+# odc.msl_lat.
 MAPA_ITEMS = (
     'https://wmts.mapama.gob.es/sig-api/ogc/features/v1/collections/pesca:ccmm_batimetria_plataforma/items'
     '?f=application/geo%2Bjson&limit={limit}&startIndex={start}&bbox={w},{s},{e},{n}'
@@ -2069,30 +2071,33 @@ def icgc_model(tmp):
 
 def fetch_icgc(bounds, target, tmp):
     """The model's shoalest value in each cell, so a shoal never reads
-    deeper than the model has it; the region's own EMODnet stands beyond it."""
+    deeper than the model has it, moved to LAT; the region's own EMODnet
+    stands beyond it."""
     minlon, minlat, maxlon, maxlat = ICGC_BOUNDS
     covered = (max(bounds[0], minlon), max(bounds[1], minlat), min(bounds[2], maxlon), min(bounds[3], maxlat))
     if covered[0] >= covered[2] or covered[1] >= covered[3]:
         return
+    separation = msl_separation(bounds, tmp)
     model = icgc_model(tmp)
     for s, w in ICGC_GRID.chunks(covered):
         path = os.path.join(target, f'icgc_{s:+03d}_{w:+04d}.tif')
-        lat_model.write_chunk(model, None, None, ICGC_GRID, s, w, path, depths=False, resample='max')
+        lat_model.write_chunk(model, separation, None, ICGC_GRID, s, w, path, depths=False, resample='max')
     os.remove(model)
 
 
 def fetch_rion(bounds, target, tmp):
-    """The survey's shoalest metre in each chart cell; the region's EMODnet
-    stands beyond it."""
+    """The survey's shoalest metre in each chart cell, moved to LAT; the
+    region's EMODnet stands beyond it."""
     minlon, minlat, maxlon, maxlat = RION_BOUNDS
     covered = (max(bounds[0], minlon), max(bounds[1], minlat), min(bounds[2], maxlon), min(bounds[3], maxlat))
     if covered[0] >= covered[2] or covered[1] >= covered[3]:
         return
+    separation = msl_separation(bounds, tmp)
     model = os.path.join(tmp, 'rion.tif')
     save_url(RION_URL, model)
     for s, w in RION_GRID.chunks(covered):
         path = os.path.join(target, f'rion_{s:+03d}_{w:+04d}.tif')
-        lat_model.write_chunk(model, None, None, RION_GRID, s, w, path, depths=False, resample='max')
+        lat_model.write_chunk(model, separation, None, RION_GRID, s, w, path, depths=False, resample='max')
     os.remove(model)
 
 
@@ -2134,6 +2139,48 @@ def fetch_vanern(bounds, target, tmp):
         path = os.path.join(target, f'vanern_{s:+03d}_{w:+04d}.tif')
         lat_model.write_chunk(model, None, None, VANERN_GRID, s, w, path)
     os.remove(model)
+
+
+def msl_lat_surface(tmp):
+    """The released surface, checked against its digest."""
+    repo = os.environ.get('GITHUB_REPOSITORY', 'dirkwa/open-data-charts')
+    assets = release_assets(f'https://api.github.com/repos/{repo}/releases/tags/{msl_lat.RELEASE}')
+    if msl_lat.FILE not in assets:
+        raise RuntimeError(f'the release {msl_lat.RELEASE} has no {msl_lat.FILE}')
+    path = os.path.join(tmp, msl_lat.FILE)
+    save_square(*assets[msl_lat.FILE], path)
+    return path
+
+
+def msl_separation(bounds, tmp):
+    """Mean sea level above LAT over `bounds`: BathyElli's in French
+    waters, the released surface's elsewhere. Built once per run."""
+    path = os.path.join(tmp, msl_lat.SEPARATION_FILE)
+    if not os.path.exists(path):
+        national = msl_lat.france(tmp) if overlaps(bounds, litto3d.SURFACE_BOUNDS) else None
+        msl_lat.separation(msl_lat_surface(tmp), bounds, path, national)
+    return path
+
+
+def asc_on_lat(path, separation):
+    """A Shom grid on mean sea level (heights, negative under water) moved
+    to chart datum in place; cells without a separation are dropped."""
+    ds = gdal.Open(path)
+    band = ds.GetRasterBand(1)
+    nodata = band.GetNoDataValue()
+    heights = band.ReadAsArray().astype('float32')
+    gt = ds.GetGeoTransform()
+    bounds = (gt[0], gt[3] + gt[5] * ds.RasterYSize, gt[0] + gt[1] * ds.RasterXSize, gt[3])
+    sep = msl_lat.on_grid(separation, bounds, ds.RasterXSize, ds.RasterYSize)
+    on_lat = (heights != nodata) & (sep != lat_model.NODATA)
+    mem = gdal.GetDriverByName('MEM').Create('', ds.RasterXSize, ds.RasterYSize, 1, gdal.GDT_Float32)
+    mem.SetGeoTransform(gt)
+    out = mem.GetRasterBand(1)
+    out.SetNoDataValue(nodata)
+    out.WriteArray(np.where(on_lat, heights + sep, nodata))
+    ds = None
+    gdal.GetDriverByName('AAIGrid').CreateCopy(path + '.part', mem, options=['DECIMAL_PRECISION=3'])
+    os.replace(path + '.part', path)
 
 
 def lake_grids(inputs):
@@ -2184,10 +2231,11 @@ def rasterize_mapa(ds, bounds, tmp):
     return found
 
 
-def fetch_mapa(bounds, target, tmp, msl_above_datum_m, land_path):
-    """The contours on the grid, moved to the chart datum, with the water
-    between two contours of different depths interpolated. Land stops the
-    interpolation, so it never reaches across a headland into the next bay."""
+def fetch_mapa(bounds, target, tmp, land_path):
+    """The contours on the grid, moved to LAT, with the water between two
+    contours of different depths interpolated. Land stops the interpolation,
+    so it never reaches across a headland into the next bay."""
+    separation = msl_separation(bounds, tmp)
     grid = MAPA_GRID
     pad = MAPA_FILL_CELLS
     margin = pad * grid.step
@@ -2205,8 +2253,10 @@ def fetch_mapa(bounds, target, tmp, msl_above_datum_m, land_path):
         if not rasterize_mapa(ds, box, tmp):
             continue
         heights = band.ReadAsArray()
-        heights[heights != EMODNET_NODATA] += msl_above_datum_m
-        band.WriteArray(heights)
+        sep = lat_model.warp(separation, grid, s, w, 'bilinear', pad)
+        # Without a separation the contour is on another datum: the region's model stands.
+        on_lat = (heights != EMODNET_NODATA) & (sep != lat_model.NODATA)
+        band.WriteArray(np.where(on_lat, heights + sep, EMODNET_NODATA))
         gdal.Rasterize(ds, land_path, burnValues=[EMODNET_MAX_HEIGHT_M])
         heights = fill_between_lines(band.ReadAsArray(), EMODNET_NODATA, MAPA_FILL_CELLS, level=False)
         ds = None
@@ -2277,19 +2327,24 @@ def fetch_dem(region, out):
                 continue
             if dem.get('source') == 'mapa':
                 land = os.path.join(out, 'land.gpkg')
-                fetch_mapa(fetch_bounds(region), target, tmp, dem['msl_above_datum_m'], land)
+                fetch_mapa(fetch_bounds(region), target, tmp, land)
                 continue
             if dem.get('source') == 'ausseabed':
                 fetch_ausseabed(fetch_bounds(region), target, tmp, dem.get('national', False))
                 continue
             survey = {'group': dem['group'], 'name': dem['prepackage']}
+            extracted = os.path.join(tmp, 'shom-dem')
             for item in shom.list_files(survey):
                 archive = os.path.join(tmp, item['fileName'])
                 shom.download(shom.file_url(survey, item['fileName']), archive, item['fileSize'], item['fileMd5'])
                 subprocess.run(
-                    ['7z', 'e', '-y', f'-o{target}', archive, '*.asc', '-r'], check=True, stdout=subprocess.DEVNULL
+                    ['7z', 'e', '-y', f'-o{extracted}', archive, '*.asc', '-r'], check=True, stdout=subprocess.DEVNULL
                 )
                 os.remove(archive)
+            for path in sorted(glob.glob(os.path.join(extracted, '*.asc'))):
+                if dem.get('msl', False):
+                    asc_on_lat(path, msl_separation(fetch_bounds(region), tmp))
+                os.replace(path, os.path.join(target, os.path.basename(path)))
     if dates:
         with open(os.path.join(out, attribution.DATES_FILE), 'w', encoding='utf-8') as fh:
             json.dump(dates, fh)
