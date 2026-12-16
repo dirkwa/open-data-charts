@@ -2,6 +2,7 @@ import glob
 import json
 import os
 
+from odc import msl_lat
 from odc.grid import units_in
 
 # Clause 7 of the CHS NONNA Licence, word for word, with Open Data Charts as the maker.
@@ -73,9 +74,11 @@ def test_every_region_names_its_extracts_and_dems():
         # A lake has no tide: its depths are on the lake's mean level, a local datum.
         assert not vanern or region.get('vertical_datum') == 24
         assert not vanern or any(a.startswith('Source: Svenskt vattenarkiv SMHI') for a in region['attribution'])
-        mapa = [dem for dem in region.get('dem', []) if dem.get('source') == 'mapa']
-        assert ('mapa' in region['sources']) == bool(mapa)
-        assert all(isinstance(dem['msl_above_datum_m'], float) for dem in mapa)
+        mapa = any(dem.get('source') == 'mapa' for dem in region.get('dem', []))
+        assert ('mapa' in region['sources']) == mapa
+        # Models on mean sea level go to LAT with the EOT20 surface, which CC BY asks to be credited.
+        on_msl = mapa or icgc or rion or any(dem.get('msl') for dem in region.get('dem', []))
+        assert on_msl == (msl_lat.ATTRIBUTION in region.get('attribution', []))
         nonna = any(dem.get('source') == 'nonna' for dem in region.get('dem', []))
         assert ('nonna' in region['sources']) == nonna
         assert not nonna or CHS_NOTICE in region['attribution']

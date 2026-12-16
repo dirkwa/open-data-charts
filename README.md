@@ -111,10 +111,10 @@ As good as the data behind them, which differs a lot from place to place:
 - Reef flats and lagoons in the tropics come from satellite images and are
   charted only in rough bands, set on the shallow side.
 - Depths are on the lowest astronomical tide (LAT) or the local chart
-  datum, like official charts. Around Corsica and along the Catalan coast
-  they are on mean sea level, a decimetre or two above chart datum where
-  the tide is only a few tens of centimetres. Norway's are on its own chart
-  datum, at or up to 0.3 m below LAT.
+  datum, like official charts. Where a source gives them on mean sea level
+  (Corsica, the Spanish shelf, the Catalan coast), they are moved to LAT by
+  a tide model fitted to tide gauges, set to err on the shallow side.
+  Norway's are on its own chart datum, at or up to 0.3 m below LAT.
 - Buoys, beacons and lights come from Shom in French waters, from LINZ's
   charts in New Zealand and from OpenSeaMap volunteers elsewhere, and can lag
   behind changes at sea.

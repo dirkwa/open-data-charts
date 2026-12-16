@@ -21,7 +21,8 @@ cell, so a rock between soundings shows.
 Every unit with land comes with terrain shading from the Copernicus DEM, a
 separate layer the plotter can show over the chart or leave off.
 Shom publishes Corsica's model on mean sea level rather than on the lowest
-astronomical tide; the tide there ranges over a few tens of centimetres.
+astronomical tide; it is moved to chart datum with BathyElli's mean sea
+level above ZH, a few tens of centimetres there.
 New Caledonia adds the Gouvernement de la Nouvelle-Calédonie's reef map and
 coastal structures, and the tropical regions the Allen Coral Atlas's reef
 map, which charts reef flats, crests and shallow lagoons where no finer reef
@@ -125,20 +126,18 @@ to the shelf edge) lies on top of the DTM: the water between two contours of
 different depths is interpolated up to about 1 km from either contour
 (36 cells of the grid), beyond which the DTM stays, land stops it, and between two crossings
 of one contour, as between the shallowest contour and the shore, the DTM
-stays. Its contours are on mean sea level; they are moved to the DTM's
-datum by its median difference with the DTM where both have water: 1.8 m
-in Galicia, 2.0 m in Asturias and none in the Mediterranean.
+stays. Its contours are on mean sea level; each cell is moved to LAT by
+how far LAT lies below mean sea level there (see below).
 Along the Catalan coast, out to
 about 50 m, the western Mediterranean takes its depths from ICGC's
 topobathymetric model (lidar and multibeam, 1 m) instead, each chart cell
-keeping the model's shoalest value. ICGC's model is on mean sea level, which
-lies a decimetre or two above the chart datum that EMODnet's Mediterranean
-depths are on.
+keeping the model's shoalest value. ICGC's model is on mean sea level and
+moved to LAT the same way.
 In the Aegean region, the Rion-Antirion strait between the Gulfs of Patras
 and Corinth takes its depths from the University of Patras' 2019 multibeam
 survey (5 m, whole metres, 8 to 170 m deep) where it reaches, each chart
-cell keeping its shoalest value; the survey is on mean sea level, like the
-ICGC model.
+cell keeping its shoalest value; the survey is on mean sea level, moved to
+LAT like the ICGC model.
 Australian waters, from the Kimberley and the Top End to the Torres Strait
 and the Great Barrier Reef down to the Gold Coast, take their depths from
 Geoscience Australia's AusBathyTopo models (30 m, compiled from the
@@ -282,6 +281,18 @@ Agency's register of cultural heritage sites as well (odc.heritage_wrecks,
 CC BY 4.0): some 930 underwater wrecks, mostly old wooden hulls, charted
 without a depth, since the register gives none. One within 150 m of a wreck
 EMODnet or another source charts gives way to it.
+
+The models on mean sea level (MAPA's contours, ICGC's and the Rion-Antirion
+models, Shom's Corsican model) move to LAT by how far LAT lies below mean
+sea level in each cell (odc.msl_lat). In French waters that is Shom's
+BathyElli mean sea level above ZH. Elsewhere it is the lowest tide the
+EOT20 model (DGFI-TUM, CC BY 4.0) predicts hourly over 19 years, scaled to
+the lowest tide of the TICON-3 tide gauges (CC BY 4.0) within 100 km and
+enlarged by a margin, so a depth reads a little shallower rather than
+deeper than on the gauges' LAT: with each of 2,193 gauges predicted from
+the others, the separation falls short of the gauge's by more than 0.1 m at
+4 % of them and by more than 0.3 m at 2 %, and lies 0.3 m on the shallow
+side on average.
 
 Where no survey sounding is near, depth numbers come from the bathymetric
 model's own pixels, the shoalest of each area thinned per zoom like the

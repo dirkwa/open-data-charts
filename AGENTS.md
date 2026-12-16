@@ -25,11 +25,11 @@ the index and the docs say so.
   `{"source": "kartverket"}` for Kartverket's Norwegian seabed model, kept on sjøkartnull (Norway's chart datum, LAT or up to 0.3 m below), with EMODnet beyond it, or
   `{"source": "infomar"}` for INFOMAR's Irish bathymetry on LAT, its 25 m and 10 m grids on top of the region's EMODnet, or
   `{"source": "nonna"}` for the Canadian Hydrographic Service's NONNA-100 and NONNA-10 models on chart datum, NONNA-10 on top, water between close NONNA-100 survey lines interpolated, no data beyond them (every region using it carries CHS's clause 7 notice in its attribution, tested), or
-  `{"source": "mapa", "msl_above_datum_m": 1.6}` for the Spanish Fisheries Secretariat's 5 m depth contours of the mainland and Balearic shelf (MAPA, CC BY 4.0, from its OGC API - Features), moved from mean sea level to the region's chart datum by that many metres, gridded with the water between two contours of different depths interpolated and land stopping it, over the region's EMODnet, or
-  `{"source": "icgc"}` for ICGC's 1 m topobathymetric model of the Catalan coast, mirrored in the release `icgc` and kept on mean sea level, beside the region's EMODnet, or
+  `{"source": "mapa"}` for the Spanish Fisheries Secretariat's 5 m depth contours of the mainland and Balearic shelf (MAPA, CC BY 4.0, from its OGC API - Features), moved from mean sea level to LAT (`odc/msl_lat.py`), gridded with the water between two contours of different depths interpolated and land stopping it, over the region's EMODnet, or
+  `{"source": "icgc"}` for ICGC's 1 m topobathymetric model of the Catalan coast, mirrored in the release `icgc` and moved from mean sea level to LAT, beside the region's EMODnet, or
   `{"source": "svar-vanern"}` for Lake Vänern's depths, SMHI's 1977 depth map (Svenskt vattenarkiv) as digitised at 25 m by ericalnemar/vanern-djup, read at a pinned commit, kept on the lake's mean level (the region's `vertical_datum` 24, local datum); a unit whose only water is the lake is charted where it reaches, or
   `{"source": "ih-tejo"}` for the Instituto Hidrográfico's 25 m model of the Tagus estuary, mirrored in the release `ih-models` and kept on Zero Hidrográfico, over the region's EMODnet and under IH's EMODnet DTMs, or
-  `{"source": "rion-antirion"}` for the University of Patras' 5 m multibeam model of the Rion-Antirion strait, read from PANGAEA and kept on mean sea level, beside the region's EMODnet, or
+  `{"source": "rion-antirion"}` for the University of Patras' 5 m multibeam model of the Rion-Antirion strait, read from PANGAEA and moved from mean sea level to LAT, beside the region's EMODnet, or
   `{"source": "ausseabed"}` for Geoscience Australia's 30 m AusBathyTopo models of northern Australia, the Torres Strait, the Great Barrier Reef and Bass Strait and the NSW 5 m marine lidar and multibeam model (mirrored in the release `nsw-bathymetry`), each read by range out of its zip and, if projected, warped onto the chart grid, with `"national": true` the 250 m national model under them, moved from mean sea level to LAT with AIMS' lowest predicted tide, only where they reach water shallower than 300 m), the Litto3D products charted over them (`litto3d`, with `shom-litto3d` in its sources), its OpenStreetMap extracts (`osm`, each a
   list of alternative URLs; their water areas are cut out of the land, and with `openseamap` in its sources their seamarks are charted too) and the attribution of its own sources. Adding a
   region starts here; no unit may belong to two regions (tested).
@@ -146,6 +146,13 @@ the index and the docs say so.
   per fetcher of `odc.sources`, in the draft releases `inputs-<fetcher>`.
   A fetch that fails restores that copy with a warning, so a source that is
   down or gone keeps its regions built from what it last gave.
+- `odc/msl_lat.py`: LAT below mean sea level for the models on mean sea
+  level (MAPA, ICGC, Rion-Antirion, and a Shom prepackage marked
+  `"msl": true`, Corsica's): BathyElli's NM minus ZH in French waters, else
+  the surface in the release `lat-surface`, EOT20's lowest tide over 19
+  years scaled to the TICON-3 gauges and enlarged by a margin, so a depth
+  reads shallower rather than deeper (`lat-surface.yml`, run by hand).
+  Every region using it credits EOT20 and TICON-3 (tested).
 - `odc/lat_model.py`: a national model moved from its datum (mean sea
   level, NAP) to LAT with the national surfaces of both above the
   ellipsoid (Denmark's DKMSL and DKLAT, NSGI's NLGEO2018 and NLLAT2018, BKG's GCG2016);
@@ -246,6 +253,8 @@ the index and the docs say so.
   and sets it as the overview of the sea's regions in the index.
 - `osm-offshore.yml` (weekly): rebuilds each sea's offshore OSM extract and
   replaces it in `osm-offshore` once whole.
+- `lat-surface.yml` (manual): rebuilds the LAT surface of `odc.msl_lat`
+  into the release `lat-surface`.
 - `builder-image.yml`: builds the builder image. `ci.yml`: lint and tests.
 
 Scheduled runs are no-ops when nothing changed. A run that stops halfway
