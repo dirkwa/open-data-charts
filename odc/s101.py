@@ -1130,6 +1130,8 @@ REEF_DEPTH_AREA_MIN_M2 = 2500
 # simplified and cut along the depths: it is charted as shallow water too.
 REEF_EDGE_GAP_M = 50
 REEF_ZONE_INFORMS = {f'{zone}: {build_unit.ACA_SRC}' for zone in build_unit.ACA_REEF_ZONES}
+# build_unit cuts an OSM reef's edge off at REEF_MATCH_DEG from the mapped reef.
+OSM_REEF_EDGE_GAP_M = REEF_EDGE_GAP_M + build_unit.REEF_MATCH_DEG * s101_overview.METRES_PER_DEGREE
 SLIVER_M2 = 100
 # Covers and uncovers: drying, as build_unit charts drying banks.
 DRYING_REEF_DEPTHS = (build_unit.DRYING_DRVAL1, 0.0)
@@ -1170,20 +1172,28 @@ def reef_depth_areas(reef, members, min_m2=REEF_DEPTH_AREA_MIN_M2):
 
 def judge_reefs(merged):
     """Each merged reef with its depth areas, or None where it stays a danger.
-    A small piece of a reef zone beside a reef charted as shallow water is charted
-    as shallow water too."""
+    A small piece of a reef zone or an OSM reef's edge beside a reef charted as
+    shallow water is charted as shallow water too."""
     judged = [(reef, props, members, reef_depth_areas(reef, members)) for reef, props, members in merged]
     shallow = [(reef.GetEnvelope(), reef) for reef, _, _, areas in judged if areas is not None]
     out = []
     for reef, props, members, areas in judged:
-        if (
-            areas is None
-            and all(p.get('INFORM') in REEF_ZONE_INFORMS for _, p in members)
-            and near_any(reef, shallow, REEF_EDGE_GAP_M)
-        ):
+        gap = edge_gap(members)
+        if areas is None and gap is not None and near_any(reef, shallow, gap):
             areas = reef_depth_areas(reef, members, min_m2=0)
         out.append((reef, props, members, areas))
     return out
+
+
+def edge_gap(members):
+    """How far off a reef charted as shallow water this reef may lie and still be
+    its edge, or None where it is a reef of its own."""
+    informs = {p.get('INFORM') for _, p in members}
+    if informs <= REEF_ZONE_INFORMS:
+        return REEF_EDGE_GAP_M
+    if informs <= REEF_ZONE_INFORMS | {build_unit.OSM_REEF_EDGE_SRC}:
+        return OSM_REEF_EDGE_GAP_M
+    return None
 
 
 def near_any(geom, others, gap_m):

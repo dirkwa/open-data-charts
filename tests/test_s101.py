@@ -487,6 +487,44 @@ def test_a_small_reef_zone_piece_beside_a_shallow_reef_is_shallow_water_too(tmp_
         assert any(s.geom.Contains(middle) for s in content.shapes if s.code == 'DepthArea')
 
 
+def test_an_osm_reef_edge_beside_a_shallow_reef_is_shallow_water_and_a_small_osm_reef_stays_a_danger(tmp_path):
+    import math
+
+    from osgeo import ogr
+
+    from odc import build_unit
+
+    edge = {'WATLEV': 4, 'INFORM': build_unit.OSM_REEF_EDGE_SRC}
+    alone = {'WATLEV': 4, 'INFORM': build_unit.OSM_SRC}
+    w, s, e, n = Unit.parse('z9-492-288').bounds
+    north = 1 / s101.s101_overview.METRES_PER_DEGREE  # a metre, in degrees
+    east = north / math.cos(math.radians((s + n) / 2))
+    small = 0.0002  # about 20 m a side, under REEF_DEPTH_AREA_MIN_M2
+    size = 0.002
+    edge_100 = reef_square(size + 100 * east, 0, small)
+    edge_110 = reef_square(size + 110 * east, 0.001, small)
+    small_alone = reef_square(size + 20 * east, 0.0015, small)
+    large_alone = reef_square(3 * size, 0, size)
+    reefs = [
+        (reef_square(0, 0, size), {'WATLEV': 3}),
+        (edge_100, edge),
+        (edge_110, edge),
+        (small_alone, alone),
+        (large_alone, alone),
+    ]
+    reef_cell(tmp_path, reefs)
+    content = s101.read_unit(str(tmp_path / 'gj'), Unit.parse('z9-492-288'), catalogue(tmp_path))
+    # An edge cut off its reef about 56 m out joins the reef's shallow water; a small
+    # OSM reef of its own beside it, and an edge farther off, stay dangers.
+    dangers = sorted(s.geom.GetEnvelope()[0] for s in content.shapes if s.code == 'Obstruction')
+    assert dangers == pytest.approx(sorted(r[0][0][0] for r in (edge_110, small_alone)), abs=1e-6)
+    # A large OSM reef is charted as the shallow water it is, drying.
+    for square in (edge_100, large_alone):
+        x, y = square[0][0][0] + small / 2, square[0][0][1] + small / 2
+        middle = ogr.CreateGeometryFromWkt(f'POINT({x} {y})')
+        assert any(s.geom.Contains(middle) for s in content.shapes if s.code == 'DepthArea')
+
+
 def test_a_reef_too_large_for_one_surface_keeps_its_pieces(tmp_path, monkeypatch):
     monkeypatch.setattr(s101, 'MAX_RINGS', 2)
     size = 0.01
