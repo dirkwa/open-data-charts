@@ -308,8 +308,13 @@ def test_an_osm_reef_keeps_only_what_the_maps_leave_out(tmp_path):
         for n, g in (('long', long_reef), ('covered', covered))
     ]
     items = build_reefs(None, aca, osm, [], box)
-    kept = [(a['OBJNAM'], round(g.GetArea() * 1e6, 3)) for g, a, _ in items if 'OBJNAM' in a]
-    assert kept == [('long', round((0.01 - 0.0025) * 0.002 * 1e6, 3))]
+    kept = {}
+    for g, a, _ in items:
+        if 'OBJNAM' in a:
+            kept[a['OBJNAM']] = kept.get(a['OBJNAM'], 0) + g.GetArea()
+    assert {name: round(area * 1e6, 3) for name, area in kept.items()} == {
+        'long': round((0.01 - 0.0025) * 0.002 * 1e6, 3)
+    }
 
 
 def test_an_osm_reef_edge_takes_the_level_of_the_reef_it_was_cut_from(tmp_path):
@@ -324,6 +329,24 @@ def test_an_osm_reef_edge_takes_the_level_of_the_reef_it_was_cut_from(tmp_path):
     items = build_reefs(None, aca, osm, [], box)
     kept = {a['OBJNAM']: (a['WATLEV'], a['INFORM']) for _, a, _ in items if 'OBJNAM' in a}
     assert kept == {'wider': ('3', OSM_REEF_EDGE_SRC), 'alone': ('4', OSM_SRC)}
+
+
+def test_only_the_part_of_an_osm_reef_beside_a_mapped_reef_takes_its_level(tmp_path):
+    box = bbox_polygon(-144.9, -16.9, -144.8, -16.8)
+    aca = write_aca(tmp_path, [('a', 'Back Reef Slope', square(-144.85, -16.85, 0.002))])
+    # One connected reef from beside the mapped one to 1 km off: a unit whose build
+    # box ends before the mapped reef must chart its far end alike.
+    strip = {
+        'type': 'Polygon',
+        'coordinates': [
+            [[-144.848, -16.85], [-144.838, -16.85], [-144.838, -16.849], [-144.848, -16.849], [-144.848, -16.85]]
+        ],
+    }
+    osm = [(ogr.CreateGeometryFromJson(json.dumps(strip)), {'INFORM': OSM_SRC, 'WATLEV': '4', 'OBJNAM': 'strip'})]
+    items = [(g.GetEnvelope(), a) for g, a, _ in build_reefs(None, aca, osm, [], box) if 'OBJNAM' in a]
+    assert sorted((a['WATLEV'], a['INFORM']) for _, a in items) == [('3', OSM_REEF_EDGE_SRC), ('4', OSM_SRC)]
+    edge = next(env for env, a in items if a['INFORM'] == OSM_REEF_EDGE_SRC)
+    assert edge[1] == pytest.approx(-144.848 + 0.001)
 
 
 def test_an_osm_reef_area_dries_unless_tagged_otherwise():

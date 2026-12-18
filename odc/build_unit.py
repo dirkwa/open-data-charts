@@ -1747,13 +1747,36 @@ def submerge_reefs(reefs, depare):
 
 REEF_MATCH_DEG = 0.0005  # ~50 m: an OSM outline this close to a mapped reef is that reef
 # The part of an OSM reef outline beyond a reef the maps chart with a water
-# level: that reef's edge, drawn a little wider, at that reef's level.
+# level, up to this far from it: that reef's edge, drawn a little wider, at
+# that reef's level.
 OSM_REEF_EDGE_SRC = f'Reef edge: {OSM_SRC}'
+OSM_REEF_EDGE_DEG = 2 * REEF_MATCH_DEG
 # An OSM reef the maps lack: OSM rarely says whether it dries, so it is charted
 # as covering and uncovering, like a reef flat, unless tagged tidal=no;
 # submerge_reefs charts it under water where the depths show water over it.
 OSM_REEF_WATLEV = '4'
 OSM_SUBMERGED_REEF_WATLEV = '3'
+
+
+def reef_edges(geom, attrs, levelled):
+    """The OSM reef in pieces: within OSM_REEF_EDGE_DEG of a mapped reef with a
+    water level, that reef's edge at its level (drying first, as where the maps'
+    pieces merge); the rest as OSM has it. Only what lies near a reef takes its
+    level, so a cell gets the same level in every unit that sees it."""
+    out = []
+    for watlev in ('4', '3'):
+        reefs = list(overlapping(levelled[watlev], geom.Buffer(OSM_REEF_EDGE_DEG)))
+        if not reefs:
+            continue
+        near = multipolygon([reef.Buffer(OSM_REEF_EDGE_DEG) for reef in reefs]).UnionCascaded()
+        edge = geom.Intersection(near)
+        out += [(p, {**attrs, 'WATLEV': watlev, 'INFORM': OSM_REEF_EDGE_SRC}) for p in area_parts(edge)]
+        geom = geom.Difference(near)
+    return out + [(p, attrs) for p in area_parts(geom)]
+
+
+def area_parts(geom):
+    return [p for p in polygon_parts(geom.MakeValid()) if p.GetArea() >= MIN_AREA_DEG2]
 
 
 def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
@@ -1797,8 +1820,7 @@ def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
         ]
     n_aca, n_osm = len(items) - n_map, 0
     for geom, attrs in osm_reefs:
-        near = geom.Buffer(REEF_MATCH_DEG)
-        charted, dim = list(overlapping(mapped, near)), geom.GetDimension()
+        charted, dim = list(overlapping(mapped, geom.Buffer(REEF_MATCH_DEG))), geom.GetDimension()
         if dim == 0:
             if charted:
                 continue  # the maps have this reef
@@ -1810,11 +1832,10 @@ def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
                 parts = [p for p in polygon_parts(geom) if p.GetArea() >= MIN_AREA_DEG2]
                 if not parts:
                     continue
-                geom = multipolygon(parts)
-                # Drying beats always under water, as where the maps' pieces merge.
-                edge_of = next((w for w in ('4', '3') if any(overlapping(levelled[w], near))), None)
-                if edge_of:
-                    attrs = {**attrs, 'WATLEV': edge_of, 'INFORM': OSM_REEF_EDGE_SRC}
+                for piece, piece_attrs in reef_edges(multipolygon(parts), attrs, levelled):
+                    items.append((piece, {**piece_attrs, 'NATSUR': NATSUR_CORAL}, None))
+                n_osm += 1
+                continue
             else:
                 parts = list(line_parts(geom))
                 if not parts:
