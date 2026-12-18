@@ -1770,13 +1770,11 @@ def reef_edges(geom, attrs, levelled):
             continue
         near = multipolygon([reef.Buffer(OSM_REEF_EDGE_DEG) for reef in reefs]).UnionCascaded()
         edge = geom.Intersection(near)
-        out += [(p, {**attrs, 'WATLEV': watlev, 'INFORM': OSM_REEF_EDGE_SRC}) for p in area_parts(edge)]
+        out += [(p, {**attrs, 'WATLEV': watlev, 'INFORM': OSM_REEF_EDGE_SRC}) for p in polygon_parts(edge.MakeValid())]
         geom = geom.Difference(near)
-    return out + [(p, attrs) for p in area_parts(geom)]
-
-
-def area_parts(geom):
-    return [p for p in polygon_parts(geom.MakeValid()) if p.GetArea() >= MIN_AREA_DEG2]
+    # No area filter on the pieces: where the split falls depends on what the build
+    # box holds, and a location must be charted alike in every unit that sees it.
+    return out + [(p, attrs) for p in polygon_parts(geom.MakeValid())]
 
 
 def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
