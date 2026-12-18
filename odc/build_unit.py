@@ -1504,6 +1504,8 @@ def osm_marine(osm_items, bbox_geom):
             attrs['OBJNAM'] = t['name']
         dim = geom.GetDimension()
         if natural == 'reef':
+            if dim == 2:
+                attrs['WATLEV'] = OSM_SUBMERGED_REEF_WATLEV if t.get('tidal') == 'no' else OSM_REEF_WATLEV
             reefs.append((geom, attrs))
         elif t.get('leisure') == 'slipway':
             if dim > 0:  # S-52 has no point symbol for a slipway in Freeboard
@@ -1744,13 +1746,42 @@ def submerge_reefs(reefs, depare):
 
 
 REEF_MATCH_DEG = 0.0005  # ~50 m: an OSM outline this close to a mapped reef is that reef
+# The part of an OSM reef outline beyond a reef the maps chart with a water
+# level, up to this far from it: that reef's edge, drawn a little wider, at
+# that reef's level.
+OSM_REEF_EDGE_SRC = f'Reef edge: {OSM_SRC}'
+OSM_REEF_EDGE_DEG = 2 * REEF_MATCH_DEG
+# An OSM reef the maps lack: OSM rarely says whether it dries, so it is charted
+# as covering and uncovering, like a reef flat, unless tagged tidal=no;
+# submerge_reefs charts it under water where the depths show water over it.
+OSM_REEF_WATLEV = '4'
+OSM_SUBMERGED_REEF_WATLEV = '3'
+
+
+def reef_edges(geom, attrs, levelled):
+    """The OSM reef in pieces: within OSM_REEF_EDGE_DEG of a mapped reef with a
+    water level, that reef's edge at its level (drying first, as where the maps'
+    pieces merge); the rest as OSM has it. Only what lies near a reef takes its
+    level, so a cell gets the same level in every unit that sees it."""
+    out = []
+    for watlev in ('4', '3'):
+        reefs = list(overlapping(levelled[watlev], geom.Buffer(OSM_REEF_EDGE_DEG)))
+        if not reefs:
+            continue
+        near = multipolygon([reef.Buffer(OSM_REEF_EDGE_DEG) for reef in reefs]).UnionCascaded()
+        edge = geom.Intersection(near)
+        out += [(p, {**attrs, 'WATLEV': watlev, 'INFORM': OSM_REEF_EDGE_SRC}) for p in polygon_parts(edge.MakeValid())]
+        geom = geom.Difference(near)
+    # No area filter on the pieces: where the split falls depends on what the build
+    # box holds, and a location must be charted alike in every unit that sees it.
+    return out + [(p, attrs) for p in polygon_parts(geom.MakeValid())]
 
 
 def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
     """OBSTRN reef areas: the reef map's reef flats, the Allen Coral Atlas
     where the reef map has no reef, and OSM reefs where neither has one.
     Clipped off the land."""
-    items, mapped = [], []
+    items, mapped, levelled = [], [], {'3': [], '4': []}
     if reef_path:
         for f in json.load(open(reef_path, encoding='utf-8')).get('features', []):
             p = f.get('properties') or {}
@@ -1763,6 +1794,7 @@ def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
             watlev = REEF_WATLEV.get(p.get('l4_attrib'))
             if not watlev:
                 continue  # forereef slopes, terraces: not a hazard outline
+            levelled[watlev].append(mapped[-1])
             geom = geom.SimplifyPreserveTopology(REEF_SIMPLIFY_DEG).MakeValid()
             geom = minus(geom, land_index)
             if geom is None:
@@ -1775,7 +1807,9 @@ def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
     for name, geom in aca_classes(aca_dir, bbox_geom).items() if aca_dir else ():
         if reef_map is not None:
             geom = geom.Difference(reef_map)
-        mapped += [(part, part.GetEnvelope()) for part in polygon_parts(geom)]
+        found = [(part, part.GetEnvelope()) for part in polygon_parts(geom)]
+        mapped += found
+        levelled[ACA_WATLEV[name]] += found
         geom = minus(geom.SimplifyPreserveTopology(REEF_SIMPLIFY_DEG).MakeValid(), land_index)
         items += [
             reef_item(part, ACA_WATLEV[name], f'{name}: {ACA_SRC}')
@@ -1796,7 +1830,10 @@ def build_reefs(reef_path, aca_dir, osm_reefs, land_index, bbox_geom):
                 parts = [p for p in polygon_parts(geom) if p.GetArea() >= MIN_AREA_DEG2]
                 if not parts:
                     continue
-                geom = multipolygon(parts)
+                for piece, piece_attrs in reef_edges(multipolygon(parts), attrs, levelled):
+                    items.append((piece, {**piece_attrs, 'NATSUR': NATSUR_CORAL}, None))
+                n_osm += 1
+                continue
             else:
                 parts = list(line_parts(geom))
                 if not parts:
