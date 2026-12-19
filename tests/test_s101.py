@@ -14,6 +14,7 @@ from odc.grid import GRID_STEP, GridBox, Unit
 # IHO material and stays out of the repository.
 SIMPLE = {
     'categoryOfLateralMark': ('enumeration', ['CATLAM']),
+    'categoryOfObstruction': ('enumeration', ['CATOBS']),
     'colour': ('enumeration', ['COLOUR']),
     'communicationChannel': ('text', ['COMCHA']),
     'defaultClearanceDepth': ('real', []),
@@ -63,7 +64,14 @@ FEATURES = {
     'Obstruction': (
         ['OBSTRN'],
         ['surface'],
-        ['valueOfSounding', 'waterLevelEffect', 'surroundingDepth', 'defaultClearanceDepth'],
+        [
+            'categoryOfObstruction',
+            'valueOfSounding',
+            'waterLevelEffect',
+            'surroundingDepth',
+            'defaultClearanceDepth',
+            'information',
+        ],
     ),
     'Wreck': (
         ['WRECKS'],
@@ -447,7 +455,7 @@ def test_reefs_meeting_at_a_corner_stay_apart_with_their_own_level(tmp_path):
     assert clearances == ['-15', '0.01']
 
 
-def test_a_small_reef_zone_piece_beside_a_shallow_reef_is_shallow_water_too(tmp_path):
+def test_a_small_reef_zone_piece_beside_a_shallow_reef_is_shallow_water_too(tmp_path, monkeypatch):
     import math
 
     from osgeo import ogr
@@ -475,6 +483,8 @@ def test_a_small_reef_zone_piece_beside_a_shallow_reef_is_shallow_water_too(tmp_
         (patch, zone('Patch Reefs')),
         (far, zone('Back Reef Slope')),
     ]
+    # The pieces left as dangers lie close enough to group; here they stay apart.
+    monkeypatch.setattr(s101, 'REEF_FOUL_GAP_M', 10)
     assert len(reef_cell(tmp_path, reefs)) == 3
     # Edge pieces up to 50 m off, either way, join the reef's shallow water; a patch
     # reef beside it and pieces farther off stay dangers of their own.
@@ -1048,3 +1058,193 @@ def test_contours_skip_the_empty_lines_two_boundaries_can_meet_in():
     b = ogr.CreateGeometryFromWkt('LINESTRING (1 0, 2 0)')
     merged = s101_overview.merge_lines([a, ogr.Geometry(ogr.wkbLineString), b])
     assert [line.GetPointCount() for line in merged] == [3]
+
+
+def scattered_reef_unit(tmp_path, land=False):
+    """Back Reef Slope pieces 20 m a side: two 150 m apart, one 350 m off them and
+    one 2 km off; with land, an island between the first two."""
+    import math
+
+    from odc import build_unit
+
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    north = 1 / s101.s101_overview.METRES_PER_DEGREE  # a metre, in degrees
+    east = north / math.cos(math.radians((s + n) / 2))
+    small = 20 * north
+    props = {'WATLEV': 3, 'NATSUR': '14', 'INFORM': f'Back Reef Slope: {build_unit.ACA_SRC}'}
+    pieces = {
+        'a': reef_square(0, 0, small),
+        'b': reef_square(170 * east, 0, small),
+        'c': reef_square(170 * east, 370 * north, small),
+        'far': reef_square(0, 2000 * north, small),
+    }
+    layers = {'OBSTRN': [polygon(rings, props) for rings in pieces.values()]}
+    if land:
+        layers['LNDARE'] = [polygon(reef_square(60 * east, -20 * north, 60 * north), {})]
+    write_layers(tmp_path / 'gj', layers)
+    return unit, pieces
+
+
+def centre(*squares):
+    from osgeo import ogr
+
+    xs = [x for rings in squares for x, _ in rings[0]]
+    ys = [y for rings in squares for _, y in rings[0]]
+    return ogr.CreateGeometryFromWkt(f'POINT({(min(xs) + max(xs)) / 2} {(min(ys) + max(ys)) / 2})')
+
+
+def is_foul_area(shape):
+    return shape.code == 'Obstruction' and any(
+        a.code == 'categoryOfObstruction' and a.value == '6' for a in shape.attrs
+    )
+
+
+def test_scattered_reef_pieces_within_the_gap_are_charted_as_one_foul_area(tmp_path):
+    unit, pieces = scattered_reef_unit(tmp_path)
+    fc = catalogue(tmp_path)
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+
+    detail = [s for s in content.shapes if s.code == 'Obstruction']
+    assert len(detail) == 3
+    [area] = [s for s in detail if is_foul_area(s)]
+    # The two pieces 150 m apart and the water between them; the one 350 m off stays a danger.
+    assert all(area.geom.Contains(centre(pieces[p])) for p in 'ab')
+    assert area.geom.Contains(centre(pieces['a'], pieces['b']))
+    assert not area.geom.Intersects(centre(pieces['c']))
+    # The overview groups pieces up to 500 m apart; the one 2 km off stays a danger.
+    summary = [s for s in s101.overview(content, unit).shapes if s.code == 'Obstruction']
+    assert len(summary) == 2
+    [area] = [s for s in summary if is_foul_area(s)]
+    assert all(area.geom.Contains(centre(pieces[p])) for p in 'abc')
+    assert not area.geom.Intersects(centre(pieces['far']))
+
+    out = tmp_path / 'cell.000'
+    unit_cell(tmp_path / 'gj', out, unit, fc)
+    rows = [rows for code, rows, _ in features(out) if code == 'Obstruction']
+    [foul_rows] = [r for r in rows if ('categoryOfObstruction', 1, 0, '6') in r]
+    # S-52's clearance depth for a foul area, which S-101 marks with one isolated danger.
+    assert ('defaultClearanceDepth', 1, 0, '0.01') in foul_rows
+    assert ('waterLevelEffect', 1, 0, '3') in foul_rows
+    assert any(r[0] == 'text' and r[3].startswith(s101.REEF_FOUL_INFORM) for r in foul_rows)
+
+
+def test_a_foul_area_stays_off_land_and_off_reefs_charted_as_shallow_water(tmp_path):
+    from odc import build_unit
+
+    unit, pieces = scattered_reef_unit(tmp_path, land=True)
+    # A reef charted as shallow water between the second and third piece, more than
+    # 50 m from either, so neither joins it.
+    layers = json.loads((tmp_path / 'gj' / 'OBSTRN.geojson').read_text())
+    w, s, e, n = unit.bounds
+    north = 1 / s101.s101_overview.METRES_PER_DEGREE
+    x0 = pieces['b'][0][0][0]
+    y0 = pieces['b'][0][0][1] + 110 * north
+    reef = [[[x0, y0], [x0, y0 + 80 * north], [x0 + 80 * north, y0 + 80 * north], [x0 + 80 * north, y0], [x0, y0]]]
+    layers['features'].append(
+        polygon(reef, {'WATLEV': 3, 'NATSUR': '14', 'INFORM': f'Reef Crest: {build_unit.ACA_SRC}'})
+    )
+    (tmp_path / 'gj' / 'OBSTRN.geojson').write_text(json.dumps(layers))
+
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, catalogue(tmp_path))
+    land = [s.geom for s in content.shapes if s.code == 'LandArea']
+    shallow = [s.geom for s in content.shapes if s.code == 'DepthArea']
+    assert land and shallow
+    for shapes in (content.shapes, s101.overview(content, unit).shapes):
+        areas = [s for s in shapes if is_foul_area(s)]
+        assert any(a.geom.Contains(centre(pieces['a'])) for a in areas)
+        for area in areas:
+            for other in land + shallow:
+                assert area.geom.Intersection(other).GetArea() < 1e-12
+
+
+def test_units_beside_each_other_chart_the_same_foul_area_at_their_seam(tmp_path):
+    import math
+
+    from osgeo import ogr
+
+    from odc import build_unit
+
+    west, east_unit = Unit.parse('z9-492-288'), Unit.parse('z9-493-288')
+    w, s, seam, n = west.bounds
+    north = 1 / s101.s101_overview.METRES_PER_DEGREE
+    east = north / math.cos(math.radians((s + n) / 2))
+    y = (s + n) / 2
+    props = {'WATLEV': 3, 'NATSUR': '14', 'INFORM': f'Back Reef Slope: {build_unit.ACA_SRC}'}
+    # A chain of pieces 20 m a side, 150 m apart, bending north east of the seam and
+    # reaching beyond both units' build margins: a unit that sees too little of it
+    # would join other pieces across the seam. Its far east end dries, which only
+    # the eastern unit sees.
+    chain = []
+    for k in range(-20, 21):
+        x0, y0 = seam + (170 * k + 5) * east, y + (2 * k * k if k > 0 else 0) * north
+        chain.append(
+            [[[x0, y0], [x0, y0 + 20 * north], [x0 + 20 * east, y0 + 20 * north], [x0 + 20 * east, y0], [x0, y0]]]
+        )
+    line = ogr.CreateGeometryFromWkt(f'LINESTRING({seam} {s},{seam} {n})')
+
+    def seam_of(unit, overview):
+        x0, y0, x1, y1 = unit.build_box.bbox
+        box = ogr.CreateGeometryFromWkt(f'POLYGON(({x0} {y0},{x1} {y0},{x1} {y1},{x0} {y1},{x0} {y0}))')
+        gj = tmp_path / f'{unit.x}-{overview}'
+        inside = [
+            rings
+            for rings in chain
+            if box.Contains(ogr.CreateGeometryFromJson(json.dumps({'type': 'Polygon', 'coordinates': rings})))
+        ]
+        assert len(inside) < len(chain)
+        drying = {**props, 'WATLEV': 4}
+        far_east = seam + 8 * 170 * east
+        write_layers(
+            gj, {'OBSTRN': [polygon(rings, drying if rings[0][0][0] > far_east else props) for rings in inside]}
+        )
+        content = s101.read_unit(str(gj), unit, catalogue(tmp_path))
+        # The overview's grouping, before it is simplified like everything else in the overview.
+        shapes = content.overview_reefs if overview else content.shapes
+        areas = [shape for shape in shapes if is_foul_area(shape)]
+        assert areas
+        at_seam = {tuple(sorted(a.key() for a in shape.attrs)) for shape in areas if shape.geom.Distance(line) < 1e-9}
+        return s101.union([shape.geom for shape in areas]).Boundary().Intersection(line), at_seam
+
+    for overview in (False, True):
+        (here, attrs_here), (there, attrs_there) = seam_of(west, overview), seam_of(east_unit, overview)
+        assert not here.IsEmpty()
+        assert here.SymmetricDifference(there).Length() < 1e-9
+        assert attrs_here == attrs_there
+
+
+def test_a_long_piece_and_a_drying_piece_stay_dangers_of_their_own(tmp_path):
+    import math
+
+    from odc import build_unit
+
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    north = 1 / s101.s101_overview.METRES_PER_DEGREE
+    east = north / math.cos(math.radians((s + n) / 2))
+    zone = {'NATSUR': '14', 'INFORM': f'Back Reef Slope: {build_unit.ACA_SRC}'}
+
+    def piece(x, y, width, height):
+        x0, y0 = (w + e) / 2 + x * east, (s + n) / 2 + y * north
+        x1, y1 = x0 + width * east, y0 + height * north
+        return [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]]
+
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'OBSTRN': [
+                polygon(piece(0, 0, 20, 20), {**zone, 'WATLEV': 3}),
+                polygon(piece(150, 0, 20, 20), {**zone, 'WATLEV': 3}),
+                # 150 m from them, but 300 m long: its hull would reach far beyond the gap.
+                polygon(piece(0, 170, 300, 5), {**zone, 'WATLEV': 3}),
+                # Drying, 150 m from the first two.
+                polygon(piece(0, -170, 20, 20), {**zone, 'WATLEV': 4}),
+            ]
+        },
+    )
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, catalogue(tmp_path))
+    dangers = [s for s in content.shapes if s.code == 'Obstruction']
+    assert len(dangers) == 3
+    [area] = [s for s in dangers if is_foul_area(s)]
+    assert area.geom.Contains(centre(piece(0, 0, 20, 20), piece(150, 0, 20, 20)))
+    assert ('waterLevelEffect', '3') in {(a.code, a.value) for a in area.attrs}
