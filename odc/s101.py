@@ -1218,6 +1218,73 @@ def in_metres(geom, lat):
     return out
 
 
+# Pieces of reef zones that stay dangers lie in groups along the reefs, and each
+# would draw an isolated danger symbol of its own. Pieces within this gap of each
+# other are charted as one foul area: wider in the overview cell, where 1 mm of
+# screen is up to 90 m and their symbols would overlap anyway. The area joins each
+# two such pieces with the hull around them, so at any point it depends only on
+# the pieces within the gap, and units beside each other chart the same area at
+# their seam as long as the gap stays below the units' build margin; the reef
+# zones are tropical, where that margin is still more than 700 m wide.
+REEF_FOUL_GAP_M = 200
+OVERVIEW_REEF_FOUL_GAP_M = 500
+CATOBS_FOUL_AREA = 6
+REEF_FOUL_INFORM = 'Scattered coral pieces, charted as one foul area'
+
+
+def foul_areas(dangers, gap_m):
+    """The dangers grouped by the gap: (geometry, members) for each foul area of two
+    or more of them, and the dangers left on their own. Each danger is (reef, props, members)."""
+    reefs = [reef for reef, _, _ in dangers]
+    envelopes = [reef.GetEnvelope() for reef in reefs]
+    dy = gap_m / s101_overview.METRES_PER_DEGREE
+    group = list(range(len(dangers)))
+
+    def root(i):
+        while group[i] != i:
+            group[i] = group[group[i]]
+            i = group[i]
+        return i
+
+    links = {}
+    for i, j in itertools.combinations(range(len(dangers)), 2):
+        (ax0, ax1, ay0, ay1), (bx0, bx1, by0, by1) = envelopes[i], envelopes[j]
+        if by0 - dy > ay1 or ay0 - dy > by1:
+            continue
+        # Measured on the plane of the pair's own latitude, as near_any does, so every unit measures it alike.
+        lat = round((min(ay0, by0) + max(ay1, by1)) / 2, 2)
+        dx = dy / math.cos(math.radians(lat))
+        if bx0 - dx > ax1 or ax0 - dx > bx1:
+            continue
+        if in_metres(reefs[i], lat).Distance(in_metres(reefs[j], lat)) <= gap_m:
+            group[root(j)] = root(i)
+            # A hull is the same on any equirectangular plane, so it is taken in degrees.
+            links.setdefault(i, []).append(union([reefs[i], reefs[j]]).ConvexHull())
+    members = {}
+    for i in range(len(dangers)):
+        members.setdefault(root(i), []).append(i)
+    groups, alone = [], []
+    for inside in members.values():
+        if len(inside) < 2:
+            alone.append(dangers[inside[0]])
+            continue
+        area = union([reefs[i] for i in inside] + [hull for i in inside for hull in links.get(i, ())])
+        groups.append((valid(area), [m for i in inside for m in dangers[i][2]]))
+    return groups, alone
+
+
+def foul_area_props(members):
+    levels = {_int(props.get('WATLEV')) for _, props in members}
+    watlev = next((w for w in REEF_WATLEV_ORDER if w in levels), 3)
+    sources = sorted({props['INFORM'] for _, props in members})
+    return {
+        'CATOBS': CATOBS_FOUL_AREA,
+        'WATLEV': watlev,
+        'NATSUR': NATSUR_CORAL,
+        'INFORM': f'{REEF_FOUL_INFORM}: {"; ".join(sources)}',
+    }
+
+
 @functools.cache
 def equirectangular(lat):
     wgs84 = osr.SpatialReference()
@@ -1335,6 +1402,8 @@ class Shape:
     minzoom: int | None
     # A merged reef too large for one surface record falls back to its pieces.
     pieces: list = field(default_factory=list)
+    # Charted from scattered reef pieces, grouped for the detail cells; the overview groups its own.
+    scattered_reef: bool = False
 
 
 @dataclass
@@ -1359,6 +1428,8 @@ class Content:
     # The skin of the earth as build_unit wrote it, (layer, properties, geometry), for the overview.
     skin: list = field(default_factory=list)
     contour_depths: set = field(default_factory=set)
+    # The scattered reef pieces as the overview cell charts them.
+    overview_reefs: list = field(default_factory=list)
     skipped: dict = field(default_factory=dict)
 
 
@@ -1516,14 +1587,39 @@ def read_unit(geojson_dir, unit, catalogue):
         depth_areas.add(shape.geom, drval1)
     for args in dangers:
         content.shapes.append(danger(*args))
-    for code, smin, minzoom, reef, props, members in reef_dangers:
+
+    def reef_danger(code, smin, minzoom, reef, props, members):
         geom = cut(reef, box)
         if geom is None:
-            continue
+            return None
         shape = danger('OBSTRN', code, props, geom, 'surface', smin, minzoom)
         pieces = ((cut(g, box), p) for g, p in members)
         shape.pieces = [danger('OBSTRN', code, p, g, 'surface', smin, minzoom) for g, p in pieces if g is not None]
-        content.shapes.append(shape)
+        return shape
+
+    def foul_area(code, smin, minzoom, area, members):
+        geom = cut(area, box)
+        geom = geom and carve(geom, land)
+        geom = geom and carve(geom, holes)
+        return geom and danger('OBSTRN', code, foul_area_props(members), geom, 'surface', smin, minzoom)
+
+    scattered = {}
+    for code, smin, minzoom, reef, props, members in reef_dangers:
+        if edge_gap(members) == REEF_EDGE_GAP_M and all(p.get('VALSOU') is None for _, p in members):
+            scattered.setdefault((code, smin, minzoom), []).append((reef, props, members))
+        else:
+            shape = reef_danger(code, smin, minzoom, reef, props, members)
+            if shape:
+                content.shapes.append(shape)
+    for (code, smin, minzoom), group in scattered.items():
+        for gap, shapes in ((REEF_FOUL_GAP_M, content.shapes), (OVERVIEW_REEF_FOUL_GAP_M, content.overview_reefs)):
+            areas, alone = foul_areas(group, gap)
+            made = [foul_area(code, smin, minzoom, area, members) for area, members in areas]
+            made += [reef_danger(code, smin, minzoom, *reef) for reef in alone]
+            for shape in made:
+                if shape:
+                    shape.scattered_reef = True
+                    shapes.append(shape)
     for name, props, lon, lat, smin, minzoom in points:
         code = mapper.feature_type(name, props, 'point')
         if code is None:
@@ -1576,7 +1672,7 @@ def overview(content, unit):
             [p for p in map(simplified, shape.pieces) if p],
         )
 
-    for shape in content.shapes:
+    for shape in [s for s in content.shapes if not s.scattered_reef] + content.overview_reefs:
         replaced = shape.layer == 'DEPCNT' or (shape.kind == 'surface' and shape.layer in s101_overview.SKIN_LAYERS)
         if not replaced and shown_in_overview(shape.minzoom):
             kept = simplified(shape)
