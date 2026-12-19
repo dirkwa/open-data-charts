@@ -1222,15 +1222,14 @@ def in_metres(geom, lat):
 # would draw an isolated danger symbol of its own. Pieces within this gap of each
 # other are charted as one foul area: wider in the overview cell, where 1 mm of
 # screen is up to 90 m and their symbols would overlap anyway. The area joins each
-# two such pieces with the hull around them. Only pieces no wider than
-# REEF_FOUL_PIECE_MAX_M are joined, so a point of a hull lies within
-# gap + 3 * REEF_FOUL_PIECE_MAX_M of both its pieces, whole; while that stays
-# below the units' build margin, units beside each other chart the same area at
-# their seam. The reef zones are tropical, where that margin is still more than
-# 750 m wide.
+# two such pieces with the hull around them. A point of a hull lies within
+# gap + 3 x the pieces' extent of both pieces, whole, so only pieces small enough
+# to keep that within REEF_FOUL_REACH_M are joined; it stays below the units'
+# build margin, more than 750 m wide where reef zones occur (tropical latitudes),
+# so units beside each other chart the same area at their seam.
 REEF_FOUL_GAP_M = 200
 OVERVIEW_REEF_FOUL_GAP_M = 500
-REEF_FOUL_PIECE_MAX_M = 75
+REEF_FOUL_REACH_M = 740
 CATOBS_FOUL_AREA = 6
 REEF_FOUL_INFORM = f'Scattered coral pieces, charted as one foul area: {build_unit.ACA_SRC}'
 
@@ -1256,7 +1255,8 @@ def foul_areas(dangers, gap_m):
             i = group[i]
         return i
 
-    small = [extent_m(reef) <= REEF_FOUL_PIECE_MAX_M for reef in reefs]
+    widest = (REEF_FOUL_REACH_M - gap_m) / 3
+    small = [extent_m(reef) <= widest for reef in reefs]
     links = {}
     for i, j in itertools.combinations(range(len(dangers)), 2):
         if not (small[i] and small[j]):
