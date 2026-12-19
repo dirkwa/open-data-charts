@@ -1173,7 +1173,8 @@ def test_units_beside_each_other_chart_the_same_foul_area_at_their_seam(tmp_path
     props = {'WATLEV': 3, 'NATSUR': '14', 'INFORM': f'Back Reef Slope: {build_unit.ACA_SRC}'}
     # A chain of pieces 20 m a side, 150 m apart, bending north east of the seam and
     # reaching beyond both units' build margins: a unit that sees too little of it
-    # would join other pieces across the seam.
+    # would join other pieces across the seam. Its far east end dries, which only
+    # the eastern unit sees.
     chain = []
     for k in range(-20, 21):
         x0, y0 = seam + (170 * k + 5) * east, y + (2 * k * k if k > 0 else 0) * north
@@ -1192,15 +1193,58 @@ def test_units_beside_each_other_chart_the_same_foul_area_at_their_seam(tmp_path
             if box.Contains(ogr.CreateGeometryFromJson(json.dumps({'type': 'Polygon', 'coordinates': rings})))
         ]
         assert len(inside) < len(chain)
-        write_layers(gj, {'OBSTRN': [polygon(rings, props) for rings in inside]})
+        drying = {**props, 'WATLEV': 4}
+        far_east = seam + 8 * 170 * east
+        write_layers(
+            gj, {'OBSTRN': [polygon(rings, drying if rings[0][0][0] > far_east else props) for rings in inside]}
+        )
         content = s101.read_unit(str(gj), unit, catalogue(tmp_path))
         # The overview's grouping, before it is simplified like everything else in the overview.
         shapes = content.overview_reefs if overview else content.shapes
-        areas = [shape.geom for shape in shapes if is_foul_area(shape)]
+        areas = [shape for shape in shapes if is_foul_area(shape)]
         assert areas
-        return s101.union(areas).Boundary().Intersection(line)
+        at_seam = {tuple(sorted(a.key() for a in shape.attrs)) for shape in areas if shape.geom.Distance(line) < 1e-9}
+        return s101.union([shape.geom for shape in areas]).Boundary().Intersection(line), at_seam
 
     for overview in (False, True):
-        here, there = seam_of(west, overview), seam_of(east_unit, overview)
+        (here, attrs_here), (there, attrs_there) = seam_of(west, overview), seam_of(east_unit, overview)
         assert not here.IsEmpty()
         assert here.SymmetricDifference(there).Length() < 1e-9
+        assert attrs_here == attrs_there
+
+
+def test_a_long_piece_and_a_drying_piece_stay_dangers_of_their_own(tmp_path):
+    import math
+
+    from odc import build_unit
+
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    north = 1 / s101.s101_overview.METRES_PER_DEGREE
+    east = north / math.cos(math.radians((s + n) / 2))
+    zone = {'NATSUR': '14', 'INFORM': f'Back Reef Slope: {build_unit.ACA_SRC}'}
+
+    def piece(x, y, width, height):
+        x0, y0 = (w + e) / 2 + x * east, (s + n) / 2 + y * north
+        x1, y1 = x0 + width * east, y0 + height * north
+        return [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]]
+
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'OBSTRN': [
+                polygon(piece(0, 0, 20, 20), {**zone, 'WATLEV': 3}),
+                polygon(piece(150, 0, 20, 20), {**zone, 'WATLEV': 3}),
+                # 150 m from them, but 300 m long: its hull would reach far beyond the gap.
+                polygon(piece(0, 170, 300, 5), {**zone, 'WATLEV': 3}),
+                # Drying, 150 m from the first two.
+                polygon(piece(0, -170, 20, 20), {**zone, 'WATLEV': 4}),
+            ]
+        },
+    )
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, catalogue(tmp_path))
+    dangers = [s for s in content.shapes if s.code == 'Obstruction']
+    assert len(dangers) == 3
+    [area] = [s for s in dangers if is_foul_area(s)]
+    assert area.geom.Contains(centre(piece(0, 0, 20, 20), piece(150, 0, 20, 20)))
+    assert ('waterLevelEffect', '3') in {(a.code, a.value) for a in area.attrs}

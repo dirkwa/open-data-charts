@@ -1222,14 +1222,24 @@ def in_metres(geom, lat):
 # would draw an isolated danger symbol of its own. Pieces within this gap of each
 # other are charted as one foul area: wider in the overview cell, where 1 mm of
 # screen is up to 90 m and their symbols would overlap anyway. The area joins each
-# two such pieces with the hull around them, so at any point it depends only on
-# the pieces within the gap, and units beside each other chart the same area at
-# their seam as long as the gap stays below the units' build margin; the reef
-# zones are tropical, where that margin is still more than 700 m wide.
+# two such pieces with the hull around them. Only pieces no wider than
+# REEF_FOUL_PIECE_MAX_M are joined, so a point of a hull lies within
+# gap + 3 * REEF_FOUL_PIECE_MAX_M of both its pieces, whole; while that stays
+# below the units' build margin, units beside each other chart the same area at
+# their seam. The reef zones are tropical, where that margin is still more than
+# 750 m wide.
 REEF_FOUL_GAP_M = 200
 OVERVIEW_REEF_FOUL_GAP_M = 500
+REEF_FOUL_PIECE_MAX_M = 75
 CATOBS_FOUL_AREA = 6
-REEF_FOUL_INFORM = 'Scattered coral pieces, charted as one foul area'
+REEF_FOUL_INFORM = f'Scattered coral pieces, charted as one foul area: {build_unit.ACA_SRC}'
+
+
+def extent_m(geom):
+    """The diagonal of the geometry's envelope, in metres."""
+    x0, x1, y0, y1 = geom.GetEnvelope()
+    width = (x1 - x0) * math.cos(math.radians((y0 + y1) / 2))
+    return math.hypot(width, y1 - y0) * s101_overview.METRES_PER_DEGREE
 
 
 def foul_areas(dangers, gap_m):
@@ -1246,8 +1256,11 @@ def foul_areas(dangers, gap_m):
             i = group[i]
         return i
 
+    small = [extent_m(reef) <= REEF_FOUL_PIECE_MAX_M for reef in reefs]
     links = {}
     for i, j in itertools.combinations(range(len(dangers)), 2):
+        if not (small[i] and small[j]):
+            continue
         (ax0, ax1, ay0, ay1), (bx0, bx1, by0, by1) = envelopes[i], envelopes[j]
         if by0 - dy > ay1 or ay0 - dy > by1:
             continue
@@ -1273,16 +1286,9 @@ def foul_areas(dangers, gap_m):
     return groups, alone
 
 
-def foul_area_props(members):
-    levels = {_int(props.get('WATLEV')) for _, props in members}
-    watlev = next((w for w in REEF_WATLEV_ORDER if w in levels), 3)
-    sources = sorted({props['INFORM'] for _, props in members})
-    return {
-        'CATOBS': CATOBS_FOUL_AREA,
-        'WATLEV': watlev,
-        'NATSUR': NATSUR_CORAL,
-        'INFORM': f'{REEF_FOUL_INFORM}: {"; ".join(sources)}',
-    }
+def foul_area_props(watlev):
+    # Every attribute is the same for each part of the area, whichever unit charts it.
+    return {'CATOBS': CATOBS_FOUL_AREA, 'WATLEV': watlev, 'NATSUR': NATSUR_CORAL, 'INFORM': REEF_FOUL_INFORM}
 
 
 @functools.cache
@@ -1597,24 +1603,26 @@ def read_unit(geojson_dir, unit, catalogue):
         shape.pieces = [danger('OBSTRN', code, p, g, 'surface', smin, minzoom) for g, p in pieces if g is not None]
         return shape
 
-    def foul_area(code, smin, minzoom, area, members):
+    def foul_area(code, smin, minzoom, watlev, area):
         geom = cut(area, box)
         geom = geom and carve(geom, land)
         geom = geom and carve(geom, holes)
-        return geom and danger('OBSTRN', code, foul_area_props(members), geom, 'surface', smin, minzoom)
+        return geom and danger('OBSTRN', code, foul_area_props(watlev), geom, 'surface', smin, minzoom)
 
+    # Pieces of one water level are grouped together: drying pieces and those always under water stay apart.
     scattered = {}
     for code, smin, minzoom, reef, props, members in reef_dangers:
         if edge_gap(members) == REEF_EDGE_GAP_M and all(p.get('VALSOU') is None for _, p in members):
-            scattered.setdefault((code, smin, minzoom), []).append((reef, props, members))
+            key = (code, smin, minzoom, _int(props.get('WATLEV')))
+            scattered.setdefault(key, []).append((reef, props, members))
         else:
             shape = reef_danger(code, smin, minzoom, reef, props, members)
             if shape:
                 content.shapes.append(shape)
-    for (code, smin, minzoom), group in scattered.items():
+    for (code, smin, minzoom, watlev), group in scattered.items():
         for gap, shapes in ((REEF_FOUL_GAP_M, content.shapes), (OVERVIEW_REEF_FOUL_GAP_M, content.overview_reefs)):
             areas, alone = foul_areas(group, gap)
-            made = [foul_area(code, smin, minzoom, area, members) for area, members in areas]
+            made = [foul_area(code, smin, minzoom, watlev, area) for area, _ in areas]
             made += [reef_danger(code, smin, minzoom, *reef) for reef in alone]
             for shape in made:
                 if shape:
