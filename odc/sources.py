@@ -47,6 +47,8 @@
   dataset-dates.json              when datasets whose attribution names that date were obtained
   ihm-lights.geojsonseq           IHM's List of Lights as S-57 LIGHTS, one per sector (CC BY 4.0,
                                   odc.ihm_lights), if asked for
+  ihm-cables.geojsonseq           IHM's ENC submarine cables and cable areas with each band's ENC
+                                  cells (CC BY 4.0, odc.ihm_cables), if asked for
   his.geojsonseq                  the Estonian Transport Administration's rocks, wrecks and
                                   obstructions as S-57 points (odc.vta_his), if asked for
   navigator.geojsonseq            ProtectedSeas Navigator's areas closed to anchoring, entry,
@@ -110,6 +112,7 @@ from odc import (
     gbrmpa,
     heritage_wrecks,
     human_activities,
+    ihm_cables,
     ihm_lights,
     input_mirror,
     lat_model,
@@ -1067,6 +1070,17 @@ def fetch_ihm_lights(region, out):
     found = ihm_lights.features(ihm_lights.records(), fetch_bounds(region))
     vta_his.write(target, found)
     print(f'{len(found):7d}  IHM lights in the region', flush=True)
+
+
+def fetch_ihm_cables(region, out):
+    target = os.path.join(out, 'ihm-cables.geojsonseq')
+    if 'ihm-cables' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    found = ihm_cables.features(fetch_bounds(region))
+    vta_his.write(target, found)
+    print(f'{len(found):7d}  IHM cables, cable areas and ENC cells in the region', flush=True)
 
 
 def fetch_his(region, out):
@@ -2857,6 +2871,7 @@ FETCHERS = {
     'chart': fetch_chart,
     'his': fetch_his,
     'ihm-lights': fetch_ihm_lights,
+    'ihm-cables': fetch_ihm_cables,
     'fis': fetch_fis,
     'aquaculture': fetch_aquaculture,
     'restrictions': fetch_restrictions,

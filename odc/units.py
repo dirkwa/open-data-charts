@@ -50,6 +50,7 @@ SOURCE_BUILDER_FILES = {
     'allen-coral-atlas-benthic': ('odc/seabed.py',),
     'emodnet-seagrass': ('odc/seagrass.py',),
     'ihm-lights': ('odc/ihm_lights.py', 'odc/vta_his.py'),
+    'ihm-cables': ('odc/ihm_cables.py',),
     'linz-hydro': ('odc/linz_hydro_layers.json',),
     'protectedseas-navigator': ('odc/navigator.py', 'odc/s122.py'),
     'vta-his': ('odc/vta_his.py',),
@@ -448,6 +449,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     lights_path = os.path.join(inputs, 'ihm-lights.geojsonseq')
     if os.path.exists(lights_path):
         add_geojsonseq(digests, 'ihm-lights', lights_path, ihm_lights_reach(with_human_activities))
+    cables_path = os.path.join(inputs, 'ihm-cables.geojsonseq')
+    if os.path.exists(cables_path):
+        add_geojsonseq(digests, 'ihm-cables', cables_path, geometry_reach)
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)

@@ -134,6 +134,11 @@ the index and the docs say so.
   within 100 m of a listed one, in service or not, gives way to it, its
   structure stays, and EMODnet's lighthouses give way to the list as to
   OSM.
+- `odc/ihm_cables.py`: the Instituto Hidrográfico de la Marina's
+  submarine cables and cable areas from its ENC WFS (CC BY 4.0), for
+  regions listing `ihm-cables`, each usage band's at its zooms, giving way
+  to a larger-scale band where the ENC catalogue has a cell of it; inside
+  IHM's cells EMODnet's and OpenSeaMap's cables give way to its.
 - `odc/vta_his.py`: the Estonian Transport Administration's rocks, wrecks
   and obstructions from its HIS WFS (GML on EPSG:3301, at most 10000
   objects a request, so asked box by box), as S-57 points, for regions

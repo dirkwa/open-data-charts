@@ -206,6 +206,13 @@ sites are charted, not applications, expired or reserved areas; an
 OpenSeaMap farm gives way to a lease where both chart it. Farms in
 Newfoundland, Prince Edward Island and Quebec come from OpenStreetMap
 alone.
+In Spain's regions (asturias, iberia-atlantic, med-west, canary-islands)
+submarine cables and cable areas come from the Instituto Hidrográfico de
+la Marina's ENCs (`ihm-cables`, CC BY 4.0), each usage band's from its
+zoom (general from 9, coastal 11, approach 13, harbour 15) until a
+larger-scale band has a cell there, as the ENC catalogue's cell limits
+say. Where IHM has a cell of any band, EMODnet's and OpenSeaMap's cables
+and cable areas give way to its; beyond its cells they stay.
 Outside Shom's waters and New Zealand, buoys,
 beacons, lights and other aids to navigation come from OpenStreetMap's
 seamark tags (the OpenSeaMap scheme), which volunteers keep and which can
