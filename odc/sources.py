@@ -2152,13 +2152,24 @@ def msl_lat_surface(tmp):
     return path
 
 
+def srvh_separation(tmp):
+    asc = os.path.join(tmp, 'srvh-lato.asc')
+    save_url(msl_lat.SRVH_URL, asc)
+    return msl_lat.spain(asc, tmp)
+
+
 def msl_separation(bounds, tmp):
-    """Mean sea level above LAT over `bounds`: BathyElli's in French
-    waters, the released surface's elsewhere. Built once per run."""
+    """Mean sea level above LAT over `bounds`: SRVH's in Spanish waters,
+    BathyElli's in French ones, the released surface's elsewhere. Built
+    once per run."""
     path = os.path.join(tmp, msl_lat.SEPARATION_FILE)
     if not os.path.exists(path):
-        national = msl_lat.france(tmp) if overlaps(bounds, litto3d.SURFACE_BOUNDS) else None
-        msl_lat.separation(msl_lat_surface(tmp), bounds, path, national)
+        nationals = []
+        if overlaps(bounds, msl_lat.SRVH_BOUNDS):
+            nationals.append(srvh_separation(tmp))
+        if overlaps(bounds, litto3d.SURFACE_BOUNDS):
+            nationals.append(msl_lat.france(tmp))
+        msl_lat.separation(msl_lat_surface(tmp), bounds, path, nationals)
     return path
 
 

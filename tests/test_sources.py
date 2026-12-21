@@ -1483,15 +1483,23 @@ def test_a_shom_grid_on_mean_sea_level_moves_to_chart_datum_and_drops_cells_with
     assert lat_model.NODATA != out.GetRasterBand(1).GetNoDataValue()
 
 
-def test_the_separation_takes_bathyelli_only_where_france_s_surface_reaches(monkeypatch, tmp_path):
+def test_the_separation_takes_each_national_surface_only_where_it_reaches(monkeypatch, tmp_path):
     from odc import msl_lat
 
     asked = []
     monkeypatch.setattr(sources, 'msl_lat_surface', lambda tmp: 'surface.tif')
+    monkeypatch.setattr(sources, 'srvh_separation', lambda tmp: 'spain.tif')
     monkeypatch.setattr(msl_lat, 'france', lambda tmp: 'france.tif')
     monkeypatch.setattr(
-        msl_lat, 'separation', lambda surface, bounds, path, national=None: asked.append((surface, national))
+        msl_lat, 'separation', lambda surface, bounds, path, nationals=(): asked.append((surface, nationals))
     )
     sources.msl_separation((-6.3, 43.0, -5.6, 44.1), str(tmp_path / 'a'))
     sources.msl_separation((21.1, 34.3, 31.6, 42.0), str(tmp_path / 'b'))
-    assert asked == [('surface.tif', 'france.tif'), ('surface.tif', None)]
+    sources.msl_separation((8.4, 41.3, 9.6, 43.1), str(tmp_path / 'c'))
+    sources.msl_separation((-19.0, 27.0, -12.6, 29.6), str(tmp_path / 'd'))
+    assert asked == [
+        ('surface.tif', ['spain.tif', 'france.tif']),
+        ('surface.tif', []),
+        ('surface.tif', ['france.tif']),
+        ('surface.tif', []),
+    ]

@@ -148,11 +148,13 @@ the index and the docs say so.
   down or gone keeps its regions built from what it last gave.
 - `odc/msl_lat.py`: LAT below mean sea level for the models on mean sea
   level (MAPA, ICGC, Rion-Antirion, and a Shom prepackage marked
-  `"msl": true`, Corsica's): BathyElli's NM minus ZH in French waters, else
+  `"msl": true`, Corsica's): IHM's SRVH (LAT below the EGM08-REDNAP geoid)
+  in Spanish waters, BathyElli's NM minus ZH in French waters, else
   the surface in the release `lat-surface`, EOT20's lowest tide over 19
   years scaled to the TICON-3 gauges and enlarged by a margin, so a depth
   reads shallower rather than deeper (`lat-surface.yml`, run by hand).
-  Every region using it credits EOT20 and TICON-3 (tested).
+  Every region using it credits EOT20 and TICON-3, and SRVH where it
+  reaches Spanish waters (tested).
 - `odc/lat_model.py`: a national model moved from its datum (mean sea
   level, NAP) to LAT with the national surfaces of both above the
   ellipsoid (Denmark's DKMSL and DKLAT, NSGI's NLGEO2018 and NLLAT2018, BKG's GCG2016);

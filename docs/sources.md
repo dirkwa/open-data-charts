@@ -284,7 +284,11 @@ EMODnet or another source charts gives way to it.
 
 The models on mean sea level (MAPA's contours, ICGC's and the Rion-Antirion
 models, Shom's Corsican model) move to LAT by how far LAT lies below mean
-sea level in each cell (odc.msl_lat). In French waters that is Shom's
+sea level in each cell (odc.msl_lat). In Spanish waters that is IHM's
+hydrographic vertical reference surface (SRVH, CC BY 4.0), LAT below the
+EGM08-REDNAP geoid, the zero of Spain's levelling at Alicante to which
+ICGC's heights refer and MAPA's contours are taken to refer; it is the
+chart datum IHM defines, so it takes no margin. In French waters it is Shom's
 BathyElli mean sea level above ZH. Elsewhere it is the lowest tide the
 EOT20 model (DGFI-TUM, CC BY 4.0) predicts hourly over 19 years, scaled to
 the lowest tide of the TICON-3 tide gauges (CC BY 4.0) within 100 km and
