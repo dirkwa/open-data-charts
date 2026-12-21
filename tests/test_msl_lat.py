@@ -68,7 +68,7 @@ def test_a_region_s_separation_is_the_national_surface_where_it_reaches_and_the_
     surface = write_grid(tmp_path / 'surface.tif', np.full((180, 360), 2.0), (-180.0, 90.0), 1.0)
     national = write_grid(tmp_path / 'national.tif', np.full((100, 100), 1.5), (8.0, 43.0), 0.01)
     path = str(tmp_path / 'separation.tif')
-    msl_lat.separation(surface, (8.5, 42.5, 9.5, 43.5), path, national)
+    msl_lat.separation(surface, (8.5, 42.5, 9.5, 43.5), path, [national])
     ds = gdal.Open(path)
     x0, dx, _, y0, _, dy = ds.GetGeoTransform()
     assert dx == msl_lat.STEP
@@ -81,3 +81,52 @@ def test_a_region_s_separation_is_the_national_surface_where_it_reaches_and_the_
     assert at(8.6, 42.6) == 1.5
     assert at(9.2, 42.6) == 2.0
     assert at(8.6, 43.2) == 2.0
+
+
+def test_the_first_national_surface_with_a_value_stands(tmp_path):
+    from osgeo import gdal
+
+    surface = write_grid(tmp_path / 'surface.tif', np.full((180, 360), 2.0), (-180.0, 90.0), 1.0)
+    first = write_grid(tmp_path / 'first.tif', np.full((50, 100), 0.5), (8.0, 43.0), 0.01)
+    second = write_grid(tmp_path / 'second.tif', np.full((100, 100), 1.5), (8.0, 43.0), 0.01)
+    path = str(tmp_path / 'separation.tif')
+    msl_lat.separation(surface, (8.5, 42.5, 9.5, 43.5), path, [first, second])
+    ds = gdal.Open(path)
+    x0, dx, _, y0, _, dy = ds.GetGeoTransform()
+    values = ds.ReadAsArray()
+
+    def at(lon, lat):
+        return float(values[int((lat - y0) / dy), int((lon - x0) / dx)])
+
+    assert at(8.6, 42.8) == 0.5
+    assert at(8.6, 42.45) == 1.5
+    assert at(9.2, 42.6) == 2.0
+
+
+def write_asc(path, values, origin, step):
+    rows = '\n'.join(' '.join(f'{v:g}' for v in row) for row in values)
+    path.write_text(
+        f'ncols {values.shape[1]}\nnrows {values.shape[0]}\nxllcorner {origin[0]}\n'
+        f'yllcorner {origin[1] - values.shape[0] * step}\ncellsize {step}\nNODATA_value -9999\n{rows}\n'
+    )
+    return str(path)
+
+
+def test_srvh_s_lat_below_the_geoid_is_the_separation_reaching_the_coast_and_never_negative(tmp_path):
+    from osgeo import gdal
+
+    nodata = -9999.0
+    lato = np.full((3, 12), nodata)
+    lato[:2, :3] = [-1.8, -1.9, -2.0]
+    lato[2, :2] = [0.2, 0.1]
+    lato[2, 11] = -0.3
+    asc = write_asc(tmp_path / 'srvh.asc', lato, (-9.5, 44.0), 1 / 60)
+    ds = gdal.Open(msl_lat.spain(asc, str(tmp_path)))
+    sep = ds.ReadAsArray()
+    np.testing.assert_allclose(sep[:2, :3], [[1.8, 1.9, 2.0], [1.8, 1.9, 2.0]], atol=1e-6)
+    # LAT above the geoid: no separation rather than a negative one.
+    np.testing.assert_allclose(sep[2, :2], [0.0, 0.0])
+    # Cells within the fill take their nearest sea cell's value.
+    assert sep[0, 3] == pytest.approx(2.0)
+    assert sep[2, 9] == pytest.approx(0.3)
+    assert sep[0, 6] == lat_model.NODATA

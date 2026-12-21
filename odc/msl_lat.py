@@ -2,9 +2,10 @@
 contours, ICGC's and the Rion-Antirion models, Shom's Corsican model), so
 each cell moves to the chart datum by the tide where it lies.
 
-Where a national surface pair is open it stands: in France Shom's BathyElli
-NM and ZH (Licence Ouverte Etalab 2.0), fetched with each run. Everywhere
-else the separation comes from this repository's release RELEASE, built by
+Where a national surface is open it stands, fetched with each run: in
+Spain IHM's SRVH, LAT on the EGM08-REDNAP geoid, the datum of Spain's
+levelling (CC BY 4.0); in France Shom's BathyElli NM and ZH (Licence
+Ouverte Etalab 2.0). Everywhere else the separation comes from this repository's release RELEASE, built by
 hand with
 
     python3 -m odc.msl_lat --eot20 DIR --ticon TICON_3.txt OUT.tif
@@ -75,6 +76,20 @@ TICON_NAMES = {
     'lm2': 'lambda2',
     'ep2': 'eps2',
 }
+
+# IHM's SRVH: LAT's height on the EGM08-REDNAP geoid (heights above mean
+# sea level at Alicante) on a 1' grid over the mainland and the Balearics,
+# negative where LAT lies below it. Spain's models on mean sea level are on
+# Alicante heights, so its negation is their separation.
+SRVH_URL = 'https://ideihm.covam.es/srvh/SRVH25_LATO_PeninsulaBaleares_EPSG_4326.asc'
+SRVH_BOUNDS = (-9.5083, 34.9917, 4.5083, 44.0083)
+SRVH_ATTRIBUTION = (
+    'SRVH IHM 2025 CC BY 4.0 ideihm.covam.es: Superficie de Referencia Vertical Hidrográfica, Instituto '
+    'Hidrográfico de la Marina, https://ideihm.covam.es/srvh (https://creativecommons.org/licenses/by/4.0/); '
+    'modified: LAT below the EGM08-REDNAP geoid, extended a few cells to the coast'
+)
+# SRVH's sea cells stop short of some harbours and river mouths.
+SRVH_COAST_FILL_CELLS = 3
 
 # The separation's grid over a region: as fine as BathyElli's, whose points
 # lie a few kilometres apart along the coast.
@@ -340,6 +355,28 @@ def france(tmp):
     return path
 
 
+def spain(asc, tmp):
+    """SRVH's mean sea level at Alicante above LAT, on its grid."""
+    ds = gdal.Open(asc)
+    band = ds.GetRasterBand(1)
+    lato = band.ReadAsArray().astype('float64')
+    lato[lato == band.GetNoDataValue()] = np.nan
+    pad = SRVH_COAST_FILL_CELLS
+    # Padded so the fill does not wrap from one edge of the grid to the other.
+    sep = coast_filled(np.pad(-lato, pad, constant_values=np.nan), cells=pad)[pad:-pad, pad:-pad]
+    sep = np.where(np.isfinite(sep), np.maximum(sep, lat_model.MIN_SEPARATION_M), NODATA)
+    path = os.path.join(tmp, 'srvh-separation.tif')
+    out = gdal.GetDriverByName('GTiff').Create(path + '.part', ds.RasterXSize, ds.RasterYSize, 1, gdal.GDT_Float32)
+    out.SetGeoTransform(ds.GetGeoTransform())
+    out.SetProjection(lat_model.wgs84())
+    band = out.GetRasterBand(1)
+    band.SetNoDataValue(NODATA)
+    band.WriteArray(sep.astype('float32'))
+    out = None
+    os.replace(path + '.part', path)
+    return path
+
+
 def on_grid(path, bounds, width, height):
     ds = gdal.Warp(
         '',
@@ -355,10 +392,10 @@ def on_grid(path, bounds, width, height):
     return ds.GetRasterBand(1).ReadAsArray()
 
 
-def separation(surface_path, bounds, path, national=None):
+def separation(surface_path, bounds, path, nationals=()):
     """Writes mean sea level above LAT over `bounds` and a margin, on
-    STEP, to `path`: the national surface (a GeoTIFF of the same quantity)
-    where it has a value, the released surface elsewhere."""
+    STEP, to `path`: the first national surface (GeoTIFFs of the same
+    quantity) that has a value, the released surface elsewhere."""
     w, s, e, n = (
         math.floor((bounds[0] - REGION_MARGIN_DEG) / STEP) * STEP,
         math.floor((bounds[1] - REGION_MARGIN_DEG) / STEP) * STEP,
@@ -367,7 +404,7 @@ def separation(surface_path, bounds, path, national=None):
     )
     width, height = round((e - w) / STEP), round((n - s) / STEP)
     sep = on_grid(surface_path, (w, s, e, n), width, height)
-    if national:
+    for national in reversed(nationals):
         own = on_grid(national, (w, s, e, n), width, height)
         sep = np.where(own != NODATA, own, sep)
     out = gdal.GetDriverByName('GTiff').Create(path + '.part', width, height, 1, gdal.GDT_Float32)
