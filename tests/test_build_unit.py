@@ -118,6 +118,31 @@ def test_a_measured_cell_counts_for_the_survey_that_sounded_it():
     assert sources[0, 0] == LAND_SOURCE
 
 
+def test_an_interpolated_cell_takes_the_least_reliable_survey_for_s102():
+    unit = Unit(492, 288)
+    box = unit.build_box
+    r, c = unit.cells.iy0 - box.iy0 + 100, unit.cells.ix0 - box.ix0 + 100
+    rank = np.full((box.nrows, box.ncols), -1, np.int16)
+    rank[r : r + 20, c] = 0
+    rank[r : r + 20, c + 10] = 1
+    rank[r : r + 20, c + 40] = 0
+    rank[r : r + 20, c + 50] = 0
+    land = np.ones_like(rank, bool)
+    land[r : r + 20, c : c + 60] = False
+    entries = [
+        (None, None, 'A', None, {'end': '20100101', 'tecsou': 'multi-beam echosounder'}),
+        (None, None, 'B', None, {'end': '19700101', 'tecsou': 'single-beam echosounder'}),
+    ]
+    quality, sources, _ = depth_quality(entries, rank, ~land, None, land, box, unit)
+    # Between the multibeam and the old survey: the shares count the best, S-102 the worst.
+    assert quality['best'] == 'multibeam'
+    assert sources[r + 5, c + 5] == QUALITY_ORDER.index('survey-old')
+    # Measured cells keep their own survey; multibeam alone stays multibeam.
+    assert sources[r + 5, c] == QUALITY_ORDER.index('multibeam')
+    assert sources[r + 5, c + 10] == QUALITY_ORDER.index('survey-old')
+    assert sources[r + 5, c + 45] == QUALITY_ORDER.index('multibeam')
+
+
 def test_charted_water_is_the_chart_s_and_the_model_has_only_the_rest():
     unit = Unit(492, 288)
     box = unit.build_box

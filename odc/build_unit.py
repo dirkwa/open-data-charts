@@ -2136,38 +2136,47 @@ def depth_sources(
     entries, rank, from_survey, from_model, land_cells, from_deep=None, from_satellite=None, charted=None
 ):
     """Where each water cell's depth comes from, as its index in QUALITY_ORDER
-    (WATER_SOURCE_NONE: charted unsurveyed), LAND_SOURCE on land.
+    (WATER_SOURCE_NONE: charted unsurveyed), LAND_SOURCE on land, twice: for
+    the published shares and for the S-102 surfaces' uncertainty.
 
     A survey covers the cells it sounded and the cells the depth grid
     interpolated from it (INTERP_CELLS around them, where the model did not
     reject the interpolation). A measured cell counts for the survey that
-    sounded it, an interpolated one for the best category within reach.
-    Charted cells (a mask, or None) are the chart's. Water no survey or
-    chart covers is the model's where the bathymetric model has a depth,
-    then satellite-derived bathymetry's, and 'none' elsewhere."""
+    sounded it. An interpolated one counts for the best category within
+    reach in the shares, and for the least reliable one in the S-102
+    sources, since the interpolation mixes them. Charted cells (a mask, or
+    None) are the chart's. Water no survey or chart covers is the model's
+    where the bathymetric model has a depth, then satellite-derived
+    bathymetry's, and 'none' elsewhere."""
     water = ~land_cells
-    sources = np.where(water, WATER_SOURCE_NONE, LAND_SOURCE).astype(np.uint8)
+    shares = np.where(water, WATER_SOURCE_NONE, LAND_SOURCE).astype(np.uint8)
     taken = np.zeros_like(water)
 
     def claim(category, cells):
         nonlocal taken
         covered = cells & water & ~taken
-        sources[covered] = QUALITY_ORDER.index(category)
+        shares[covered] = QUALITY_ORDER.index(category)
         taken |= covered
 
     if charted is not None:
         claim('chart', charted)
+    surveyed = taken.copy()
+    s102 = shares.copy()
     if rank is not None and entries:
         categories = np.array([quality_category(e[4]) for e in entries])
         measured = rank >= 0
         for category in SURVEY_CATEGORIES:
             mask = np.isin(rank, np.flatnonzero(categories == category))
-            reached = np.where(measured, mask, dilate_disk(mask, INTERP_CELLS))
-            claim(category, reached & from_survey)
+            reached = np.where(measured, mask, dilate_disk(mask, INTERP_CELLS)) & from_survey & water
+            claim(category, reached)
+            # Categories run from the most reliable, so a later one overwrites.
+            s102[reached & ~surveyed] = QUALITY_ORDER.index(category)
     for category, cells in (('model', from_model), ('model-coarse', from_deep), ('satellite', from_satellite)):
         if cells is not None:
+            covered = cells & water & ~taken
+            s102[covered] = QUALITY_ORDER.index(category)
             claim(category, cells)
-    return sources
+    return shares, s102
 
 
 def depth_quality(
@@ -2177,11 +2186,13 @@ def depth_quality(
     docs/index-format.md and depth_sources), the per-cell sources over the
     box, and the ranks of the surveys that reach the unit: those that
     sounded a cell within INTERP_CELLS of it."""
-    sources = depth_sources(entries, rank, from_survey, from_model, land_cells, from_deep, from_satellite, charted)
+    shares, sources = depth_sources(
+        entries, rank, from_survey, from_model, land_cells, from_deep, from_satellite, charted
+    )
     cells = unit.cells
     rows = slice(cells.iy0 - box.iy0, cells.iy1 - box.iy0)
     cols = slice(cells.ix0 - box.ix0, cells.ix1 - box.ix0)
-    counts = np.bincount(sources[rows, cols].ravel(), minlength=LAND_SOURCE + 1)
+    counts = np.bincount(shares[rows, cols].ravel(), minlength=LAND_SOURCE + 1)
     total = int(counts[: len(QUALITY_ORDER)].sum())
     if not total:
         return None, sources, []
