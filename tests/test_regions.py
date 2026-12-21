@@ -2,7 +2,7 @@ import glob
 import json
 import os
 
-from odc import ihm_lights, msl_lat
+from odc import ihm_cables, ihm_lights, msl_lat
 from odc.grid import units_in
 from odc.sources import fetch_bounds, overlaps
 
@@ -84,6 +84,7 @@ def test_every_region_names_its_extracts_and_dems():
         srvh = on_msl and overlaps(fetch_bounds(region), msl_lat.SRVH_BOUNDS)
         assert srvh == (msl_lat.SRVH_ATTRIBUTION in region.get('attribution', []))
         assert ('ihm-lights' in region['sources']) == (ihm_lights.ATTRIBUTION in region.get('attribution', []))
+        assert ('ihm-cables' in region['sources']) == (ihm_cables.ATTRIBUTION in region.get('attribution', []))
         nonna = any(dem.get('source') == 'nonna' for dem in region.get('dem', []))
         assert ('nonna' in region['sources']) == nonna
         assert not nonna or CHS_NOTICE in region['attribution']

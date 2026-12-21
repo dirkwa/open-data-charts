@@ -1,0 +1,157 @@
+"""Submarine cables and cable areas from the Instituto Hidrográfico de la
+Marina's ENCs (CC BY 4.0), through its WFS, for regions listing
+`ihm-cables`.
+
+The service gives each usage band's cables (general to harbour), and the
+ENC catalogue the cells of each band. A band's cables show from its zoom
+and give way to a larger-scale band where that band has cells, as on a
+plotter switching charts (odc.chart.zoom_parts). Where IHM has cells,
+EMODnet's and OpenSeaMap's cables give way to its (`cut`).
+
+Its GML answers leave the areas' geometry out, so the layers are read as
+CSV with WKT (WGS84, longitude first).
+"""
+
+import csv
+import io
+import json
+import urllib.parse
+
+from osgeo import ogr
+
+from odc import chart, seamarks, shom
+
+CABLES_WFS = 'https://ideihm.covam.es/wfs/cablesENC'
+CATALOGUE_WFS = 'https://ideihm.covam.es/wfs/catalogoENC'
+# Usage bands with cables: general, coastal, approach, harbour.
+BANDS = (2, 3, 4, 5)
+CABLE_LAYERS = {'CBLSUB': 'ms:CBLSUB_P{band}', 'CBLARE': 'ms:CBLARE_P{band}'}
+CELL_LAYERS = {2: 'ms:Arrumbamiento.2', 3: 'ms:Costeras.3', 4: 'ms:Aproches.4', 5: 'ms:Portulanos.5'}
+COVERAGE = 'M_COVR'
+PAGE = 1000
+# A harbour's cable area runs to hundreds of thousands of WKT characters.
+MAX_FIELD = 64 * 1024 * 1024
+SOURCE = 'IHM ENC'
+ATTRIBUTION = (
+    'Cables submarinos IHM CC BY 4.0 ideihm.covam.es: submarine cables and cable areas of the ENCs of the '
+    'Instituto Hidrográfico de la Marina, https://ideihm.covam.es/wfs/cablesENC, and Catálogo ENC IHM CC BY '
+    '4.0 ideihm.covam.es: ENC cell limits, https://ideihm.covam.es/wfs/catalogoENC '
+    '(https://creativecommons.org/licenses/by/4.0/); modified: each band shown at its zooms'
+)
+
+
+def get_page(url, layer, start):
+    params = {
+        'service': 'WFS',
+        'version': '2.0.0',
+        'request': 'GetFeature',
+        'typeNames': layer,
+        'outputFormat': 'text/csv',
+        'count': PAGE,
+        'startIndex': start,
+    }
+    with shom.get(f'{url}?{urllib.parse.urlencode(params)}', timeout=300) as response:
+        return response.read().decode('utf-8')
+
+
+def rows(url, layer, get=get_page):
+    """A layer's rows as {field: text}, each with its WKT parsed into 'geom'."""
+    csv.field_size_limit(MAX_FIELD)
+    out = []
+    while True:
+        text = get(url, layer, len(out))
+        # An ExceptionReport or an answer cut short still comes as 200.
+        if not text.startswith('WKT'):
+            raise RuntimeError(f'IHM {layer} from {len(out)}: not CSV: {text[:200]!r}')
+        try:
+            page = list(csv.DictReader(io.StringIO(text), strict=True))
+        except csv.Error as error:
+            raise RuntimeError(f'IHM {layer} from {len(out)}: {error}') from error
+        for row in page:
+            geom = ogr.CreateGeometryFromWkt(row['WKT'])
+            if geom is None:
+                raise RuntimeError(f'IHM {layer} from {len(out)}: geometry cut short: {row["WKT"][-80:]!r}')
+            out.append({**row, 'geom': geom})
+        if len(page) < PAGE:
+            return out
+
+
+def features(bounds, get=get_page):
+    """GeoJSON features with OBJL and BAND of the cables, cable areas and
+    ENC cells (M_COVR) meeting bounds (minlon, minlat, maxlon, maxlat)."""
+    window = ogr.CreateGeometryFromWkt('POLYGON (({0} {1}, {2} {1}, {2} {3}, {0} {3}, {0} {1}))'.format(*bounds))
+    out = []
+
+    def add(objl, band, ident, geom):
+        if geom.IsEmpty() or not geom.Intersects(window):
+            return
+        out.append(
+            {
+                'type': 'Feature',
+                'id': f'{SOURCE} {ident}',
+                'geometry': json.loads(geom.ExportToJson()),
+                'properties': {'OBJL': objl, 'BAND': band},
+            }
+        )
+
+    for band in BANDS:
+        for objl, layer in CABLE_LAYERS.items():
+            for row in rows(CABLES_WFS, layer.format(band=band), get):
+                add(objl, band, f'{objl}_P{band}.{row["ID"]}', row['geom'])
+        for row in rows(CATALOGUE_WFS, CELL_LAYERS[band], get):
+            add(COVERAGE, band, row['numero'], row['geom'])
+    return out
+
+
+def cells(found):
+    """Per chart band index (odc.chart.BAND_MINZOOM), the area IHM's cells
+    of that band cover, or None; found is {class: items} of the regions'
+    file cut to the build box."""
+    parts = [ogr.Geometry(ogr.wkbGeometryCollection) for _ in chart.BAND_MINZOOM]
+    for geom, attrs, _ in found.get(COVERAGE, ()):
+        for part in chart.polygons(geom):
+            parts[attrs['BAND'] - 1].AddGeometry(part)
+    return [collection.UnaryUnion() if collection.GetGeometryCount() else None for collection in parts]
+
+
+def layers(found):
+    """The cables and cable areas of found, each band's at its zooms, and
+    the area IHM's cells cover (None where none)."""
+    areas = cells(found)
+    out = {}
+    for objl in CABLE_LAYERS:
+        for geom, attrs, ident in found.get(objl, ()):
+            index = attrs['BAND'] - 1
+            for part, maxzoom in chart.zoom_parts(geom, index, areas):
+                part = seamarks.parts_of_dimension(part, geom.GetDimension())
+                if part is None:
+                    continue
+                minzoom = chart.BAND_MINZOOM[index]
+                zooms = {'_minzoom': minzoom} if minzoom > chart.BAND_MINZOOM[0] else {}
+                if maxzoom is not None:
+                    zooms['_maxzoom'] = maxzoom
+                out.setdefault(objl, []).append((part, {'INFORM': SOURCE, **zooms}, ident))
+    covered = [area for area in areas if area is not None]
+    if not covered:
+        return out, None
+    union = covered[0]
+    for area in covered[1:]:
+        union = union.Union(area)
+    return out, union
+
+
+def cut(items, covered):
+    """Another source's cables or cable areas without their parts inside
+    covered, where IHM's stand instead."""
+    if covered is None:
+        return items
+    out = []
+    for item in items:
+        geom = item[0]
+        if not geom.Intersects(covered):
+            out.append(item)
+            continue
+        part = seamarks.parts_of_dimension(geom.Difference(covered), geom.GetDimension())
+        if part is not None:
+            out.append((part, *item[1:]))
+    return out

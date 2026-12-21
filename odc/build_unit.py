@@ -37,7 +37,19 @@ import time
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import chart, human_activities, ihm_lights, navigator, osm, s102, seabed, seagrass, seamarks, vta_his
+from odc import (
+    chart,
+    human_activities,
+    ihm_cables,
+    ihm_lights,
+    navigator,
+    osm,
+    s102,
+    seabed,
+    seagrass,
+    seamarks,
+    vta_his,
+)
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel, tile_lat, tile_lon
 
 gdal.UseExceptions()
@@ -2332,6 +2344,7 @@ def main():
     ap.add_argument('--wrecks', help="GeoJSONSeq of the Finnish Heritage Agency's wrecks (odc.heritage_wrecks)")
     ap.add_argument('--ihm-lights', help="GeoJSONSeq of IHM's List of Lights (odc.ihm_lights)")
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
+    ap.add_argument('--ihm-cables', help="GeoJSONSeq of IHM's ENC cables and cells (odc.ihm_cables)")
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
     ap.add_argument('--relief-dem', nargs='*', help='Copernicus DEM GLO-30 tiles')
     ap.add_argument('--deep-dem', nargs='*', help='ETOPO 2022 15 arc-second tiles, for deep water only')
@@ -2421,9 +2434,18 @@ def main():
         step('HIS rocks, wrecks and obstructions')
         for objl, items in his_layers(args.his, args.bbox, args.maxzoom).items():
             layers.setdefault(objl, []).extend(items)
+    ihm_covered = None
+    if args.ihm_cables:
+        step('IHM ENC cables')
+        found, ihm_covered = ihm_cables.layers(fis_layers(args.ihm_cables, bbox_geom))
+        for objl, items in found.items():
+            layers.setdefault(objl, []).extend(items)
     if args.human_activities:
         step('EMODnet Human Activities')
         found = human_activities.layers(args.human_activities, bbox_geom, layers)
+        # IHM's charts stand over EMODnet's cables where it has cells.
+        if 'CBLSUB' in found:
+            found['CBLSUB'] = ihm_cables.cut(found['CBLSUB'], ihm_covered)
         for objl, items in found.items():
             layers.setdefault(objl, []).extend(items)
     listed = []
@@ -2524,6 +2546,9 @@ def main():
         closed = restricted.get('RESARE', []) + navigator_areas
         if 'RESARE' in marks and closed:
             marks['RESARE'] = anchoring_areas_giving_way(marks['RESARE'], closed)
+        for objl in ihm_cables.CABLE_LAYERS:
+            if objl in marks:
+                marks[objl] = ihm_cables.cut(marks[objl], ihm_covered)
         for objl, items in marks.items():
             layers.setdefault(objl, []).extend(items)
     # A marine park's own no-anchoring areas stand where OSM maps one too.
