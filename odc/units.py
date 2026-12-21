@@ -49,7 +49,7 @@ BUILDER_FILES = (
 SOURCE_BUILDER_FILES = {
     'allen-coral-atlas-benthic': ('odc/seabed.py',),
     'emodnet-seagrass': ('odc/seagrass.py',),
-    'ihm-lights': ('odc/ihm_lights.py',),
+    'ihm-lights': ('odc/ihm_lights.py', 'odc/vta_his.py'),
     'linz-hydro': ('odc/linz_hydro_layers.json',),
     'protectedseas-navigator': ('odc/navigator.py', 'odc/s122.py'),
     'vta-his': ('odc/vta_his.py',),

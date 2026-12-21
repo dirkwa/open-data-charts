@@ -709,10 +709,12 @@ def thin_soundings(lon, lat, z, maxzoom, model=None, minzoom_from=SOUNDING_MINZO
     return minzoom
 
 
-def point_items(path, bbox):
-    """(point, attrs, id) of the GeoJSONSeq points in bbox."""
+def point_items(path, bbox, objl):
+    """(point, attrs, id) of the GeoJSONSeq points of class objl in bbox."""
     items = []
-    for _, lon, lat, attrs, ident in vta_his.read(path, bbox):
+    for found, lon, lat, attrs, ident in vta_his.read(path, bbox):
+        if found != objl:
+            continue
         point = ogr.Geometry(ogr.wkbPoint)
         point.AddPoint_2D(lon, lat)
         items.append((point, attrs, ident))
@@ -2427,11 +2429,12 @@ def main():
     listed = []
     if args.ihm_lights:
         step("IHM's List of Lights")
-        layers.setdefault('LIGHTS', []).extend(point_items(args.ihm_lights, args.bbox))
-        listed = point_items(args.ihm_lights, ihm_lights.window(args.bbox))
+        layers.setdefault('LIGHTS', []).extend(point_items(args.ihm_lights, args.bbox, 'LIGHTS'))
+        near = ihm_lights.window(args.bbox)
+        listed = point_items(args.ihm_lights, near, 'LIGHTS') + point_items(args.ihm_lights, near, ihm_lights.GONE)
         # The list places a light where EMODnet's lighthouse list only roughly does.
         human_activities.give_way(
-            layers, {'LIGHTS': point_items(args.ihm_lights, human_activities.give_way_window(args.bbox))}
+            layers, {'LIGHTS': point_items(args.ihm_lights, human_activities.give_way_window(args.bbox), 'LIGHTS')}
         )
     # A hydrographic office's or EMODnet's wreck stands where the heritage register has one too.
     if args.wrecks:

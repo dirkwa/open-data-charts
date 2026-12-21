@@ -214,8 +214,8 @@ med-west, canary-islands) the lights come from the Instituto Hidrográfico
 de la Marina's List of Lights (`ihm-lights`, CC BY 4.0) instead: one
 `LIGHTS` per sector with its character, colour, range and elevation, a
 light the list marks out of service left out; an OpenSeaMap light within
-100 m of a listed one gives way to it, while the buoy or beacon it sits on
-stays. Bridges and overhead cables and pipelines tagged
+100 m of a listed one, in service or not, gives way to it, while the buoy
+or beacon it sits on stays. Bridges and overhead cables and pipelines tagged
 there come with the clearances the tags state, in metres (a value in feet
 or another unit cut to the centimetre below, one in a unit not read left
 out), where no chart has them; an overhead cable

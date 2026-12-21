@@ -131,8 +131,9 @@ the index and the docs say so.
 - `odc/ihm_lights.py`: the Instituto Hidrográfico de la Marina's List of
   Lights from its WFS (CC BY 4.0), for regions listing `ihm-lights`: one
   S-57 LIGHTS per sector, lights out of service left out; an OSM light
-  within 100 m of a listed one gives way to it, its structure stays, and
-  EMODnet's lighthouses give way to the list as to OSM.
+  within 100 m of a listed one, in service or not, gives way to it, its
+  structure stays, and EMODnet's lighthouses give way to the list as to
+  OSM.
 - `odc/vta_his.py`: the Estonian Transport Administration's rocks, wrecks
   and obstructions from its HIS WFS (GML on EPSG:3301, at most 10000
   objects a request, so asked box by box), as S-57 points, for regions

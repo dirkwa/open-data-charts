@@ -121,3 +121,21 @@ def test_an_osm_light_gives_way_only_to_a_listed_light_at_its_place():
     near = (point(2.0005, 41.0), {}, 'near')  # about 40 m east
     far = (point(2.003, 41.0), {}, 'far')  # about 250 m east
     assert ihm_lights.not_listed([near, far], listed) == [far]
+
+
+def test_records_page_on_what_the_server_served(monkeypatch):
+    monkeypatch.setattr(ihm_lights, 'PAGE', 2)
+    no_position = '<wfs:member><ms:LUCES gml:id="LUCES.9"><ms:numnac>9</ms:numnac></ms:LUCES></wfs:member>'
+    pages = {0: collection(member('1', 1.0, 41.0), no_position), 2: collection(member('3', 2.0, 41.0))}
+    assert [r['numnac'] for r in ihm_lights.records(pages.__getitem__)] == ['1', '3']
+
+
+def test_a_sector_keeps_its_own_group():
+    found = ihm_lights.lights({'aparpe': 'Fl(3)W 15s', 'sectores': '217º Fl(3+1)W 126º W 160º'})
+    assert [a['SIGGRP'] for a in found] == ['(3+1)', '(3)']
+
+
+def test_a_light_out_of_service_leaves_a_point_osm_lights_give_way_to():
+    records = [{'numnac': '7', 'lon': 2.0, 'lat': 41.0, 'aparpe': 'FlG 5s', 'temporal': 'Apagada (T)'}]
+    found = ihm_lights.features(records, (1.0, 40.0, 3.0, 42.0))
+    assert [(f['id'], f['properties']) for f in found] == [(f'{ihm_lights.SOURCE} 7', {'OBJL': ihm_lights.GONE})]

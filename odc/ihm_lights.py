@@ -47,6 +47,9 @@ RANGE = re.compile(r'(Bu|Vi|Or|W|R|G|Y)?(\d+(?:\.\d+)?)')
 OUT_OF_SERVICE = ('apagada', 'retirada', 'desaparecida', 'abandonada', 'fuera', 'destruida', 'hundida')
 CATLIT_DIRECTIONAL = 1
 CATLIT_AERO = 5
+# Not an S-57 class: where the list has a light out of service, which no
+# OSM light there stands in for either.
+GONE = 'GONE'
 
 
 def get_page(start):
@@ -73,19 +76,20 @@ def is_collection(gml):
 def records(get=get_page):
     """The list's entries as {field: text} with 'lon' and 'lat'."""
     out = []
+    served = 0
     while True:
-        gml = get(len(out))
+        gml = get(served)
         # An answer cut short or an ExceptionReport still comes as 200.
         if not is_collection(gml):
-            raise RuntimeError(f'IHM lights from {len(out)}: not a complete feature collection: {gml[:200]!r}')
-        page = []
-        for member in MEMBER.findall(gml):
+            raise RuntimeError(f'IHM lights from {served}: not a complete feature collection: {gml[:200]!r}')
+        members = MEMBER.findall(gml)
+        served += len(members)
+        for member in members:
             pos = POS.search(member)
             if pos:
                 fields = {key: html.unescape(value) for key, value in FIELD.findall(member)}
-                page.append({**fields, 'lon': float(pos.group(1)), 'lat': float(pos.group(2))})
-        out += page
-        if len(page) < PAGE:
+                out.append({**fields, 'lon': float(pos.group(1)), 'lat': float(pos.group(2))})
+        if len(members) < PAGE:
             return out
 
 
@@ -137,10 +141,14 @@ def sectors(text):
     return out
 
 
+def out_of_service(record):
+    return (record.get('temporal') or '').strip().lower().startswith(OUT_OF_SERVICE)
+
+
 def lights(record):
     """The S-57 LIGHTS attributes for one entry of the list, one per sector;
     [] for a fog signal, an entry without a character or one out of service."""
-    if (record.get('temporal') or '').strip().lower().startswith(OUT_OF_SERVICE):
+    if out_of_service(record):
         return []
     match = CHARACTER.match((record.get('aparpe') or '').strip())
     if not match or not (match.group('chr') or match.group('dir')):
@@ -171,6 +179,8 @@ def lights(record):
             sector_character = character
             if part and part.group('chr'):
                 sector_character = litchr(part.group('chr'), bool(part.group('al')), part.group('long'))
+                if part.group('group'):
+                    attrs['SIGGRP'] = f'({part.group("group")})'
             elif part and part.group('al'):
                 sector_character = litchr(match.group('chr') or 'F', True)
         if not sector_colours:
@@ -186,12 +196,23 @@ def lights(record):
 
 
 def features(records_, bounds):
-    """GeoJSON features (OBJL in the properties) of the lights in bounds."""
+    """GeoJSON features (OBJL in the properties) of the lights in bounds,
+    and a GONE point where the list marks a light out of service."""
     minlon, minlat, maxlon, maxlat = bounds
     out = []
     for record in records_:
         lon, lat = record['lon'], record['lat']
         if not (minlon <= lon <= maxlon and minlat <= lat <= maxlat):
+            continue
+        if out_of_service(record):
+            out.append(
+                {
+                    'type': 'Feature',
+                    'id': f'{SOURCE} {record.get("numnac", "")}',
+                    'geometry': {'type': 'Point', 'coordinates': [lon, lat]},
+                    'properties': {'OBJL': GONE},
+                }
+            )
             continue
         for n, attrs in enumerate(lights(record)):
             out.append(
@@ -206,7 +227,8 @@ def features(records_, bounds):
 
 
 def not_listed(items, listed):
-    """The OSM LIGHTS items with no light of the list within SAME_LIGHT_M."""
+    """The OSM LIGHTS items with no light of the list, in service or not,
+    within SAME_LIGHT_M."""
     near = seamarks.Nearby([(g.GetX(), g.GetY()) for g, _, _ in listed], SAME_LIGHT_M)
     return [item for item in items if not near(item[0].GetX(), item[0].GetY())]
 
