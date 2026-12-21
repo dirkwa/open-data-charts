@@ -123,6 +123,8 @@ S102_DETAIL_ZOOM = 12
 ETOPO_CLEAR_PIXELS = 2
 ETOPO_MARGIN_DEG = (ETOPO_CLEAR_PIXELS + 2) * ETOPO_PIXEL_DEG
 SURVEY_CATEGORIES = QUALITY_ORDER[:4]
+WATER_SOURCE_NONE = QUALITY_ORDER.index('none')
+LAND_SOURCE = len(QUALITY_ORDER)
 TECSOU = (('multi-beam', '3'), ('single-beam', '1'), ('sidescan', '2'), ('plummet', '5'), ('lidar', '7'))
 
 # Harbour structures. OSM man_made -> S-57 CATSLC (shoreline construction).
@@ -584,11 +586,12 @@ def build_depth_grid(dem_filled, bbox, work, survey_depth, deep=None, inland=Non
     return out, from_survey, from_deep
 
 
-def write_s102_grids(depth_grid, land_cells, from_survey, unit, out_dir):
+def write_s102_grids(depth_grid, land_cells, from_survey, sources, unit, out_dir):
     """The unit's depths (metres, down positive, in whole decimetres) for its
-    S-102 surfaces, land left out: one grid over the unit on S102_STEP nodes and, on the chart grid
-    itself, one per z12 tile where surveys give depths. odc.s102 turns each
-    into a surface."""
+    S-102 surfaces, land left out, each with where its depth comes from
+    (depth_sources): one grid over the unit on S102_STEP nodes and, on the
+    chart grid itself, one per z12 tile where surveys give depths. odc.s102
+    turns each into a surface."""
     os.makedirs(out_dir, exist_ok=True)
     ds = gdal.Open(depth_grid)
     z = ds.ReadAsArray()
@@ -600,7 +603,10 @@ def write_s102_grids(depth_grid, land_cells, from_survey, unit, out_dir):
     del decimetres
     del z
     src = mem_raster(depth, gt)
-    write_s102_grid(src, unit.bounds, S102_STEP, os.path.join(out_dir, s102.grid_file(UNIT_ZOOM, unit.x, unit.y)))
+    source = mem_raster(np.where(water, sources, NODATA).astype(np.float32), gt)
+    write_s102_grid(
+        src, source, unit.bounds, S102_STEP, os.path.join(out_dir, s102.grid_file(UNIT_ZOOM, unit.x, unit.y))
+    )
     if from_survey is None:
         return
     surveyed = from_survey & (depth != NODATA)
@@ -612,7 +618,8 @@ def write_s102_grids(depth_grid, land_cells, from_survey, unit, out_dir):
             tile_lat(y, S102_DETAIL_ZOOM),
         )
         if window(surveyed, gt, bounds).any():
-            write_s102_grid(src, bounds, GRID_STEP, os.path.join(out_dir, s102.grid_file(S102_DETAIL_ZOOM, x, y)))
+            path = os.path.join(out_dir, s102.grid_file(S102_DETAIL_ZOOM, x, y))
+            write_s102_grid(src, source, bounds, GRID_STEP, path)
 
 
 def s102_detail_tiles(unit):
@@ -631,29 +638,51 @@ def window(arr, gt, bounds):
     return arr[row0:row1, col0:col1]
 
 
-def write_s102_grid(src, bounds, step_deg, path):
+def write_s102_grid(src, source, bounds, step_deg, path):
     """The depths of `src` over the bounds on the global grid of `step_deg`,
     each node the shoalest water under it, reaching one node past the bounds:
     neighbours then hold common nodes with the same depths, also where the
-    bounds fall on the grid."""
+    bounds fall on the grid. A second band holds the least reliable source
+    under each node (`source`: QUALITY_ORDER indices), named in the band's
+    metadata, for the node's uncertainty and quality."""
     minx, miny, maxx, maxy = bounds
     snap = 1e-9
     west = (math.floor(minx / step_deg + snap) - 1) * step_deg
     south = (math.floor(miny / step_deg + snap) - 1) * step_deg
     east = (math.ceil(maxx / step_deg - snap) + 1) * step_deg
     north = (math.ceil(maxy / step_deg - snap) + 1) * step_deg
-    out = gdal.Warp(
+
+    def warp(raster, resampling):
+        return gdal.Warp(
+            '',
+            raster,
+            format='MEM',
+            outputBounds=[west, south, east, north],
+            xRes=step_deg,
+            yRes=step_deg,
+            resampleAlg=resampling,
+            srcNodata=NODATA,
+            dstNodata=NODATA,
+        )
+
+    depth = warp(src, 'min')
+    worst = warp(source, 'max')
+    out = gdal.GetDriverByName('GTiff').Create(
         path,
-        src,
-        outputBounds=[west, south, east, north],
-        xRes=step_deg,
-        yRes=step_deg,
-        resampleAlg='min',
-        srcNodata=NODATA,
-        dstNodata=NODATA,
-        creationOptions=['COMPRESS=DEFLATE', 'PREDICTOR=3'],
+        depth.RasterXSize,
+        depth.RasterYSize,
+        2,
+        gdal.GDT_Float32,
+        options=['COMPRESS=DEFLATE', 'PREDICTOR=3'],
     )
-    out.GetRasterBand(1).SetDescription('depth')
+    out.SetGeoTransform(depth.GetGeoTransform())
+    out.SetProjection(depth.GetProjection())
+    for index, (raster, name) in enumerate(((depth, 'depth'), (worst, 'source')), start=1):
+        band = out.GetRasterBand(index)
+        band.SetNoDataValue(NODATA)
+        band.WriteArray(raster.GetRasterBand(1).ReadAsArray())
+        band.SetDescription(name)
+    out.GetRasterBand(2).SetMetadataItem('QUALITY_ORDER', ','.join(QUALITY_ORDER))
     out = None
 
 
@@ -2103,62 +2132,83 @@ def quality_category(meta):
     return 'survey-recent' if end >= 19900101 else 'survey-old'
 
 
-def depth_quality(
-    entries, rank, from_survey, from_model, land_cells, box, unit, from_deep=None, from_satellite=None, charted=None
+def depth_sources(
+    entries, rank, from_survey, from_model, land_cells, from_deep=None, from_satellite=None, charted=None
 ):
-    """Share of the unit's water by where its depths come from (see
-    docs/index-format.md), and the ranks of the surveys that reach the unit.
+    """Where each water cell's depth comes from, as its index in QUALITY_ORDER
+    (WATER_SOURCE_NONE: charted unsurveyed), LAND_SOURCE on land, twice: for
+    the published shares and for the S-102 surfaces' uncertainty.
 
     A survey covers the cells it sounded and the cells the depth grid
     interpolated from it (INTERP_CELLS around them, where the model did not
     reject the interpolation). A measured cell counts for the survey that
-    sounded it, an interpolated one for the best category within reach. A
-    survey reaches the unit when it sounded a cell within INTERP_CELLS of it.
-    Charted cells (a mask, or None) are the chart's. Water no survey or
-    chart covers is the model's where the bathymetric model has a depth,
-    then satellite-derived bathymetry's, and 'none' (charted unsurveyed)
-    elsewhere."""
+    sounded it. An interpolated one counts for the best category within
+    reach in the shares, and for the least reliable one in the S-102
+    sources, since the interpolation mixes them. Charted cells (a mask, or
+    None) are the chart's. Water no survey or chart covers is the model's
+    where the bathymetric model has a depth, then satellite-derived
+    bathymetry's, and 'none' elsewhere."""
+    water = ~land_cells
+    shares = np.where(water, WATER_SOURCE_NONE, LAND_SOURCE).astype(np.uint8)
+    taken = np.zeros_like(water)
+
+    def claim(category, cells):
+        nonlocal taken
+        covered = cells & water & ~taken
+        shares[covered] = QUALITY_ORDER.index(category)
+        taken |= covered
+
+    if charted is not None:
+        claim('chart', charted)
+    surveyed = taken.copy()
+    s102 = shares.copy()
+    if rank is not None and entries:
+        categories = np.array([quality_category(e[4]) for e in entries])
+        measured = rank >= 0
+        for category in SURVEY_CATEGORIES:
+            mask = np.isin(rank, np.flatnonzero(categories == category))
+            reached = np.where(measured, mask, dilate_disk(mask, INTERP_CELLS)) & from_survey & water
+            claim(category, reached)
+            # Categories run from the most reliable, so a later one overwrites.
+            s102[reached & ~surveyed] = QUALITY_ORDER.index(category)
+    for category, cells in (('model', from_model), ('model-coarse', from_deep), ('satellite', from_satellite)):
+        if cells is not None:
+            covered = cells & water & ~taken
+            s102[covered] = QUALITY_ORDER.index(category)
+            claim(category, cells)
+    return shares, s102
+
+
+def depth_quality(
+    entries, rank, from_survey, from_model, land_cells, box, unit, from_deep=None, from_satellite=None, charted=None
+):
+    """Share of the unit's water by where its depths come from (see
+    docs/index-format.md and depth_sources), the per-cell sources over the
+    box, and the ranks of the surveys that reach the unit: those that
+    sounded a cell within INTERP_CELLS of it."""
+    shares, sources = depth_sources(
+        entries, rank, from_survey, from_model, land_cells, from_deep, from_satellite, charted
+    )
     cells = unit.cells
     rows = slice(cells.iy0 - box.iy0, cells.iy1 - box.iy0)
     cols = slice(cells.ix0 - box.ix0, cells.ix1 - box.ix0)
-    water = ~land_cells[rows, cols]
-    total = int(water.sum())
+    counts = np.bincount(shares[rows, cols].ravel(), minlength=LAND_SOURCE + 1)
+    total = int(counts[: len(QUALITY_ORDER)].sum())
     if not total:
-        return None, []
-    taken = np.zeros_like(water)
-    share = {}
-    if charted is not None:
-        taken = charted[rows, cols] & water
-        share['chart'] = int(taken.sum())
-    if rank is not None and entries:
-        categories = np.array([quality_category(e[4]) for e in entries])
-        # A measured cell belongs to the survey that won it; an interpolated one
-        # to the best survey within INTERP_CELLS.
-        measured = rank[rows, cols] >= 0
-        for category in SURVEY_CATEGORIES:
-            mask = np.isin(rank, np.flatnonzero(categories == category))
-            reached = np.where(measured, mask[rows, cols], dilate_disk(mask, INTERP_CELLS)[rows, cols])
-            covered = reached & from_survey[rows, cols] & water & ~taken
-            taken |= covered
-            # 'chart' is also a survey category (HIS soundings): add to the
-            # chart's own cells, never replace them.
-            share[category] = share.get(category, 0) + int(covered.sum())
-    for category, cells in (('model', from_model), ('model-coarse', from_deep), ('satellite', from_satellite)):
-        if cells is not None:
-            covered = cells[rows, cols] & water & ~taken
-            taken |= covered
-            share[category] = int(covered.sum())
-    share['none'] = total - int(taken.sum())
-    share = {k: published for k, v in share.items() if (published := round(v / total, 3))}
-    best = next(c for c in QUALITY_ORDER if c in share)
+        return None, sources, []
+    share = {
+        category: published
+        for category, count in zip(QUALITY_ORDER, counts[: len(QUALITY_ORDER)], strict=True)
+        if (published := round(int(count) / total, 3))
+    }
+    quality = {'best': next(c for c in QUALITY_ORDER if c in share), 'share': share}
     if rank is None or not entries:
-        return {'best': best, 'share': share}, []
+        return quality, sources, []
     near = rank[
         max(0, rows.start - INTERP_CELLS) : rows.stop + INTERP_CELLS,
         max(0, cols.start - INTERP_CELLS) : cols.stop + INTERP_CELLS,
     ]
-    used = [int(r) for r in np.unique(near[near >= 0])]
-    return {'best': best, 'share': share}, used
+    return quality, sources, [int(r) for r in np.unique(near[near >= 0])]
 
 
 def survey_doi(name, meta):
@@ -2254,7 +2304,7 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     from_model = gdal.Open(os.path.join(args.work, 'dem_grid.tif')).ReadAsArray() != NODATA
     satellite = satellite_bands(args.satellite_depth, args.bbox)
     in_sdb = None if satellite is None else satellite[0] > 0
-    quality, used = depth_quality(
+    quality, sources, used = depth_quality(
         entries, rank, from_survey, from_model, land_cells, box, unit, from_deep, in_sdb, charted
     )
     del in_sdb
@@ -2263,7 +2313,8 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     # The survey ranks decide, not the published share, which rounds a few cells away.
     if args.s102_dir and charted is None and not reads_chart_soundings(entries, rank, box, unit):
         step('S-102 grids')
-        write_s102_grids(depth_grid, land_cells, from_survey, unit, args.s102_dir)
+        write_s102_grids(depth_grid, land_cells, from_survey, sources, unit, args.s102_dir)
+    del sources
     step('Soundings')
     model = model_soundings(
         clipped, depth_grid, from_survey, land_cells, inland_cells, box, unit, args.maxzoom, charted

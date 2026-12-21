@@ -11,11 +11,13 @@ from odc.build_unit import (  # noqa: E402
     CONTOUR_WINDOW_CELLS,
     ETOPO_PIXEL_DEG,
     GRID_STEP,
+    LAND_SOURCE,
     MODEL_HOLE,
     MODEL_INFORM,
     MODEL_SOUNDING_MAXZOOM,
     OSM_REEF_EDGE_SRC,
     OSM_SRC,
+    QUALITY_ORDER,
     SOUNDING_MINZOOM,
     anchoring_areas_giving_way,
     bbox_polygon,
@@ -107,9 +109,38 @@ def test_a_measured_cell_counts_for_the_survey_that_sounded_it():
         (None, None, 'A', None, {'end': '20100101', 'tecsou': 'multi-beam echosounder'}),
         (None, None, 'B', None, {'end': '20100101', 'tecsou': 'single-beam echosounder'}),
     ]
-    quality, used = depth_quality(entries, rank, rank >= 0, rank >= 0, land, box, unit)
+    quality, sources, used = depth_quality(entries, rank, rank >= 0, rank >= 0, land, box, unit)
     assert quality['share'] == {'multibeam': 0.5, 'survey-recent': 0.5}
     assert used == [0, 1]
+    # The same sources per cell, for the S-102 surfaces' uncertainty.
+    assert sources[r, c] == QUALITY_ORDER.index('multibeam')
+    assert sources[r, c + 50] == QUALITY_ORDER.index('survey-recent')
+    assert sources[0, 0] == LAND_SOURCE
+
+
+def test_an_interpolated_cell_takes_the_least_reliable_survey_for_s102():
+    unit = Unit(492, 288)
+    box = unit.build_box
+    r, c = unit.cells.iy0 - box.iy0 + 100, unit.cells.ix0 - box.ix0 + 100
+    rank = np.full((box.nrows, box.ncols), -1, np.int16)
+    rank[r : r + 20, c] = 0
+    rank[r : r + 20, c + 10] = 1
+    rank[r : r + 20, c + 40] = 0
+    rank[r : r + 20, c + 50] = 0
+    land = np.ones_like(rank, bool)
+    land[r : r + 20, c : c + 60] = False
+    entries = [
+        (None, None, 'A', None, {'end': '20100101', 'tecsou': 'multi-beam echosounder'}),
+        (None, None, 'B', None, {'end': '19700101', 'tecsou': 'single-beam echosounder'}),
+    ]
+    quality, sources, _ = depth_quality(entries, rank, ~land, None, land, box, unit)
+    # Between the multibeam and the old survey: the shares count the best, S-102 the worst.
+    assert quality['best'] == 'multibeam'
+    assert sources[r + 5, c + 5] == QUALITY_ORDER.index('survey-old')
+    # Measured cells keep their own survey; multibeam alone stays multibeam.
+    assert sources[r + 5, c] == QUALITY_ORDER.index('multibeam')
+    assert sources[r + 5, c + 10] == QUALITY_ORDER.index('survey-old')
+    assert sources[r + 5, c + 45] == QUALITY_ORDER.index('multibeam')
 
 
 def test_charted_water_is_the_chart_s_and_the_model_has_only_the_rest():
@@ -122,7 +153,7 @@ def test_charted_water_is_the_chart_s_and_the_model_has_only_the_rest():
     from_model[r : r + 100, c : c + 100] = True
     charted = np.zeros_like(land)
     charted[r : r + 100, c : c + 60] = True
-    quality, _ = depth_quality([], None, None, from_model, land, box, unit, charted=charted)
+    quality, _, _ = depth_quality([], None, None, from_model, land, box, unit, charted=charted)
     assert quality == {'best': 'chart', 'share': {'chart': 0.6, 'model': 0.4}}
 
 
@@ -137,7 +168,7 @@ def test_his_soundings_add_to_the_chart_s_share():
     rank = np.full(land.shape, -1, np.int16)
     rank[r : r + 100, c + 60 : c + 100] = 0
     entries = [(None, None, 'H', None, {'provider': 'vta-his-depth', 'end': '20261127', 'tecsou': ''})]
-    quality, _ = depth_quality(entries, rank, rank >= 0, None, land, box, unit, charted=charted)
+    quality, _, _ = depth_quality(entries, rank, rank >= 0, None, land, box, unit, charted=charted)
     assert quality == {'best': 'chart', 'share': {'chart': 1.0}}
 
 
@@ -151,7 +182,7 @@ def test_a_few_chart_soundings_still_count_as_read_from_a_chart():
     rank[r, c] = 0
     from_model = ~land
     entries = [(None, None, 'H', None, {'provider': 'vta-his-depth', 'end': '20261127', 'tecsou': ''})]
-    quality, _ = depth_quality(entries, rank, rank >= 0, from_model, land, box, unit)
+    quality, _, _ = depth_quality(entries, rank, rank >= 0, from_model, land, box, unit)
     assert 'chart' not in quality['share']
     assert reads_chart_soundings(entries, rank, box, unit)
 
@@ -183,10 +214,10 @@ def test_water_without_a_survey_or_model_depth_is_not_model():
     land[r : r + 100, c : c + 100] = False
     from_model = np.zeros_like(land)
     from_model[r : r + 100, c : c + 25] = True
-    quality, used = depth_quality([], None, None, from_model, land, box, unit)
+    quality, _, used = depth_quality([], None, None, from_model, land, box, unit)
     assert quality == {'best': 'model', 'share': {'model': 0.25, 'none': 0.75}}
     assert used == []
-    quality, _ = depth_quality([], None, None, np.zeros_like(land), land, box, unit)
+    quality, _, _ = depth_quality([], None, None, np.zeros_like(land), land, box, unit)
     assert quality == {'best': 'none', 'share': {'none': 1.0}}
 
 
@@ -248,7 +279,7 @@ def test_deep_water_counts_as_coarse_model():
     box = unit.build_box
     land = np.zeros((box.nrows, box.ncols), bool)
     from_deep = np.ones_like(land)
-    quality, _ = depth_quality([], None, None, np.zeros_like(land), land, box, unit, from_deep)
+    quality, _, _ = depth_quality([], None, None, np.zeros_like(land), land, box, unit, from_deep)
     assert quality == {'best': 'model-coarse', 'share': {'model-coarse': 1.0}}
 
 

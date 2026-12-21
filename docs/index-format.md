@@ -298,7 +298,18 @@ is the only surface. Depths are in metres below `verticalDatum` (an S-100
 vertical datum code: 23 LAT, 24 local datum, the mean level of a lake, 27
 lower low water large tide, 44 Baltic Sea Chart Datum 2000), negative where
 the ground dries. Land and water without a depth have no value. A plotter
-draws them as an S-102 chart: depth shades and its own safety contour. Put
+draws them as an S-102 chart: depth shades and its own safety contour.
+Each node also has an uncertainty (metres, 95 %) and each surface a
+quality coverage (`QualityOfBathymetryCoverage`) naming where the node's
+depth comes from, the least reliable source under it: `sourceSurveyID` is
+its category as in `quality` (`multibeam`, `survey-recent`, `survey-old`,
+`chart`, `model`, `satellite`, `model-coarse`), and `dataAssessment` 1 and
+`bathyCoverage` true only for survey categories. No source states its own
+uncertainty, so both are assumed from the CATZOC such data would have on a
+chart: A1 for `multibeam` (0.5 m + 1 % of depth, 5 m horizontally, full
+seafloor coverage), B for `survey-recent` (1 m + 2 %, 50 m), C for
+`survey-old` and `chart` (2 m + 5 %, 500 m), and for everything else twice
+C, since CATZOC D gives no figures (4 m + 10 %, 1000 m). Put
 the surfaces in an exchange set under their `dataset` names, with their
 display scales. Units with depths from an official chart (any `chart`
 share) have none. Every grid's nodes are multiples of its spacing, so

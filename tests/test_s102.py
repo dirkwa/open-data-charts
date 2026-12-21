@@ -10,6 +10,7 @@ from osgeo import gdal  # noqa: E402
 from odc import s102  # noqa: E402
 from odc.build_unit import (  # noqa: E402
     NODATA,
+    QUALITY_ORDER,
     S102_DETAIL_ZOOM,
     S102_STEP,
     chart_grid,
@@ -24,6 +25,10 @@ gdal.UseExceptions()
 
 A = Unit(492, 288)
 FINE = S102_STEP / 2
+
+
+def sources(shape, category='multibeam'):
+    return np.full(shape, QUALITY_ORDER.index(category), dtype=np.uint8)
 
 
 def depth_grid(tmp_path, z):
@@ -46,8 +51,10 @@ def test_each_node_holds_the_shoalest_water_under_it_and_land_none(tmp_path):
     land = np.zeros((rows, cols), dtype=bool)
     land[20:30, 0:10] = True
     z[20:30, 0:10] = 5.0
+    source = sources((rows, cols))
+    source[10, 10] = QUALITY_ORDER.index('model')  # beside the shoal, under the same node
     out = str(tmp_path / s102.grids_dir(A.id, 'v1'))
-    write_s102_grids(depth_grid(tmp_path, z), land, None, A, out)
+    write_s102_grids(depth_grid(tmp_path, z), land, None, source, A, out)
 
     assert os.listdir(out) == [s102.grid_file(9, A.x, A.y)]  # no surveys, no detail
     ds = gdal.Open(os.path.join(out, s102.grid_file(9, A.x, A.y)))
@@ -76,6 +83,14 @@ def test_each_node_holds_the_shoalest_water_under_it_and_land_none(tmp_path):
     assert depth[node(15, 15)] == 20.0
     assert depth[node(25, 5)] == NODATA  # land
     assert depth[node(45, 45)] == NODATA  # no depth
+    band = ds.GetRasterBand(2)
+    assert band.GetDescription() == 'source'
+    assert band.GetMetadataItem('QUALITY_ORDER').split(',') == list(QUALITY_ORDER)
+    source = band.ReadAsArray()
+    assert source[node(10, 11)] == QUALITY_ORDER.index('model')  # the least reliable source under the node
+    assert source[node(15, 15)] == QUALITY_ORDER.index('multibeam')
+    assert source[node(25, 5)] == NODATA
+    assert source[node(45, 45)] == NODATA
 
 
 def chart_depths(tmp_path, z):
@@ -120,7 +135,7 @@ def test_a_detail_surface_covers_each_z12_tile_surveys_reach_on_the_chart_grid(t
     gdal.GetDriverByName('GTiff').CreateCopy(path, mem_raster(z, gt))
     out = str(tmp_path / s102.grids_dir(A.id, 'v1'))
 
-    write_s102_grids(path, land, survey, A, out)
+    write_s102_grids(path, land, survey, sources((rows, cols)), A, out)
 
     assert sorted(os.listdir(out)) == sorted(
         [s102.grid_file(9, A.x, A.y), s102.grid_file(S102_DETAIL_ZOOM, *surveyed_tile)]
@@ -162,7 +177,7 @@ def test_detail_surfaces_of_two_units_share_the_nodes_on_their_common_edge(tmp_p
         path = str(tmp_path / f'{unit.id}.tif')
         gdal.GetDriverByName('GTiff').CreateCopy(path, mem_raster(z, gt))
         out = str(tmp_path / s102.grids_dir(unit.id, 'v1'))
-        write_s102_grids(path, np.zeros((nrows, ncols), dtype=bool), survey, unit, out)
+        write_s102_grids(path, np.zeros((nrows, ncols), dtype=bool), survey, sources((nrows, ncols)), unit, out)
         ds = gdal.Open(os.path.join(out, s102.grid_file(S102_DETAIL_ZOOM, *tile)))
         surfaces.append((ds.GetGeoTransform(), ds.GetRasterBand(1).ReadAsArray()))
 
@@ -198,7 +213,9 @@ def test_the_grids_become_one_zip_of_s102_surfaces_on_the_regions_datum(tmp_path
     tr, tc = tile_cells(gt, *tile)
     survey[tr.start, tc.start] = True
     grids = str(tmp_path / s102.grids_dir(A.id, 'v1'))
-    write_s102_grids(path, np.zeros((rows, cols), dtype=bool), survey, A, grids)
+    source = sources((rows, cols), 'model')
+    source[tr.start, tc.start] = QUALITY_ORDER.index('survey-recent')
+    write_s102_grids(path, np.zeros((rows, cols), dtype=bool), survey, source, A, grids)
 
     s102.write_surfaces(str(tmp_path), 23)
 
@@ -213,6 +230,21 @@ def test_the_grids_become_one_zip_of_s102_surfaces_on_the_regions_datum(tmp_path
         assert surface.GetDriver().ShortName == 'S102'
         assert surface.GetMetadataItem('VERTICAL_DATUM_ABBREV') == 'LAT'
         assert surface.GetRasterBand(1).ReadAsArray()[0, 0] == pytest.approx(12.5)
+        assert surface.GetRasterBand(2).GetDescription() == 'uncertainty'
+        assert surface.GetRasterBand(2).ReadAsArray()[0, 0] == pytest.approx(
+            5.3
+        )  # model: 4 m + 10 % of 12.5 m, rounded up
+    quality = gdal.Open(f'S102:"{tmp_path / "set" / detail}":QualityOfBathymetryCoverage')
+    rat = quality.GetRasterBand(1).GetDefaultRAT()
+    columns = {rat.GetNameOfCol(c): c for c in range(rat.GetColumnCount())}
+    rows = {
+        rat.GetValueAsString(r, columns['sourceSurveyID']): (
+            rat.GetValueAsInt(r, columns['dataAssessment']),
+            rat.GetValueAsString(r, columns['bathyCoverage']),
+        )
+        for r in range(rat.GetRowCount())
+    }
+    assert rows == {'survey-recent': (1, 'true'), 'model': (3, 'false')}
     entries = {entry['dataset']: entry for entry in surface_entries(str(zipped))}
     assert entries[overview]['maximumDisplayScale'] == entries[detail]['minimumDisplayScale'] == 90_000
     assert entries[detail]['bbox'] == [
