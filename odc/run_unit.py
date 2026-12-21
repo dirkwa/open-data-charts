@@ -117,6 +117,7 @@ def build_args(inputs, surveys_dir, mirror_index, unit_id, work, geojson):
         '--osm': os.path.join(inputs, 'osm.geojsonseq'),
         '--seamarks': os.path.join(inputs, 'seamarks.geojsonseq'),
         '--his': os.path.join(inputs, 'his.geojsonseq'),
+        '--ihm-lights': os.path.join(inputs, 'ihm-lights.geojsonseq'),
         '--fis': os.path.join(inputs, 'fis.geojsonseq'),
         '--aquaculture': os.path.join(inputs, 'aquaculture.geojsonseq'),
         '--restrictions': os.path.join(inputs, 'restrictions.geojsonseq'),

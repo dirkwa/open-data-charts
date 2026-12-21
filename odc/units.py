@@ -16,7 +16,7 @@ import sys
 import numpy as np
 from osgeo import gdal, ogr
 
-from odc import attribution, build_unit, chart, human_activities, osm, seamarks, shom, sources
+from odc import attribution, build_unit, chart, human_activities, ihm_lights, osm, seamarks, shom, sources
 from odc.grid import Unit, units_in
 from odc.mirror import MIRROR_TAG
 
@@ -49,6 +49,7 @@ BUILDER_FILES = (
 SOURCE_BUILDER_FILES = {
     'allen-coral-atlas-benthic': ('odc/seabed.py',),
     'emodnet-seagrass': ('odc/seagrass.py',),
+    'ihm-lights': ('odc/ihm_lights.py', 'odc/vta_his.py'),
     'linz-hydro': ('odc/linz_hydro_layers.json',),
     'protectedseas-navigator': ('odc/navigator.py', 'odc/s122.py'),
     'vta-his': ('odc/vta_his.py',),
@@ -278,6 +279,21 @@ def seamark_reach(with_human_activities):
     return reach
 
 
+def ihm_lights_reach(with_human_activities):
+    """A listed light, in service or not, up to SAME_LIGHT_M beyond the build
+    box decides whether an OSM light stays, and a light in service as far as
+    EMODnet's lighthouses give way decides whether theirs stays."""
+
+    def reach(feature, bbox):
+        grown = ihm_lights.window(bbox)
+        if with_human_activities and (feature.get('properties') or {}).get('OBJL') == 'LIGHTS':
+            wider = human_activities.give_way_window(bbox)
+            grown = (*map(min, grown[:2], wider[:2]), *map(max, grown[2:], wider[2:]))
+        return grown
+
+    return reach
+
+
 def wfs_aid_window(with_human_activities):
     """How far beyond the build box a Shom aid counts: a mile for the OSM
     aids in the box, and as far again as the OSM marks EMODnet gives way to."""
@@ -429,6 +445,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     wrecks_path = os.path.join(inputs, 'wrecks.geojsonseq')
     if os.path.exists(wrecks_path):
         add_geojsonseq(digests, 'wrecks', wrecks_path)
+    lights_path = os.path.join(inputs, 'ihm-lights.geojsonseq')
+    if os.path.exists(lights_path):
+        add_geojsonseq(digests, 'ihm-lights', lights_path, ihm_lights_reach(with_human_activities))
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)
