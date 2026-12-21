@@ -15,6 +15,7 @@ CSV with WKT (WGS84, longitude first).
 import csv
 import io
 import json
+import re
 import urllib.parse
 
 from osgeo import ogr
@@ -32,6 +33,7 @@ PAGE = 1000
 # A harbour's cable area runs to hundreds of thousands of WKT characters.
 MAX_FIELD = 64 * 1024 * 1024
 SOURCE = 'IHM ENC'
+MATCHED = re.compile(r'numberMatched="(\d+)"')
 ATTRIBUTION = (
     'Cables submarinos IHM CC BY 4.0 ideihm.covam.es: submarine cables and cable areas of the ENCs of the '
     'Instituto Hidrográfico de la Marina, https://ideihm.covam.es/wfs/cablesENC, and Catálogo ENC IHM CC BY '
@@ -40,21 +42,26 @@ ATTRIBUTION = (
 )
 
 
-def get_page(url, layer, start):
-    params = {
-        'service': 'WFS',
-        'version': '2.0.0',
-        'request': 'GetFeature',
-        'typeNames': layer,
-        'outputFormat': 'text/csv',
-        'count': PAGE,
-        'startIndex': start,
-    }
-    with shom.get(f'{url}?{urllib.parse.urlencode(params)}', timeout=300) as response:
+def wfs_query(url, layer, **params):
+    query = {'service': 'WFS', 'version': '2.0.0', 'request': 'GetFeature', 'typeNames': layer, **params}
+    with shom.get(f'{url}?{urllib.parse.urlencode(query)}', timeout=300) as response:
         return response.read().decode('utf-8')
 
 
-def rows(url, layer, get=get_page):
+def get_page(url, layer, start):
+    return wfs_query(url, layer, outputFormat='text/csv', count=PAGE, startIndex=start)
+
+
+def get_matched(url, layer):
+    """How many features the layer has, as the service counts them."""
+    answer = wfs_query(url, layer, resultType='hits')
+    found = MATCHED.search(answer)
+    if found is None:
+        raise RuntimeError(f'IHM {layer}: no feature count: {answer[:200]!r}')
+    return int(found.group(1))
+
+
+def rows(url, layer, get=get_page, matched=get_matched):
     """A layer's rows as {field: text}, each with its WKT parsed into 'geom'."""
     csv.field_size_limit(MAX_FIELD)
     out = []
@@ -68,12 +75,20 @@ def rows(url, layer, get=get_page):
         except csv.Error as error:
             raise RuntimeError(f'IHM {layer} from {len(out)}: {error}') from error
         for row in page:
+            # DictReader fills a row cut short with None and keeps extra fields under None.
+            if None in row or None in row.values():
+                raise RuntimeError(f'IHM {layer} from {len(out)}: a row of the wrong width: {row}')
             geom = ogr.CreateGeometryFromWkt(row['WKT'])
             if geom is None:
                 raise RuntimeError(f'IHM {layer} from {len(out)}: geometry cut short: {row["WKT"][-80:]!r}')
             out.append({**row, 'geom': geom})
         if len(page) < PAGE:
-            return out
+            break
+    # An answer cut between two rows still parses: only the count tells.
+    expected = matched(url, layer)
+    if len(out) != expected:
+        raise RuntimeError(f'IHM {layer}: {len(out)} rows of {expected}')
+    return out
 
 
 def box(bounds):
@@ -89,19 +104,26 @@ def feature(ident, geom, properties):
     }
 
 
-def features(bounds, get=get_page):
+def identifier(row, key):
+    if not row[key]:
+        raise RuntimeError(f'IHM: a feature without its {key}: {row["WKT"][:80]!r}')
+    return row[key]
+
+
+def features(bounds, get=get_page, matched=get_matched):
     """GeoJSON features with OBJL and BAND of the cables, cable areas and
     ENC cells (M_COVR) meeting bounds (minlon, minlat, maxlon, maxlat)."""
     window = box(bounds)
     out = []
     for band in BANDS:
         found = [
-            (objl, f'{SOURCE} {objl}_P{band}.{row["ID"]}', row['geom'])
+            (objl, f'{SOURCE} {objl}_P{band}.{identifier(row, "ID")}', row['geom'])
             for objl, layer in CABLE_LAYERS.items()
-            for row in rows(CABLES_WFS, layer.format(band=band), get)
+            for row in rows(CABLES_WFS, layer.format(band=band), get, matched)
         ]
         found += [
-            (COVERAGE, f'{SOURCE} {row["numero"]}', row['geom']) for row in rows(CATALOGUE_WFS, CELL_LAYERS[band], get)
+            (COVERAGE, f'{SOURCE} {identifier(row, "numero")}', row['geom'])
+            for row in rows(CATALOGUE_WFS, CELL_LAYERS[band], get, matched)
         ]
         for objl, ident, geom in found:
             if not geom.IsEmpty() and geom.Intersects(window):

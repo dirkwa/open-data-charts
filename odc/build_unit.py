@@ -2434,12 +2434,10 @@ def main():
         step('HIS rocks, wrecks and obstructions')
         for objl, items in his_layers(args.his, args.bbox, args.maxzoom).items():
             layers.setdefault(objl, []).extend(items)
-    ihm_covered = None
+    ihm_found, ihm_covered = {}, None
     if args.ihm_cables:
         step('IHM ENC cables')
-        found, ihm_covered = ihm_cables.layers(fis_layers(args.ihm_cables, bbox_geom))
-        for objl, items in found.items():
-            layers.setdefault(objl, []).extend(items)
+        ihm_found, ihm_covered = ihm_cables.layers(fis_layers(args.ihm_cables, bbox_geom))
     if args.human_activities:
         step('EMODnet Human Activities')
         found = human_activities.layers(args.human_activities, bbox_geom, layers)
@@ -2551,6 +2549,10 @@ def main():
                 marks[objl] = ihm_cables.cut(marks[objl], ihm_covered)
         for objl, items in marks.items():
             layers.setdefault(objl, []).extend(items)
+    # Added only now, so no cable of another source beside an IHM cell gives way to
+    # them: inside the cells ihm_cables.cut has taken the others out.
+    for objl, items in ihm_found.items():
+        layers.setdefault(objl, []).extend(items)
     # A marine park's own no-anchoring areas stand where OSM maps one too.
     for objl, items in restricted.items():
         layers.setdefault(objl, []).extend(items)

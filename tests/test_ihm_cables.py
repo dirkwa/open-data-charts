@@ -22,39 +22,69 @@ def answers(pages):
     return get
 
 
+def counts(pages):
+    """A get_matched agreeing with answers(pages)."""
+    return lambda url, layer: sum(text.count('\n') - 1 for (name, _), text in pages.items() if name == layer)
+
+
 def test_rows_page_until_a_short_page(monkeypatch):
     monkeypatch.setattr(ihm_cables, 'PAGE', 2)
     line = '"LINESTRING (0 0,1 1)",{}\n'
-    get = answers(
-        {
-            ('L', 0): HEADER + line.format(1) + line.format(2),
-            ('L', 2): HEADER + line.format(3),
-        }
-    )
-    rows = ihm_cables.rows(ihm_cables.CABLES_WFS, 'L', get)
+    pages = {
+        ('L', 0): HEADER + line.format(1) + line.format(2),
+        ('L', 2): HEADER + line.format(3),
+    }
+    rows = ihm_cables.rows(ihm_cables.CABLES_WFS, 'L', answers(pages), counts(pages))
     assert [row['ID'] for row in rows] == ['1', '2', '3']
     assert rows[0]['geom'].GetGeometryName() == 'LINESTRING'
 
 
 def test_rows_refuse_an_exception_report():
     with pytest.raises(RuntimeError, match='not CSV'):
-        ihm_cables.rows(ihm_cables.CABLES_WFS, 'L', lambda *_: '<?xml version="1.0"?><ows:ExceptionReport/>')
+        ihm_cables.rows(
+            ihm_cables.CABLES_WFS, 'L', lambda *_: '<?xml version="1.0"?><ows:ExceptionReport/>', lambda *_: 0
+        )
 
 
 def test_rows_refuse_an_answer_cut_short():
     with pytest.raises(RuntimeError):
-        ihm_cables.rows(ihm_cables.CABLES_WFS, 'L', lambda *_: HEADER + '"POLYGON ((0 0,1 0,1 1')
+        ihm_cables.rows(ihm_cables.CABLES_WFS, 'L', lambda *_: HEADER + '"POLYGON ((0 0,1 0,1 1', lambda *_: 1)
+
+
+def test_rows_refuse_a_row_cut_short():
+    with pytest.raises(RuntimeError, match='wrong width'):
+        ihm_cables.rows(ihm_cables.CABLES_WFS, 'L', lambda *_: HEADER + '"LINESTRING (0 0,1 1)"', lambda *_: 1)
+
+
+def test_rows_refuse_an_answer_cut_between_rows():
+    line = '"LINESTRING (0 0,1 1)",1\n'
+    with pytest.raises(RuntimeError, match='1 rows of 2'):
+        ihm_cables.rows(ihm_cables.CABLES_WFS, 'L', lambda *_: HEADER + line, lambda *_: 2)
+
+
+def test_the_feature_count_is_read_from_the_hits_answer(monkeypatch):
+    monkeypatch.setattr(
+        ihm_cables, 'wfs_query', lambda *_, **__: '<wfs:FeatureCollection numberMatched="224" numberReturned="0">'
+    )
+    assert ihm_cables.get_matched(ihm_cables.CABLES_WFS, 'L') == 224
+    monkeypatch.setattr(ihm_cables, 'wfs_query', lambda *_, **__: '<ows:ExceptionReport/>')
+    with pytest.raises(RuntimeError, match='no feature count'):
+        ihm_cables.get_matched(ihm_cables.CABLES_WFS, 'L')
+
+
+def test_features_refuse_a_feature_without_its_identifier():
+    pages = {('ms:CBLSUB_P3', 0): HEADER + '"LINESTRING (0.1 0.1,0.2 0.2)",\n'}
+    with pytest.raises(RuntimeError, match='without its ID'):
+        ihm_cables.features((0, 0, 1, 1), answers(pages), counts(pages))
 
 
 def test_features_keep_what_meets_the_bounds():
-    get = answers(
-        {
-            ('ms:CBLSUB_P3', 0): HEADER + '"LINESTRING (0.1 0.1,0.2 0.2)",7\n"LINESTRING (5 5,6 6)",8\n',
-            ('ms:CBLARE_P5', 0): HEADER + '"POLYGON ((0.1 0.1,0.2 0.1,0.2 0.2,0.1 0.1))",9\n',
-            ('ms:Aproches.4', 0): CELLS_HEADER + '"POLYGON ((0 0,1 0,1 1,0 1,0 0))",ES400001,,,,,,,,,\n',
-        }
-    )
-    found = ihm_cables.features((0, 0, 1, 1), get)
+    pages = {
+        ('ms:CBLSUB_P3', 0): HEADER + '"LINESTRING (0.1 0.1,0.2 0.2)",7\n"LINESTRING (5 5,6 6)",8\n',
+        ('ms:CBLARE_P5', 0): HEADER + '"POLYGON ((0.1 0.1,0.2 0.1,0.2 0.2,0.1 0.1))",9\n',
+        ('ms:Aproches.4', 0): CELLS_HEADER + '"POLYGON ((0 0,1 0,1 1,0 1,0 0))",ES400001,,,,,,,,,\n',
+    }
+    found = ihm_cables.features((0, 0, 1, 1), answers(pages), counts(pages))
     assert {(f['id'], f['properties']['OBJL'], f['properties']['BAND']) for f in found} == {
         ('IHM ENC CBLSUB_P3.7', 'CBLSUB', 3),
         ('IHM ENC CBLARE_P5.9', 'CBLARE', 5),
