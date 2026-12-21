@@ -18,6 +18,7 @@
     "protectedseas-navigator",
     "ihm-lights",
     "ihm-cables",
+    "ihm-exercise-areas",
     "openseamap",
     "copernicus",
     "emodnet-seagrass"
@@ -77,6 +78,7 @@
     "SRVH IHM 2025 CC BY 4.0 ideihm.covam.es: Superficie de Referencia Vertical Hidrográfica, Instituto Hidrográfico de la Marina, https://ideihm.covam.es/srvh (https://creativecommons.org/licenses/by/4.0/); modified: LAT below the EGM08-REDNAP geoid, extended a few cells to the coast",
     "LAT below mean sea level from the EOT20 tide model (Hart-Davis, M. et al. (2021), EOT20: a global ocean tide model from multi-mission satellite altimetry, Earth System Science Data 13, 3869-3884, DGFI-TUM, doi:10.17882/79489, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)) scaled to the TICON-3 tide gauges (Hart-Davis, M. et al. (2022), PANGAEA, doi:10.1594/PANGAEA.951610, CC BY 4.0); modified: lowest tide predicted over 19 years, scaled to the gauges and enlarged by a margin",
     "Faros IHM CC BY 4.0 ideihm.covam.es: Libro de Faros y Señales de Niebla, Instituto Hidrográfico de la Marina, https://ideihm.covam.es/wfs/lucesIHM (https://creativecommons.org/licenses/by/4.0/); modified: characters and sectors read into S-57 lights, lights out of service left out",
-    "Cables submarinos IHM CC BY 4.0 ideihm.covam.es: submarine cables and cable areas of the ENCs of the Instituto Hidrográfico de la Marina, https://ideihm.covam.es/wfs/cablesENC, and Catálogo ENC IHM CC BY 4.0 ideihm.covam.es: ENC cell limits, https://ideihm.covam.es/wfs/catalogoENC (https://creativecommons.org/licenses/by/4.0/); modified: each band shown at its zooms"
+    "Cables submarinos IHM CC BY 4.0 ideihm.covam.es: submarine cables and cable areas of the ENCs of the Instituto Hidrográfico de la Marina, https://ideihm.covam.es/wfs/cablesENC, and Catálogo ENC IHM CC BY 4.0 ideihm.covam.es: ENC cell limits, https://ideihm.covam.es/wfs/catalogoENC (https://creativecommons.org/licenses/by/4.0/); modified: each band shown at its zooms",
+    "Zonas de ejercicios IHM CC BY 4.0 ideihm.covam.es: exercise areas of the carta OF, Instituto Hidrográfico de la Marina, https://ideihm.covam.es/wfs/CartaOF (https://creativecommons.org/licenses/by/4.0/); modified: areas in force as military practice areas, former explosives dumps as dumping grounds"
   ]
 }

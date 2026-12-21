@@ -139,6 +139,10 @@ the index and the docs say so.
   regions listing `ihm-cables`, each usage band's at its zooms, giving way
   to a larger-scale band where the ENC catalogue has a cell of it; inside
   IHM's cells EMODnet's and OpenSeaMap's cables give way to its.
+- `odc/ihm_exercise_areas.py`: the Spanish Navy's exercise areas from
+  IHM's carta OF WFS (CC BY 4.0), for regions listing `ihm-exercise-areas`:
+  those in force as `MIPARE`, a former explosives dump as `DMPGRD`;
+  EMODnet's and OpenSeaMap's outlines of the class give way to them.
 - `odc/vta_his.py`: the Estonian Transport Administration's rocks, wrecks
   and obstructions from its HIS WFS (GML on EPSG:3301, at most 10000
   objects a request, so asked box by box), as S-57 points, for regions

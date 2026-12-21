@@ -213,6 +213,13 @@ zoom (general from 9, coastal 11, approach 13, harbour 15) until a
 larger-scale band has a cell there, as the ENC catalogue's cell limits
 say. Where IHM has a cell of any band, EMODnet's and OpenSeaMap's cables
 and cable areas give way to its; beyond its cells they stay.
+The Spanish Navy's exercise areas in force come from IHM's carta OF
+(`ihm-exercise-areas`, CC BY 4.0; iberia-atlantic, med-west,
+canary-islands) as military practice areas (`MIPARE`) with the exercises
+their description names (torpedo, submarine, mine laying), and a
+deactivated area that served as an explosives dump as a dumping ground
+(`DMPGRD`, explosives). EMODnet's and OpenSeaMap's outlines of the same
+class give way to them where both chart one.
 Outside Shom's waters and New Zealand, buoys,
 beacons, lights and other aids to navigation come from OpenStreetMap's
 seamark tags (the OpenSeaMap scheme), which volunteers keep and which can
