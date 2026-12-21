@@ -228,7 +228,7 @@ def test_satellite_depth_counts_after_the_model():
     land = np.zeros((box.nrows, box.ncols), bool)
     from_model = np.zeros_like(land)
     from_model[:, : box.ncols // 2] = True
-    quality, _ = depth_quality([], None, None, from_model, land, box, unit, None, np.ones_like(land))
+    quality, _, _ = depth_quality([], None, None, from_model, land, box, unit, None, np.ones_like(land))
     cells = unit.cells
     rows = slice(cells.iy0 - box.iy0, cells.iy1 - box.iy0)
     cols = slice(cells.ix0 - box.ix0, cells.ix1 - box.ix0)
@@ -246,7 +246,7 @@ def test_a_share_rounding_to_nothing_is_not_the_best():
     cells = unit.cells
     from_satellite[cells.iy0 - box.iy0, cells.ix0 - box.ix0] = True
     from_deep[cells.iy0 - box.iy0, cells.ix0 - box.ix0] = False
-    quality, _ = depth_quality([], None, None, None, land, box, unit, from_deep, from_satellite)
+    quality, _, _ = depth_quality([], None, None, None, land, box, unit, from_deep, from_satellite)
     assert quality == {'best': 'model-coarse', 'share': {'model-coarse': 1.0}}
 
 

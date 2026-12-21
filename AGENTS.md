@@ -228,7 +228,9 @@ the index and the docs say so.
 - `odc/s102.py`: the unit's depths as S-102 surfaces (HDF5) in one zip, an
   overview over the z9 tile (0.0005°) and a detail surface on the chart
   grid per z12 tile where surveys give depths, from the grids `build_unit`
-  writes, for a region with a `vertical_datum` (S-100 code). It runs in
+  writes, for a region with a `vertical_datum` (S-100 code), each node
+  with an uncertainty and each surface with a quality coverage assumed from
+  where its depth comes from (`build_unit.depth_sources`). It runs in
   GDAL's full image, as the builder's GDAL has no HDF5.
 - `odc/s122.py`: the Navigator sites reaching the unit as one IHO S-122 2.0
   marine protected areas dataset (GML) in a zip, each site whole (not cut to
