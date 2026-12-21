@@ -76,30 +76,36 @@ def rows(url, layer, get=get_page):
             return out
 
 
+def box(bounds):
+    return ogr.CreateGeometryFromWkt('POLYGON (({0} {1}, {2} {1}, {2} {3}, {0} {3}, {0} {1}))'.format(*bounds))
+
+
+def feature(ident, geom, properties):
+    return {
+        'type': 'Feature',
+        'id': ident,
+        'geometry': json.loads(geom.ExportToJson()),
+        'properties': properties,
+    }
+
+
 def features(bounds, get=get_page):
     """GeoJSON features with OBJL and BAND of the cables, cable areas and
     ENC cells (M_COVR) meeting bounds (minlon, minlat, maxlon, maxlat)."""
-    window = ogr.CreateGeometryFromWkt('POLYGON (({0} {1}, {2} {1}, {2} {3}, {0} {3}, {0} {1}))'.format(*bounds))
+    window = box(bounds)
     out = []
-
-    def add(objl, band, ident, geom):
-        if geom.IsEmpty() or not geom.Intersects(window):
-            return
-        out.append(
-            {
-                'type': 'Feature',
-                'id': f'{SOURCE} {ident}',
-                'geometry': json.loads(geom.ExportToJson()),
-                'properties': {'OBJL': objl, 'BAND': band},
-            }
-        )
-
     for band in BANDS:
-        for objl, layer in CABLE_LAYERS.items():
-            for row in rows(CABLES_WFS, layer.format(band=band), get):
-                add(objl, band, f'{objl}_P{band}.{row["ID"]}', row['geom'])
-        for row in rows(CATALOGUE_WFS, CELL_LAYERS[band], get):
-            add(COVERAGE, band, row['numero'], row['geom'])
+        found = [
+            (objl, f'{SOURCE} {objl}_P{band}.{row["ID"]}', row['geom'])
+            for objl, layer in CABLE_LAYERS.items()
+            for row in rows(CABLES_WFS, layer.format(band=band), get)
+        ]
+        found += [
+            (COVERAGE, f'{SOURCE} {row["numero"]}', row['geom']) for row in rows(CATALOGUE_WFS, CELL_LAYERS[band], get)
+        ]
+        for objl, ident, geom in found:
+            if not geom.IsEmpty() and geom.Intersects(window):
+                out.append(feature(ident, geom, {'OBJL': objl, 'BAND': band}))
     return out
 
 
