@@ -4,7 +4,7 @@ import os
 
 from odc import msl_lat
 from odc.grid import units_in
-from odc.sources import overlaps
+from odc.sources import fetch_bounds, overlaps
 
 # Clause 7 of the CHS NONNA Licence, word for word, with Open Data Charts as the maker.
 CHS_NOTICE = (
@@ -81,7 +81,7 @@ def test_every_region_names_its_extracts_and_dems():
         on_msl = mapa or icgc or rion or any(dem.get('msl') for dem in region.get('dem', []))
         assert on_msl == (msl_lat.ATTRIBUTION in region.get('attribution', []))
         # In Spanish waters they go with IHM's SRVH, CC BY too.
-        srvh = on_msl and overlaps(region['bbox'], msl_lat.SRVH_BOUNDS)
+        srvh = on_msl and overlaps(fetch_bounds(region), msl_lat.SRVH_BOUNDS)
         assert srvh == (msl_lat.SRVH_ATTRIBUTION in region.get('attribution', []))
         nonna = any(dem.get('source') == 'nonna' for dem in region.get('dem', []))
         assert ('nonna' in region['sources']) == nonna
