@@ -452,6 +452,9 @@ def unit_versions(units, inputs, mirror_index, builder, attribution_text):
     cables_path = os.path.join(inputs, 'ihm-cables.geojsonseq')
     if os.path.exists(cables_path):
         add_geojsonseq(digests, 'ihm-cables', cables_path, geometry_reach)
+    exercise_path = os.path.join(inputs, 'ihm-exercise-areas.geojsonseq')
+    if os.path.exists(exercise_path):
+        add_geojsonseq(digests, 'ihm-exercise-areas', exercise_path, geometry_reach)
     his_path = os.path.join(inputs, 'his.geojsonseq')
     if os.path.exists(his_path):
         add_geojsonseq(digests, 'his', his_path)

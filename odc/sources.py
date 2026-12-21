@@ -49,6 +49,8 @@
                                   odc.ihm_lights), if asked for
   ihm-cables.geojsonseq           IHM's ENC submarine cables and cable areas with each band's ENC
                                   cells (CC BY 4.0, odc.ihm_cables), if asked for
+  ihm-exercise-areas.geojsonseq   the Spanish Navy's exercise areas from IHM's carta OF as S-57
+                                  MIPARE and DMPGRD (CC BY 4.0, odc.ihm_exercise_areas), if asked for
   his.geojsonseq                  the Estonian Transport Administration's rocks, wrecks and
                                   obstructions as S-57 points (odc.vta_his), if asked for
   navigator.geojsonseq            ProtectedSeas Navigator's areas closed to anchoring, entry,
@@ -113,6 +115,7 @@ from odc import (
     heritage_wrecks,
     human_activities,
     ihm_cables,
+    ihm_exercise_areas,
     ihm_lights,
     input_mirror,
     lat_model,
@@ -1081,6 +1084,17 @@ def fetch_ihm_cables(region, out):
     found = ihm_cables.features(fetch_bounds(region))
     vta_his.write(target, found)
     print(f'{len(found):7d}  IHM cables, cable areas and ENC cells in the region', flush=True)
+
+
+def fetch_ihm_exercise_areas(region, out):
+    target = os.path.join(out, 'ihm-exercise-areas.geojsonseq')
+    if 'ihm-exercise-areas' not in region.get('sources', []):
+        if os.path.exists(target):
+            os.remove(target)
+        return
+    found = ihm_exercise_areas.features(fetch_bounds(region))
+    vta_his.write(target, found)
+    print(f'{len(found):7d}  IHM exercise areas in the region', flush=True)
 
 
 def fetch_his(region, out):
@@ -2872,6 +2886,7 @@ FETCHERS = {
     'his': fetch_his,
     'ihm-lights': fetch_ihm_lights,
     'ihm-cables': fetch_ihm_cables,
+    'ihm-exercise-areas': fetch_ihm_exercise_areas,
     'fis': fetch_fis,
     'aquaculture': fetch_aquaculture,
     'restrictions': fetch_restrictions,

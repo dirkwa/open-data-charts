@@ -2345,6 +2345,7 @@ def main():
     ap.add_argument('--ihm-lights', help="GeoJSONSeq of IHM's List of Lights (odc.ihm_lights)")
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--ihm-cables', help="GeoJSONSeq of IHM's ENC cables and cells (odc.ihm_cables)")
+    ap.add_argument('--ihm-exercise-areas', help="GeoJSONSeq of IHM's exercise areas (odc.ihm_exercise_areas)")
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
     ap.add_argument('--relief-dem', nargs='*', help='Copernicus DEM GLO-30 tiles')
     ap.add_argument('--deep-dem', nargs='*', help='ETOPO 2022 15 arc-second tiles, for deep water only')
@@ -2438,6 +2439,11 @@ def main():
     if args.ihm_cables:
         step('IHM ENC cables')
         ihm_found, ihm_covered = ihm_cables.layers(fis_layers(args.ihm_cables, bbox_geom))
+    # The navy's own exercise areas stand where EMODnet or OSM outline one too.
+    if args.ihm_exercise_areas:
+        step('IHM exercise areas')
+        for objl, items in fis_layers(args.ihm_exercise_areas, bbox_geom).items():
+            layers.setdefault(objl, []).extend(items)
     if args.human_activities:
         step('EMODnet Human Activities')
         found = human_activities.layers(args.human_activities, bbox_geom, layers)
