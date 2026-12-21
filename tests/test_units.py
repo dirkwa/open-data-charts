@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip('osgeo')
 
-from odc import build_unit, chart, index, seamarks, units  # noqa: E402
+from odc import build_unit, chart, ihm_lights, index, seamarks, units  # noqa: E402
 from odc.grid import Unit  # noqa: E402
 
 REGION = {'id': 'test', 'name': 'Test', 'bbox': [165.9, -22.6, 167.3, -21.95]}
@@ -361,6 +361,28 @@ def test_with_emodnet_an_osm_light_or_farm_within_its_give_way_radius_past_the_b
     assert versions('marine_farm', 'one', 200) != versions('marine_farm', 'two', 200)
     assert versions('marine_farm', 'one', 400) == versions('marine_farm', 'two', 400)
     assert versions('light_major', 'one', 400) != versions('light_major', 'two', 400)
+
+
+def test_a_listed_light_reaches_the_units_whose_osm_or_emodnet_lights_it_decides(tmp_path):
+    (tmp_path / 'dem').mkdir()
+    write_land(tmp_path / 'land.gpkg', [box_wkt(166.2, -22.3, 166.21, -22.29)])
+    write_grid(tmp_path / 'dem' / 'emodnet_a.tif', A.bounds[0], A.bounds[3], 0.01, 50)
+    box = A.build_box.bbox
+    lat = (box[1] + box[3]) / 2
+
+    def versions(objl, name, metres_west):
+        lon = box[0] - metres_west / (111_320 * math.cos(math.radians(lat)))
+        feature = point(lon, lat, OBJL=objl, OBJNAM=name)
+        (tmp_path / 'ihm-lights.geojsonseq').write_text(json.dumps(feature) + '\n')
+        return units.unit_versions([A], str(tmp_path), {'surveys': {}}, 'b', 'x')[A.id]
+
+    for objl in ('LIGHTS', ihm_lights.GONE):
+        assert versions(objl, 'one', 50) != versions(objl, 'two', 50)
+        assert versions(objl, 'one', 300) == versions(objl, 'two', 300)
+    (tmp_path / 'human-activities').mkdir()
+    (tmp_path / 'human-activities' / 'lighthouses.json').write_text('{"type": "FeatureCollection", "features": []}')
+    assert versions('LIGHTS', 'one', 300) != versions('LIGHTS', 'two', 300)
+    assert versions(ihm_lights.GONE, 'one', 300) == versions(ihm_lights.GONE, 'two', 300)
 
 
 def test_a_dated_attribution_names_the_date_without_changing_versions(tmp_path):
