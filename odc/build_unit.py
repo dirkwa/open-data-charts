@@ -37,7 +37,7 @@ import time
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import chart, human_activities, navigator, osm, s102, seabed, seagrass, seamarks, vta_his
+from odc import chart, human_activities, ihm_lights, navigator, osm, s102, seabed, seagrass, seamarks, vta_his
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel, tile_lat, tile_lon
 
 gdal.UseExceptions()
@@ -707,6 +707,16 @@ def thin_soundings(lon, lat, z, maxzoom, model=None, minzoom_from=SOUNDING_MINZO
         _, first = np.unique(k[cand], return_index=True)
         minzoom[cand[first]] = zoom
     return minzoom
+
+
+def point_items(path, bbox):
+    """(point, attrs, id) of the GeoJSONSeq points in bbox."""
+    items = []
+    for _, lon, lat, attrs, ident in vta_his.read(path, bbox):
+        point = ogr.Geometry(ogr.wkbPoint)
+        point.AddPoint_2D(lon, lat)
+        items.append((point, attrs, ident))
+    return items
 
 
 def his_layers(path, bbox, maxzoom):
@@ -2318,6 +2328,7 @@ def main():
     ap.add_argument('--restrictions', help="GeoJSONSeq of a marine park's no-anchoring areas (odc.gbrmpa)")
     ap.add_argument('--navigator', help="GeoJSONSeq of ProtectedSeas Navigator's closed areas (odc.navigator)")
     ap.add_argument('--wrecks', help="GeoJSONSeq of the Finnish Heritage Agency's wrecks (odc.heritage_wrecks)")
+    ap.add_argument('--ihm-lights', help="GeoJSONSeq of IHM's List of Lights (odc.ihm_lights)")
     ap.add_argument('--his', help='GeoJSONSeq of Estonian rocks, wrecks and obstructions (odc.vta_his)')
     ap.add_argument('--water', help='GeoJSONSeq of OSM water areas (odc.sources), cut out of the land')
     ap.add_argument('--relief-dem', nargs='*', help='Copernicus DEM GLO-30 tiles')
@@ -2413,6 +2424,15 @@ def main():
         found = human_activities.layers(args.human_activities, bbox_geom, layers)
         for objl, items in found.items():
             layers.setdefault(objl, []).extend(items)
+    listed = []
+    if args.ihm_lights:
+        step("IHM's List of Lights")
+        layers.setdefault('LIGHTS', []).extend(point_items(args.ihm_lights, args.bbox))
+        listed = point_items(args.ihm_lights, ihm_lights.window(args.bbox))
+        # The list places a light where EMODnet's lighthouse list only roughly does.
+        human_activities.give_way(
+            layers, {'LIGHTS': point_items(args.ihm_lights, human_activities.give_way_window(args.bbox))}
+        )
     # A hydrographic office's or EMODnet's wreck stands where the heritage register has one too.
     if args.wrecks:
         step('Heritage wrecks')
@@ -2494,6 +2514,9 @@ def main():
             untagged=False,
         )
         human_activities.give_way(layers, near)
+        # The list's light stands for the one OSM maps at its place; the structure stays.
+        if listed and 'LIGHTS' in marks:
+            marks['LIGHTS'] = ihm_lights.not_listed(marks['LIGHTS'], listed)
         human_activities.yield_safety_zones(layers, marks.get('RESARE'))
         closed = restricted.get('RESARE', []) + navigator_areas
         if 'RESARE' in marks and closed:
