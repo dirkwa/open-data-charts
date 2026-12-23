@@ -1548,7 +1548,7 @@ def read_unit(geojson_dir, unit, catalogue):
             continue
         if name == 'ACHBRT' and kind == 'surface':
             # Only an area the cell carries stands in for its point.
-            berth_areas.append((props.get('OBJNAM'), raw))
+            berth_areas.append((props.get('OBJNAM'), raw, minzoom))
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.
             dangers.append((name, code, props, geom, kind, smin, minzoom))
@@ -1633,7 +1633,7 @@ def read_unit(geojson_dir, unit, catalogue):
                     shape.scattered_reef = True
                     shapes.append(shape)
     for name, props, lon, lat, smin, minzoom in points:
-        if name == 'ACHBRT' and charted_as_area(props, lon, lat, berth_areas):
+        if name == 'ACHBRT' and charted_as_area(props, lon, lat, minzoom, berth_areas):
             continue
         code = mapper.feature_type(name, props, 'point')
         if code is None:
@@ -1657,17 +1657,21 @@ def read_unit(geojson_dir, unit, catalogue):
     return content
 
 
-def charted_as_area(props, lon, lat, areas):
+def charted_as_area(props, lon, lat, minzoom, areas):
     """Whether an anchor berth point is also charted as the area around it.
 
     Shom charts some berths both ways, the point with its radius. S-101 draws
-    the berth's symbol and name for each, so the area alone keeps them.
+    the berth's symbol and name for each, so the area alone keeps them, where
+    it is charted from the point's zoom on, so the overview keeps one of them.
     """
     name = props.get('OBJNAM')
     if not name:
         return False
     at = ogr.CreateGeometryFromWkt(f'POINT ({lon!r} {lat!r})')
-    return any(area_name == name and area.Contains(at) for area_name, area in areas)
+    return any(
+        area_name == name and (area_minzoom or 0) <= (minzoom or 0) and area.Contains(at)
+        for area_name, area, area_minzoom in areas
+    )
 
 
 def shown_in_overview(minzoom):

@@ -1305,3 +1305,17 @@ def test_an_anchor_berth_point_stays_when_its_area_cannot_be_cut(tmp_path, monke
     content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
     assert [(s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth'] == [(cx, cy)]
     assert not [s for s in content.shapes if s.code == 'AnchorBerth']
+
+
+def test_an_anchor_berth_point_stays_where_its_area_is_charted_only_closer_in(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 100
+    circle = [[cx - d, cy - d], [cx - d, cy + d], [cx + d, cy + d], [cx + d, cy - d], [cx - d, cy - d]]
+    area = polygon([circle], {'OBJNAM': 'A1'})
+    area['tippecanoe'] = {'minzoom': 13}
+    write_layers(tmp_path / 'gj', {'ACHBRT': [area, point(cx, cy, {'OBJNAM': 'A1'}, minzoom=11)]})
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+    assert [(s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth'] == [(cx, cy)]
