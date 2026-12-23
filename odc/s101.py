@@ -1662,8 +1662,11 @@ def charted_as_area(props, lon, lat, areas):
     Shom charts some berths both ways, the point with its radius. S-101 draws
     the berth's symbol and name for each, so the area alone keeps them.
     """
+    name = props.get('OBJNAM')
+    if not name:
+        return False
     at = ogr.CreateGeometryFromWkt(f'POINT ({lon!r} {lat!r})')
-    return any(name == props.get('OBJNAM') and area.Contains(at) for name, area in areas)
+    return any(area_name == name and area.Contains(at) for area_name, area in areas)
 
 
 def shown_in_overview(minzoom):

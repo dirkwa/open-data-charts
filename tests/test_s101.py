@@ -1266,11 +1266,14 @@ def test_an_anchor_berth_charted_as_point_and_area_is_one_feature(tmp_path):
                 point(cx, cy, {'OBJNAM': 'A1', 'RADIUS': 333}),
                 point(cx + d / 2, cy, {'OBJNAM': 'A2', 'RADIUS': 333}),
                 point(cx + 3 * d, cy, {'OBJNAM': 'A1', 'RADIUS': 333}),
+                polygon([circle], {}),
+                point(cx - d / 2, cy, {}),
             ]
         },
     )
     out = tmp_path / 'cell.000'
     unit_cell(tmp_path / 'gj', out, unit, fc)
-    names = [r[3] for code, rows, _ in features(out) if code == 'AnchorBerth' for r in rows if r[0] == 'name']
-    # The area, the berth beside it of another name and the one outside it.
-    assert sorted(names) == ['A1', 'A1', 'A2']
+    berths = [[r[3] for r in rows if r[0] == 'name'] for code, rows, _ in features(out) if code == 'AnchorBerth']
+    # The area, the berth beside it of another name and the one outside it;
+    # an unnamed area and point, which nothing says are one berth, both stay.
+    assert sorted(berths) == [[], [], ['A1'], ['A1'], ['A2']]
