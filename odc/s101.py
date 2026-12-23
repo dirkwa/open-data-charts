@@ -1525,8 +1525,6 @@ def read_unit(geojson_dir, unit, catalogue):
             continue
         if name == 'DEPCNT' and props.get('VALDCO') is not None:
             content.contour_depths.add(float(props['VALDCO']))
-        if name == 'ACHBRT' and kind == 'surface':
-            berth_areas.append((props.get('OBJNAM'), ogr_geometry(geometry)))
         code = mapper.feature_type(name, props, kind)
         if code is None:
             skip(name)
@@ -1548,6 +1546,9 @@ def read_unit(geojson_dir, unit, catalogue):
             continue
         if geom is None:
             continue
+        if name == 'ACHBRT' and kind == 'surface':
+            # Only an area the cell carries stands in for its point.
+            berth_areas.append((props.get('OBJNAM'), raw))
         if code in DANGERS:
             # Their depth comes from the depth areas, which may come later.
             dangers.append((name, code, props, geom, kind, smin, minzoom))

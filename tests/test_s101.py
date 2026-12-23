@@ -1281,3 +1281,27 @@ def test_an_anchor_berth_charted_as_point_and_area_is_one_feature(tmp_path):
     # The area, the berth beside it of another name and the one outside it;
     # an unnamed area and point, which nothing says are one berth, both stay.
     assert sorted(berths) == [[], [], ['A1'], ['A1'], ['A2']]
+
+
+def test_an_anchor_berth_point_stays_when_its_area_cannot_be_cut(tmp_path, monkeypatch):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 100
+    circle = [[cx - d, cy - d], [cx - d, cy + d], [cx + d, cy + d], [cx + d, cy - d], [cx - d, cy - d]]
+    write_layers(
+        tmp_path / 'gj',
+        {'ACHBRT': [polygon([circle], {'OBJNAM': 'A1'}), point(cx, cy, {'OBJNAM': 'A1'})]},
+    )
+    cut = s101.cut
+
+    def refuse_areas(geometry, box):
+        if geometry.GetGeometryName() in ('POLYGON', 'MULTIPOLYGON'):
+            raise RuntimeError('GEOS refused the ring')
+        return cut(geometry, box)
+
+    monkeypatch.setattr(s101, 'cut', refuse_areas)
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+    assert [(s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth'] == [(cx, cy)]
+    assert not [s for s in content.shapes if s.code == 'AnchorBerth']
