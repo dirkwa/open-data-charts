@@ -1271,6 +1271,10 @@ def test_an_anchor_berth_charted_as_point_and_area_is_one_feature(tmp_path):
             ]
         },
     )
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+    spots = sorted((s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth')
+    assert spots == sorted([(cx + d / 2, cy), (cx + 3 * d, cy), (cx - d / 2, cy)])
+    assert [s.kind for s in content.shapes if s.code == 'AnchorBerth'] == ['surface', 'surface']
     out = tmp_path / 'cell.000'
     unit_cell(tmp_path / 'gj', out, unit, fc)
     berths = [[r[3] for r in rows if r[0] == 'name'] for code, rows, _ in features(out) if code == 'AnchorBerth']
