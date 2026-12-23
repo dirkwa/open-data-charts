@@ -1500,6 +1500,7 @@ def read_unit(geojson_dir, unit, catalogue):
     topmarks = {}
     lights = {}
     points = []
+    berth_areas = []
     for name, props, geometry, minzoom in read_layers(geojson_dir):
         kind = GEOMETRY_TYPES.get(geometry['type'])
         if kind is None:
@@ -1524,6 +1525,8 @@ def read_unit(geojson_dir, unit, catalogue):
             continue
         if name == 'DEPCNT' and props.get('VALDCO') is not None:
             content.contour_depths.add(float(props['VALDCO']))
+        if name == 'ACHBRT' and kind == 'surface':
+            berth_areas.append((props.get('OBJNAM'), ogr_geometry(geometry)))
         code = mapper.feature_type(name, props, kind)
         if code is None:
             skip(name)
@@ -1629,6 +1632,8 @@ def read_unit(geojson_dir, unit, catalogue):
                     shape.scattered_reef = True
                     shapes.append(shape)
     for name, props, lon, lat, smin, minzoom in points:
+        if name == 'ACHBRT' and charted_as_area(props, lon, lat, berth_areas):
+            continue
         code = mapper.feature_type(name, props, 'point')
         if code is None:
             skip(name)
@@ -1649,6 +1654,16 @@ def read_unit(geojson_dir, unit, catalogue):
             lights[at] = spot
         content.spots.append(spot)
     return content
+
+
+def charted_as_area(props, lon, lat, areas):
+    """Whether an anchor berth point is also charted as the area around it.
+
+    Shom charts some berths both ways, the point with its radius. S-101 draws
+    the berth's symbol and name for each, so the area alone keeps them.
+    """
+    at = ogr.CreateGeometryFromWkt(f'POINT ({lon!r} {lat!r})')
+    return any(name == props.get('OBJNAM') and area.Contains(at) for name, area in areas)
 
 
 def shown_in_overview(minzoom):

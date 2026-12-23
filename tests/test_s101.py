@@ -54,6 +54,7 @@ FEATURES = {
     'DepthArea': (['DEPARE'], ['surface'], ['depthRangeMinimumValue']),
     'DredgedArea': (['DRGARE'], ['surface'], ['depthRangeMinimumValue']),
     'RestrictedArea': (['RESARE'], ['surface'], ['restriction', 'featureName', 'information']),
+    'AnchorBerth': (['ACHBRT'], ['point', 'surface'], ['featureName', 'information']),
     'LateralBuoy': (
         ['BOYLAT'],
         ['point'],
@@ -1248,3 +1249,28 @@ def test_a_long_piece_and_a_drying_piece_stay_dangers_of_their_own(tmp_path):
     [area] = [s for s in dangers if is_foul_area(s)]
     assert area.geom.Contains(centre(piece(0, 0, 20, 20), piece(150, 0, 20, 20)))
     assert ('waterLevelEffect', '3') in {(a.code, a.value) for a in area.attrs}
+
+
+def test_an_anchor_berth_charted_as_point_and_area_is_one_feature(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 100
+    circle = [[cx - d, cy - d], [cx - d, cy + d], [cx + d, cy + d], [cx + d, cy - d], [cx - d, cy - d]]
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'ACHBRT': [
+                polygon([circle], {'OBJNAM': 'A1', 'RADIUS': 333}),
+                point(cx, cy, {'OBJNAM': 'A1', 'RADIUS': 333}),
+                point(cx + d / 2, cy, {'OBJNAM': 'A2', 'RADIUS': 333}),
+                point(cx + 3 * d, cy, {'OBJNAM': 'A1', 'RADIUS': 333}),
+            ]
+        },
+    )
+    out = tmp_path / 'cell.000'
+    unit_cell(tmp_path / 'gj', out, unit, fc)
+    names = [r[3] for code, rows, _ in features(out) if code == 'AnchorBerth' for r in rows if r[0] == 'name']
+    # The area, the berth beside it of another name and the one outside it.
+    assert sorted(names) == ['A1', 'A1', 'A2']
