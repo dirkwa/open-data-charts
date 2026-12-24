@@ -54,6 +54,7 @@ FEATURES = {
     'DepthArea': (['DEPARE'], ['surface'], ['depthRangeMinimumValue']),
     'DredgedArea': (['DRGARE'], ['surface'], ['depthRangeMinimumValue']),
     'RestrictedArea': (['RESARE'], ['surface'], ['restriction', 'featureName', 'information']),
+    'AnchorBerth': (['ACHBRT'], ['point', 'surface'], ['featureName', 'information']),
     'LateralBuoy': (
         ['BOYLAT'],
         ['point'],
@@ -1248,3 +1249,73 @@ def test_a_long_piece_and_a_drying_piece_stay_dangers_of_their_own(tmp_path):
     [area] = [s for s in dangers if is_foul_area(s)]
     assert area.geom.Contains(centre(piece(0, 0, 20, 20), piece(150, 0, 20, 20)))
     assert ('waterLevelEffect', '3') in {(a.code, a.value) for a in area.attrs}
+
+
+def test_an_anchor_berth_charted_as_point_and_area_is_one_feature(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 100
+    circle = [[cx - d, cy - d], [cx - d, cy + d], [cx + d, cy + d], [cx + d, cy - d], [cx - d, cy - d]]
+    write_layers(
+        tmp_path / 'gj',
+        {
+            'ACHBRT': [
+                polygon([circle], {'OBJNAM': 'A1', 'RADIUS': 333}),
+                point(cx, cy, {'OBJNAM': 'A1', 'RADIUS': 333}),
+                point(cx + d / 2, cy, {'OBJNAM': 'A2', 'RADIUS': 333}),
+                point(cx + 3 * d, cy, {'OBJNAM': 'A1', 'RADIUS': 333}),
+                polygon([circle], {}),
+                point(cx - d / 2, cy, {}),
+            ]
+        },
+    )
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+    spots = sorted((s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth')
+    assert spots == sorted([(cx + d / 2, cy), (cx + 3 * d, cy), (cx - d / 2, cy)])
+    assert [s.kind for s in content.shapes if s.code == 'AnchorBerth'] == ['surface', 'surface']
+    out = tmp_path / 'cell.000'
+    unit_cell(tmp_path / 'gj', out, unit, fc)
+    berths = [[r[3] for r in rows if r[0] == 'name'] for code, rows, _ in features(out) if code == 'AnchorBerth']
+    # The area, the berth beside it of another name and the one outside it;
+    # an unnamed area and point, which nothing says are one berth, both stay.
+    assert sorted(berths) == [[], [], ['A1'], ['A1'], ['A2']]
+
+
+def test_an_anchor_berth_point_stays_when_its_area_cannot_be_cut(tmp_path, monkeypatch):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 100
+    circle = [[cx - d, cy - d], [cx - d, cy + d], [cx + d, cy + d], [cx + d, cy - d], [cx - d, cy - d]]
+    write_layers(
+        tmp_path / 'gj',
+        {'ACHBRT': [polygon([circle], {'OBJNAM': 'A1'}), point(cx, cy, {'OBJNAM': 'A1'})]},
+    )
+    cut = s101.cut
+
+    def refuse_areas(geometry, box):
+        if geometry.GetGeometryName() in ('POLYGON', 'MULTIPOLYGON'):
+            raise RuntimeError('GEOS refused the ring')
+        return cut(geometry, box)
+
+    monkeypatch.setattr(s101, 'cut', refuse_areas)
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+    assert [(s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth'] == [(cx, cy)]
+    assert not [s for s in content.shapes if s.code == 'AnchorBerth']
+
+
+def test_an_anchor_berth_point_stays_where_its_area_is_charted_only_closer_in(tmp_path):
+    fc = catalogue(tmp_path)
+    unit = Unit.parse('z9-492-288')
+    w, s, e, n = unit.bounds
+    cx, cy = (w + e) / 2, (s + n) / 2
+    d = (e - w) / 100
+    circle = [[cx - d, cy - d], [cx - d, cy + d], [cx + d, cy + d], [cx + d, cy - d], [cx - d, cy - d]]
+    area = polygon([circle], {'OBJNAM': 'A1'})
+    area['tippecanoe'] = {'minzoom': 13}
+    write_layers(tmp_path / 'gj', {'ACHBRT': [area, point(cx, cy, {'OBJNAM': 'A1'}, minzoom=11)]})
+    content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
+    assert [(s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth'] == [(cx, cy)]
