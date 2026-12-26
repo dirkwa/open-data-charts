@@ -109,3 +109,8 @@ def test_a_cell_tile57_reads_whole_passes():
 )
 def test_tile57_names_what_is_wrong_with_a_cell(change, fault):
     assert publish_check.tile57_cell_fault(TILE57_REPORT.replace(*change)) == fault
+
+
+def test_attribute_text_does_not_read_as_a_report_line():
+    report = TILE57_REPORT.replace('ERROR=0', 'ERROR=3') + '    {"text":"portrayal: ok=1 empty=0 ERROR=0"}\n'
+    assert publish_check.tile57_cell_fault(report) == '3 features failed the portrayal'

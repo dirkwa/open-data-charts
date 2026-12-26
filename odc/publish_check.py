@@ -68,10 +68,10 @@ def unit_faults(path, published_size):
 
 def tile57_cell_fault(report):
     """What tile57's `s101` report says is wrong with a cell, or None."""
-    if 'detected S-101: true' not in report:
+    if re.search(r'^  detected S-101: true$', report, re.M) is None:
         return 'not read as S-101'
-    declared = re.search(r'DSSI counts: (.*)', report)
-    parsed = re.search(r'parsed: (.*)', report)
+    declared = re.search(r'^  DSSI counts: (.*)', report, re.M)
+    parsed = re.search(r'^  parsed: (.*)', report, re.M)
     if declared is None or parsed is None:
         return 'records not counted'
     # The dataset's own record counts (DSSI) against the records tile57 read.
@@ -80,10 +80,10 @@ def tile57_cell_fault(report):
     ):
         if want != got:
             return f'{got} of {want} {name} records read'
-    unresolved = re.search(r'\((\d+) unresolved codes\)', report)
+    unresolved = re.search(r'^  feature classes: .*\((\d+) unresolved codes\)', report, re.M)
     if unresolved is None or unresolved.group(1) != '0':
         return f'{unresolved.group(1) if unresolved else "unknown"} unresolved codes'
-    portrayal = re.search(r'portrayal: ok=\d+ empty=\d+ ERROR=(\d+)', report)
+    portrayal = re.search(r'^  portrayal: ok=\d+ empty=\d+ ERROR=(\d+)', report, re.M)
     if portrayal is None:
         return 'not portrayed'
     if portrayal.group(1) != '0':
@@ -96,8 +96,9 @@ def tile57_faults(cells_zip, tile57):
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(cells_zip) as zf:
         for name in sorted(n for n in zf.namelist() if n.endswith('.000')):
             path = zf.extract(name, tmp)
-            # Attribute values come out raw, not always as UTF-8.
-            run = subprocess.run([tile57, 's101', path], capture_output=True, check=False)
+            # No sample features: their attribute values could read as a report line.
+            # What is left of them (the pick report) comes out raw, not always as UTF-8.
+            run = subprocess.run([tile57, 's101', path, '--features', '0'], capture_output=True, check=False)
             report = (run.stdout + run.stderr).decode('utf-8', 'replace')
             fault = f'exit status {run.returncode}' if run.returncode else tile57_cell_fault(report)
             if fault:
