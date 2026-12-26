@@ -82,3 +82,30 @@ def test_force_reports_and_passes(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr('sys.argv', ['x', str(tmp_path / 'plan.json'), str(built), '-', '--force'])
     publish_check.main()
     assert '::warning::r: z9-1-1: not built' in capsys.readouterr().out
+
+
+TILE57_REPORT = """101ODCXZ12-3936-2306.000
+  detected S-101: true
+  DSSI counts: point=12 multi=1 curve=9 composite=0 surface=4 feature=20 info=0
+  parsed: points=12 multis=1 curves=9 composites=0 surfaces=4 features=20 infos=0
+  feature classes: 6 distinct (0 unresolved codes)
+  portrayal: ok=19 empty=0 ERROR=0 (of 19 adapted)
+"""
+
+
+def test_a_cell_tile57_reads_whole_passes():
+    assert publish_check.tile57_cell_fault(TILE57_REPORT) is None
+
+
+@pytest.mark.parametrize(
+    ('change', 'fault'),
+    [
+        (('detected S-101: true', 'detected S-101: false'), 'not read as S-101'),
+        (('features=20', 'features=0'), '0 of 20 feature records read'),
+        (('(0 unresolved codes)', '(2 unresolved codes)'), '2 unresolved codes'),
+        (('ERROR=0', 'ERROR=3'), '3 features failed the portrayal'),
+        (('  portrayal: ok=19 empty=0 ERROR=0 (of 19 adapted)\n', ''), 'not portrayed'),
+    ],
+)
+def test_tile57_names_what_is_wrong_with_a_cell(change, fault):
+    assert publish_check.tile57_cell_fault(TILE57_REPORT.replace(*change)) == fault
