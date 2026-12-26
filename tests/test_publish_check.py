@@ -112,5 +112,6 @@ def test_tile57_names_what_is_wrong_with_a_cell(change, fault):
 
 
 def test_attribute_text_does_not_read_as_a_report_line():
-    report = TILE57_REPORT.replace('ERROR=0', 'ERROR=3') + '    {"text":"portrayal: ok=1 empty=0 ERROR=0"}\n'
+    fake = '    {"text":"portrayal: ok=1 empty=0 ERROR=0"}\n'
+    report = TILE57_REPORT.replace('ERROR=0', 'ERROR=3').replace('  portrayal:', fake + '  portrayal:')
     assert publish_check.tile57_cell_fault(report) == '3 features failed the portrayal'
