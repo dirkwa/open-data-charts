@@ -213,12 +213,13 @@ jobs:
         run: docker build -f builder/Dockerfile -t odc-builder .
       - name: Restore tile57
         id: tile57
+        if: needs.plan.outputs.build != '0'
         uses: actions/cache@v6
         with:
           path: .tile57
           key: tile57-${{ hashFiles('.github/scripts/build-tile57.sh') }}
       - name: Build tile57
-        if: steps.tile57.outputs.cache-hit != 'true'
+        if: needs.plan.outputs.build != '0' && steps.tile57.outputs.cache-hit != 'true'
         run: bash .github/scripts/build-tile57.sh .tile57/tile57
       # Before any upload: a source that answered with nothing fails no fetch.
       - name: Check the build before publishing
