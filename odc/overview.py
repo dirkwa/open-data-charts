@@ -136,8 +136,13 @@ def kept(layer, feature, unit_box, unit_id):
         # them takes each unit's features from one (docs/index-format.md).
         'properties': {**(feature.get('properties') or {}), UNIT_PROPERTY: unit_id},
         'geometry': json.loads(geometry.ExportToJson(['COORDINATE_PRECISION=6'])),
-        'tippecanoe': {'minzoom': MINZOOM[layer]},
+        'tippecanoe': {'minzoom': MINZOOM[edge_layer(layer, geometry)]},
     }
+
+
+def edge_layer(layer, geometry):
+    # A depth area's edge line shows with the contours, not with the areas.
+    return 'DEPCNT' if layer == 'DEPARE' and geometry.GetDimension() == 1 else layer
 
 
 def unit_features(mbtiles, unit):

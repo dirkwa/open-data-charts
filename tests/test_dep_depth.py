@@ -170,7 +170,7 @@ def test_each_depth_area_names_its_source(tmp_path):
     origin = np.full_like(bands, SATELLITE_ORDER.index('aca-depth'))
     origin[:, ncols // 2 :] = SATELLITE_ORDER.index('dep-depth')
     water = bbox_polygon(*box.bbox)
-    depare, _, _ = build_depths(grid, box, water, np.zeros_like(bands, bool), (bands, origin))
+    depare, _, _, _ = build_depths(grid, box, water, np.zeros_like(bands, bool), (bands, origin))
     assert {a['INFORM'] for _, a in depare} == {SDB_SRC, DEP_SDB_SRC}
     assert {(a['DRVAL1'], a['DRVAL2']) for _, a in depare} == {SATELLITE_BANDS[0]}
 

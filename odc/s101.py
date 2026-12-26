@@ -36,6 +36,7 @@ from osgeo import gdal, ogr, osr
 from odc import build_unit, s101_overview
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, mercator_pixel, tile_lat, tile_lon
 from odc.shom import USER_AGENT
+from odc.tile import TILES_ONLY
 
 ogr.UseExceptions()
 
@@ -1057,7 +1058,7 @@ class Cell:
 def read_layers(geojson_dir):
     """Each feature as (layer, properties, GeoJSON geometry, tippecanoe minzoom)."""
     for name in sorted(os.listdir(geojson_dir)):
-        if not name.endswith('.geojson'):
+        if not name.endswith('.geojson') or TILES_ONLY in name:
             continue
         with open(os.path.join(geojson_dir, name), encoding='utf-8') as fh:
             collection = json.load(fh)

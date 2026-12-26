@@ -25,12 +25,18 @@ DESCRIPTION = (
 )
 
 
+# A layer file named `<OBJL>~<part>.geojson` goes into the tiles' OBJL layer
+# only; chart writers that read the layer files (odc.s101) leave it out.
+TILES_ONLY = '~'
+
+
+def layer_name(path):
+    return os.path.basename(path)[: -len('.geojson')].split(TILES_ONLY)[0]
+
+
 def tippecanoe_args(geojson_dir, out, unit, name, maxzoom, attribution):
     minlon, minlat, maxlon, maxlat = unit.bounds
-    layers = [
-        f'--named-layer={os.path.basename(f)[:-8]}:{f}'
-        for f in sorted(glob.glob(os.path.join(geojson_dir, '*.geojson')))
-    ]
+    layers = [f'--named-layer={layer_name(f)}:{f}' for f in sorted(glob.glob(os.path.join(geojson_dir, '*.geojson')))]
     return [
         'tippecanoe',
         '-o',
