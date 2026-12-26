@@ -113,6 +113,8 @@ DEPCNT_MIN_RING = ((10.0, 0.0005), (5000.0, 0.004))  # ~55 m; ~430 m (~140 m acr
 # edge between two bands only crosses the coast.
 COAST_EDGE_DEG = 2 * SIMPLIFY_DEG
 COAST_EDGE_MIN_DEG = 4 * COAST_EDGE_DEG
+# Geometry clipped to a window lies on its edge to rounding.
+SEAM_DEG = 1e-9
 SOUNDING_MINZOOM = 10
 QUALITY_ORDER = ('multibeam', 'survey-recent', 'survey-old', 'chart', 'model', 'satellite', 'model-coarse', 'none')
 # ETOPO 2022 (15 arc-seconds, ~460 m) fills only deep water nothing finer
@@ -1280,28 +1282,32 @@ def edge_attrs(shallow, deep):
     return {'DRVAL1': round(float(shallow), 1), 'DRVAL2': round(float(deep), 1)}
 
 
-def coast_edges(parts, water_tile, window):
+def coast_edges(parts, coast_tile, window):
     """The pieces of depth band edges on the water's edge, where a band deeper
-    than the shallowest meets land directly, as (line, attrs)."""
+    than the shallowest meets land directly, as (line, attrs). coast_tile is
+    the water up to the coast in the window; its edges on the window are seams."""
     deep = [(part, drval1) for part, drval1 in parts if drval1 > 0]
     if not deep:
         return []
-    coast = water_tile.Boundary().Difference(window.Boundary().Buffer(COAST_EDGE_DEG))
+    seam = window.Boundary().Buffer(SEAM_DEG)
+    coast = coast_tile.Boundary().Difference(seam)
     if coast.IsEmpty():
         return []
     near = coast.Buffer(COAST_EDGE_DEG)
     out = []
     for part, drval1 in deep:
-        for piece in line_parts(part.Boundary().Intersection(near)):
+        for piece in line_parts(part.Boundary().Difference(seam).Intersection(near)):
             if piece.Length() >= COAST_EDGE_MIN_DEG:
                 out.append((piece, edge_attrs(DRYING_DRVAL1, drval1)))
     return out
 
 
-def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cells=None, inland=None):
+def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cells=None, inland=None, coast_water=None):
     """DEPARE bands, DEPCNT lines, UNSARE for water without any depth, and the
     depth band edges no DEPCNT line draws, as DEPARE lines with the depths on
     either side: small rings left out of DEPCNT and edges along the coast.
+    The coast is coast_water's edge (water where only part of it is to be
+    built, as beyond a chart's coverage), else water's.
 
     Where satellite bathymetry covers such water, it becomes DEPARE in the
     coarse SATELLITE_BANDS, with no contours or soundings."""
@@ -1315,6 +1321,7 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
         tiles.append((win, window, water_tile, water_tile.GetArea() >= window.GetArea() * (1 - 1e-9)))
 
     for win, window, water_tile, all_water in tiles:
+        coast_tile = water_tile if coast_water is None else coast_water.Intersection(window)
         tile = gdal.Translate('', ds, format='MEM', srcWin=win)
         mem, layer = contour_layer(tile, polygonize=True)
         tile_parts = []
@@ -1335,7 +1342,7 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
                     tile_parts.append((part, drval1))
         del mem, layer, tile
         if not all_water:
-            edges += coast_edges(tile_parts, water_tile, window)
+            edges += coast_edges(tile_parts, coast_tile, window)
 
     # Contour lines come from the whole grid (fast in line mode), so a small
     # closed ring can be told from a long contour cut by a tile edge. Over
@@ -2331,11 +2338,12 @@ def survey_inputs(leves_dir, surveys_json, box):
     return out
 
 
-def computed_depths(args, box, unit, land, inland, water, charted=None):
+def computed_depths(args, box, unit, land, inland, water, charted=None, coast_water=None):
     """Depth areas, contours and soundings computed from the surveys and the
     bathymetric models, with the unit's depth quality. Depth areas and
-    contours are cut to water; the cells of charted (a mask, or None) count
-    as charted in the quality, ahead of the models."""
+    contours are cut to water, whose coast is coast_water's (None: water's);
+    the cells of charted (a mask, or None) count as charted in the quality,
+    ahead of the models."""
     step('DEM: clip + fill near-shore gaps')
     clipped, filled = prepare_dem(args.dem, args.bbox, args.work)
 
@@ -2380,7 +2388,9 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     del rank, model
 
     step('Depth areas + contours')
-    depare, depcnt, unsare, edges = build_depths(depth_grid, box, water, land_cells, satellite, inland_cells, inland)
+    depare, depcnt, unsare, edges = build_depths(
+        depth_grid, box, water, land_cells, satellite, inland_cells, inland, coast_water
+    )
     del inland_cells
     del satellite
 
@@ -2507,7 +2517,14 @@ def main():
             charted = chart_cover(areas)
             rest = multipolygon([p for p, _, _ in unsare]).UnaryUnion()
             quality, entries, used, model_layers, _ = computed_depths(
-                args, box, unit, land, inland, rest, land_mask(charted, args.bbox) if charted is not None else None
+                args,
+                box,
+                unit,
+                land,
+                inland,
+                rest,
+                land_mask(charted, args.bbox) if charted is not None else None,
+                coast_water=water,
             )
             for objl, items in model_layers.items():
                 depth_layers.setdefault(objl, []).extend(items)

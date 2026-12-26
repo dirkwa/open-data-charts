@@ -12,6 +12,7 @@ from odc.build_unit import (  # noqa: E402
     bbox_polygon,
     build_depths,
     chart_grid,
+    grid_tiles,
     mem_raster,
     shallower_level,
     write_layers,
@@ -46,6 +47,29 @@ def test_small_rings_and_the_coast_stay_as_depth_area_edges(tmp_path):
     assert coast == pytest.approx(maxy - miny, rel=0.05)
     pit = by_depths[(10.0, 20.0)]
     assert len(pit) == 1 and pit[0].Length() < 4 * 4 * (maxx - minx) / ncols
+
+
+def test_a_coast_just_inside_a_window_seam_keeps_its_edge(tmp_path):
+    box = GridBox.around(-144.8, -16.9, -144.76, -16.89)
+    ncols, nrows, _ = chart_grid(box.bbox)
+    grid = depths(tmp_path, np.full((nrows, ncols), -12.0, np.float32), box)
+    seam = sorted({w.GetEnvelope()[1] for _, w in grid_tiles(gdal.Open(grid), box)})[0]
+    minx, miny, maxx, maxy = box.bbox
+    assert minx < seam < maxx
+    water = bbox_polygon(seam - 0.00003, miny, maxx, maxy)
+    _, _, _, edges = build_depths(grid, box, water, np.zeros((nrows, ncols), bool))
+    assert sum(g.Length() for g, a in edges if a['DRVAL1'] == DRYING_DRVAL1) == pytest.approx(maxy - miny, rel=0.05)
+
+
+def test_the_edge_of_water_built_only_in_part_is_no_coast(tmp_path):
+    box = GridBox.around(*BBOX)
+    ncols, nrows, _ = chart_grid(box.bbox)
+    minx, miny, maxx, maxy = box.bbox
+    water = bbox_polygon(minx + (maxx - minx) / 3, miny, maxx, maxy)
+    beyond_chart = bbox_polygon(minx + (maxx - minx) / 2, miny, maxx, maxy)
+    grid = depths(tmp_path, np.full((nrows, ncols), -12.0, np.float32), box)
+    _, _, _, edges = build_depths(grid, box, beyond_chart, np.zeros((nrows, ncols), bool), coast_water=water)
+    assert edges == []
 
 
 def test_water_reaching_the_coast_shallow_has_no_coast_edge(tmp_path):
