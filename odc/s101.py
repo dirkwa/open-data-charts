@@ -64,8 +64,9 @@ MAX_RING_CURVES = 10_000  # 6 bytes each in a composite curve's CUCO
 # Not an IHO producer: S-62 has no code for open data, and nothing reads it as one.
 PRODUCER_AGENCY = 0
 LANGUAGE = 'eng'
-# Scale denominator of a 256 px Web Mercator tile at zoom 0 on the equator (0.28 mm pixel).
-ZOOM0_SCALE_DENOMINATOR = 559082264.0287178
+# Scale denominator of a 256 px Web Mercator tile at zoom 0 on the equator, with the
+# CSS pixel (1/96 inch) plotters size S-101 symbols by and take a display scale from.
+ZOOM0_SCALE_DENOMINATOR = 591658710.9091313
 # The detail cells' tiles, and the last zoom the overview cell stands for.
 DETAIL_ZOOM = 12
 OVERVIEW_MAX_ZOOM = DETAIL_ZOOM
