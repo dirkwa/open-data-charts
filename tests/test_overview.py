@@ -208,3 +208,10 @@ def test_a_region_taking_a_unit_over_drops_the_other_region_s_entry():
     plan = {'versions': {UNIT.id: 'new'}, 'kept': [UNIT.id]}
     new, _ = index.build_index({'id': 'b', 'name': 'b', 'bbox': [0, 0, 1, 1]}, plan, '/nonexistent', old, 'today')
     assert sorted((u['region'], u['id']) for u in new['units']) == [('a', 'z9-1-1'), ('b', UNIT.id)]
+
+
+def test_a_depth_area_edge_shows_with_the_contours():
+    line = ogr.CreateGeometryFromWkt('LINESTRING (0 0, 1 1)')
+    area = ogr.CreateGeometryFromWkt('POLYGON ((0 0, 1 0, 1 1, 0 0))')
+    assert overview.MINZOOM[overview.edge_layer('DEPARE', line)] == overview.MINZOOM['DEPCNT']
+    assert overview.edge_layer('DEPARE', area) == 'DEPARE'

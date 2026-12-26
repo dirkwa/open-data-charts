@@ -41,7 +41,7 @@ classes with their standard attributes.
 |---|---|---|---|
 | `LNDARE` | polygon | land | |
 | `COALNE` | line | coastline | |
-| `DEPARE` | polygon | depth band | `DRVAL1`, `DRVAL2` |
+| `DEPARE` | polygon, line | depth band; a line is an edge between two bands that no `DEPCNT` draws | `DRVAL1`, `DRVAL2` |
 | `DEPCNT` | line | depth contour | `VALDCO` |
 | `DRGARE` | polygon | dredged or swept fairway area, in place of a depth band | `DRVAL1`, `DRVAL2` |
 | `SOUNDG` | point | sounding, one point each | `DEPTH` |
@@ -76,6 +76,15 @@ remarks in `INFORM`.
   500, 1000, 2000, 3000 and 5000 m, so `DRVAL1` is the band's top and
   `DRVAL2` its bottom. Drying areas have `DRVAL1` = -5 and `DRVAL2` = 0.
   Chart data from a hydrographic office keeps that office's bands.
+- **`DEPARE` lines** draw the edges of depth bands where no contour does:
+  where a band deeper than 0 m meets the coast (`DRVAL1` -5, `DRVAL2` the
+  band's top) and around rings too small to keep as contours (`DRVAL1` the
+  band above the ring's level, `DRVAL2` the level). With the `DEPCNT`
+  lines they close every band against land and the other bands (not
+  against `UNSARE`, water without any depth, which has its own outline), so
+  a plotter can draw the safety contour at any depth, as S-52 does: an edge is the safety contour where `DRVAL1` <=
+  safety contour <= `DRVAL2`. They are in the tiles only, not in the S-101
+  cells, which draw the safety contour from their depth areas.
 - **`DRGARE` takes the place of the depth areas** (S-57 group 1): no
   `DEPARE` lies under it, and its `DRVAL1` is the depth the whole area is
   kept to. Finnish fairway areas swept to a depth come as `DRGARE` at that

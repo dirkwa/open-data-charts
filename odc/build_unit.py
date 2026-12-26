@@ -51,6 +51,7 @@ from odc import (
     vta_his,
 )
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, cell_x, cell_y, mercator_pixel, tile_lat, tile_lon
+from odc.tile import TILES_ONLY
 
 gdal.UseExceptions()
 ogr.UseExceptions()
@@ -107,6 +108,13 @@ LAND_PIECES = 16  # see tiled_parts()
 # Closed DEPCNT rings shorter than this (degrees of perimeter) are dropped:
 # (deepest VALDCO the rule applies to, minimum length).
 DEPCNT_MIN_RING = ((10.0, 0.0005), (5000.0, 0.004))  # ~55 m; ~430 m (~140 m across)
+# Depth area edges along the coast are found within this of the water's edge, a
+# little more than the simplification moves either; shorter pieces are where an
+# edge between two bands only crosses the coast.
+EDGE_NEAR_COAST_DEG = 2 * SIMPLIFY_DEG
+COAST_EDGE_MIN_DEG = 4 * EDGE_NEAR_COAST_DEG
+# Geometry clipped to a window lies on its edge to rounding.
+SEAM_DEG = 1e-9
 SOUNDING_MINZOOM = 10
 QUALITY_ORDER = ('multibeam', 'survey-recent', 'survey-old', 'chart', 'model', 'satellite', 'model-coarse', 'none')
 # ETOPO 2022 (15 arc-seconds, ~460 m) fills only deep water nothing finer
@@ -1263,12 +1271,47 @@ def unsurveyed(gaps, narrow, gt, water, inland, covered):
     return out
 
 
-def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cells=None, inland=None):
-    """DEPARE bands, DEPCNT lines, and UNSARE for water without any depth.
+def shallower_level(depth):
+    """DRVAL1 of the depth band on the shallow side of the contour at `depth`."""
+    return max((level for level in DEPTH_LEVELS if level < depth), default=DRYING_DRVAL1)
+
+
+def edge_attrs(shallow, deep):
+    # S-52 DEPCNT02 reads a DEPARE line as the edge between two depth areas: the
+    # safety contour where DRVAL1 (shallow side) <= safety contour <= DRVAL2 (deep side).
+    return {'DRVAL1': round(float(shallow), 1), 'DRVAL2': round(float(deep), 1)}
+
+
+def coast_edges(parts, coast_tile, window):
+    """The pieces of depth band edges on the water's edge, where a band deeper
+    than the shallowest meets land directly, as (line, attrs). coast_tile is
+    the water up to the coast in the window; its edges on the window are seams."""
+    deep = [(part, drval1) for part, drval1 in parts if drval1 > 0]
+    if not deep:
+        return []
+    seam = window.Boundary().Buffer(SEAM_DEG)
+    coast = coast_tile.Boundary().Difference(seam)
+    if coast.IsEmpty():
+        return []
+    near = coast.Buffer(EDGE_NEAR_COAST_DEG)
+    out = []
+    for part, drval1 in deep:
+        for piece in line_parts(part.Boundary().Difference(seam).Intersection(near)):
+            if piece.Length() >= COAST_EDGE_MIN_DEG:
+                out.append((piece, edge_attrs(DRYING_DRVAL1, drval1)))
+    return out
+
+
+def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cells=None, inland=None, coast_water=None):
+    """DEPARE bands, DEPCNT lines, UNSARE for water without any depth, and the
+    depth band edges no DEPCNT line draws, as DEPARE lines with the depths on
+    either side: small rings left out of DEPCNT and edges along the coast.
+    The coast is coast_water's edge (water where only part of it is to be
+    built, as beyond a chart's coverage), else water's.
 
     Where satellite bathymetry covers such water, it becomes DEPARE in the
     coarse SATELLITE_BANDS, with no contours or soundings."""
-    depare, depcnt = [], []
+    depare, depcnt, edges = [], [], []
     ds = gdal.Open(depth_grid)
     tiles = []
     for win, window in grid_tiles(ds, box):
@@ -1278,8 +1321,10 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
         tiles.append((win, window, water_tile, water_tile.GetArea() >= window.GetArea() * (1 - 1e-9)))
 
     for win, window, water_tile, all_water in tiles:
+        coast_tile = water_tile if coast_water is None else coast_water.Intersection(window)
         tile = gdal.Translate('', ds, format='MEM', srcWin=win)
         mem, layer = contour_layer(tile, polygonize=True)
+        tile_parts = []
         for feat in layer:
             zmin, zmax = feat.GetField('ZMIN'), feat.GetField('ZMAX')
             geom = simplified(feat.GetGeometryRef())
@@ -1294,7 +1339,10 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
             for part in polygon_parts(geom):
                 if part.GetArea() >= MIN_AREA_DEG2:
                     depare.append((part, {'DRVAL1': round(drval1, 1), 'DRVAL2': round(drval2, 1)}))
+                    tile_parts.append((part, drval1))
         del mem, layer, tile
+        if not all_water:
+            edges += coast_edges(tile_parts, coast_tile, window)
 
     # Contour lines come from the whole grid (fast in line mode), so a small
     # closed ring can be told from a long contour cut by a tile edge. Over
@@ -1306,19 +1354,25 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
     lines = ogr.GetDriverByName('MEM').CreateDataSource('l')
     kept = lines.CreateLayer('l', None, ogr.wkbLineString)
     kept.CreateField(ogr.FieldDefn('Z', ogr.OFTReal))
+    # A ring left out still bounds a depth band, so it stays as an edge.
+    rings = lines.CreateLayer('r', None, ogr.wkbLineString)
+    rings.CreateField(ogr.FieldDefn('Z', ogr.OFTReal))
     dropped = 0
     for feat in layer:
         z = feat.GetField('Z')
         geom = feat.GetGeometryRef()
         n = geom.GetPointCount()
         closed = n > 2 and geom.GetPoint_2D(0) == geom.GetPoint_2D(n - 1)
-        if closed and geom.Length() < min_ring_length(-z):
+        small = closed and geom.Length() < min_ring_length(-z)
+        if small:
             dropped += 1
-            continue
-        out = ogr.Feature(kept.GetLayerDefn())
+            if z > 0:  # a drying height, not a depth band edge
+                continue
+        target = rings if small else kept
+        out = ogr.Feature(target.GetLayerDefn())
         out.SetField('Z', z)
         out.SetGeometry(geom.SimplifyPreserveTopology(SIMPLIFY_DEG))
-        kept.CreateFeature(out)
+        target.CreateFeature(out)
     del mem, layer
     print(f'  {dropped} small closed contours dropped, {kept.GetFeatureCount()} kept')
     # Clip to water tile by tile (one big Intersection per line with the
@@ -1336,7 +1390,13 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
             for part in pieces:
                 if part.Length() > 0:
                     depcnt.append((part, {'VALDCO': round(-feat.GetField('Z'), 1)}))
-    del kept, lines
+        rings.SetSpatialFilterRect(bx0, by0, bx1, by1)
+        for feat in rings:
+            depth = -feat.GetField('Z')
+            for part in line_parts(feat.GetGeometryRef().Intersection(water_tile)):
+                if part.Length() > 0:
+                    edges.append((part, edge_attrs(shallower_level(depth), depth)))
+    del kept, rings, lines
 
     # Water with no depth at all (where neither a survey nor the DEM reaches
     # the OSM coastline): mark it unsurveyed rather than invent a depth.
@@ -1367,7 +1427,7 @@ def build_depths(depth_grid, box, water, land_cells, satellite=None, inland_cell
                         drawn.AddGeometry(part)
                 covered = covered.Union(drawn)
     unsare = [(p, {}) for p in polygon_parts(unsurveyed(gaps, narrow, gt, water, inland, covered))]
-    return depare, depcnt, unsare
+    return depare, depcnt, unsare, edges
 
 
 # --------------------------------------------------------------------- WFS
@@ -2085,9 +2145,10 @@ PRIM = {ogr.wkbPoint: 1, ogr.wkbLineString: 2, ogr.wkbPolygon: 3}
 def write_layers(out_dir, layers, classes, attributes, unit):
     os.makedirs(out_dir, exist_ok=True)
     for objl in classes:  # a layer of an earlier build would be tiled again
-        stale = os.path.join(out_dir, f'{objl}.geojson')
-        if os.path.exists(stale):
-            os.remove(stale)
+        tiles_only = glob.glob(os.path.join(out_dir, f'{objl}{TILES_ONLY}*.geojson'))
+        for stale in [os.path.join(out_dir, f'{objl}.geojson'), *tiles_only]:
+            if os.path.exists(stale):
+                os.remove(stale)
     rcid = 0
     summary = {}
     for objl, items in sorted(layers.items()):
@@ -2101,7 +2162,7 @@ def write_layers(out_dir, layers, classes, attributes, unit):
                     continue  # the neighbour unit has it
                 rcid += 1
                 props = {
-                    'OBJL': classes[objl],
+                    'OBJL': classes[objl.split(TILES_ONLY)[0]],
                     'RCID': rcid,
                     'PRIM': PRIM.get(ogr.GT_Flatten(part.GetGeometryType()), 255),
                     'LNAM': str(lnam or f'SHOM{rcid:08d}'),
@@ -2277,11 +2338,12 @@ def survey_inputs(leves_dir, surveys_json, box):
     return out
 
 
-def computed_depths(args, box, unit, land, inland, water, charted=None):
+def computed_depths(args, box, unit, land, inland, water, charted=None, coast_water=None):
     """Depth areas, contours and soundings computed from the surveys and the
     bathymetric models, with the unit's depth quality. Depth areas and
-    contours are cut to water; the cells of charted (a mask, or None) count
-    as charted in the quality, ahead of the models."""
+    contours are cut to water, whose coast is coast_water's (None: water's);
+    the cells of charted (a mask, or None) count as charted in the quality,
+    ahead of the models."""
     step('DEM: clip + fill near-shore gaps')
     clipped, filled = prepare_dem(args.dem, args.bbox, args.work)
 
@@ -2326,7 +2388,9 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
     del rank, model
 
     step('Depth areas + contours')
-    depare, depcnt, unsare = build_depths(depth_grid, box, water, land_cells, satellite, inland_cells, inland)
+    depare, depcnt, unsare, edges = build_depths(
+        depth_grid, box, water, land_cells, satellite, inland_cells, inland, coast_water
+    )
     del inland_cells
     del satellite
 
@@ -2334,6 +2398,8 @@ def computed_depths(args, box, unit, land, inland, water, charted=None):
         'DEPARE': [(g, a, None) for g, a in depare],
         'DEPCNT': [(g, a, None) for g, a in depcnt],
     }
+    if edges:
+        depth_layers[f'DEPARE{TILES_ONLY}edges'] = [(g, a, None) for g, a in edges]
     if unsare:
         depth_layers['UNSARE'] = [(g, a, None) for g, a in unsare]
     if soundings:
@@ -2451,7 +2517,14 @@ def main():
             charted = chart_cover(areas)
             rest = multipolygon([p for p, _, _ in unsare]).UnaryUnion()
             quality, entries, used, model_layers, _ = computed_depths(
-                args, box, unit, land, inland, rest, land_mask(charted, args.bbox) if charted is not None else None
+                args,
+                box,
+                unit,
+                land,
+                inland,
+                rest,
+                land_mask(charted, args.bbox) if charted is not None else None,
+                coast_water=water,
             )
             for objl, items in model_layers.items():
                 depth_layers.setdefault(objl, []).extend(items)

@@ -212,7 +212,7 @@ def test_unsurveyed_water_with_satellite_depth_becomes_banded_depth_areas(tmp_pa
     satellite[:, : ncols // 2] = 2
     water = bbox_polygon(*bbox)
     origin = np.zeros_like(satellite)
-    depare, depcnt, unsare = build_depths(grid, box, water, np.zeros_like(satellite, bool), (satellite, origin))
+    depare, depcnt, unsare, _ = build_depths(grid, box, water, np.zeros_like(satellite, bool), (satellite, origin))
     assert depcnt == []
     assert {(a['DRVAL1'], a['DRVAL2']) for _, a in depare} == {SATELLITE_BANDS[1]}
     assert all('satellite' in a['INFORM'] for _, a in depare)

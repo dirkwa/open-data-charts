@@ -209,7 +209,9 @@ the index and the docs say so.
   the unit's build box.
 - `odc/build_unit.py`: one unit's S-57-shaped GeoJSON layers, built on the
   unit plus a margin (`Unit.build_box`).
-- `odc/tile.py`: tippecanoe, cut to the unit's bounds, `type=S-57`.
+- `odc/tile.py`: tippecanoe, cut to the unit's bounds, `type=S-57`. A
+  layer file `<OBJL>~<part>.geojson` joins the OBJL layer in the tiles only
+  (the depth band edges, `DEPARE~edges`); `odc/s101.py` leaves it out.
 - `odc/hillshade.py`: the unit's terrain shading from the Copernicus DEM, a
   second, raster MBTiles (z9 to z12, WebP) shaded per zoom on the global
   Web-Mercator pixel grid.
