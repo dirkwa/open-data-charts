@@ -80,8 +80,9 @@ remarks in `INFORM`.
   where a band deeper than 0 m meets the coast (`DRVAL1` -5, `DRVAL2` the
   band's top) and around rings too small to keep as contours (`DRVAL1` the
   band above the ring's level, `DRVAL2` the level). With the `DEPCNT`
-  lines they close every band, so a plotter can draw the safety contour at
-  any depth, as S-52 does: an edge is the safety contour where `DRVAL1` <=
+  lines they close every band against land and the other bands (not
+  against `UNSARE`, water without any depth, which has its own outline), so
+  a plotter can draw the safety contour at any depth, as S-52 does: an edge is the safety contour where `DRVAL1` <=
   safety contour <= `DRVAL2`. They are in the tiles only, not in the S-101
   cells, which draw the safety contour from their depth areas.
 - **`DRGARE` takes the place of the depth areas** (S-57 group 1): no
