@@ -111,8 +111,8 @@ DEPCNT_MIN_RING = ((10.0, 0.0005), (5000.0, 0.004))  # ~55 m; ~430 m (~140 m acr
 # Depth area edges along the coast are found within this of the water's edge, a
 # little more than the simplification moves either; shorter pieces are where an
 # edge between two bands only crosses the coast.
-COAST_EDGE_DEG = 2 * SIMPLIFY_DEG
-COAST_EDGE_MIN_DEG = 4 * COAST_EDGE_DEG
+EDGE_NEAR_COAST_DEG = 2 * SIMPLIFY_DEG
+COAST_EDGE_MIN_DEG = 4 * EDGE_NEAR_COAST_DEG
 # Geometry clipped to a window lies on its edge to rounding.
 SEAM_DEG = 1e-9
 SOUNDING_MINZOOM = 10
@@ -1293,7 +1293,7 @@ def coast_edges(parts, coast_tile, window):
     coast = coast_tile.Boundary().Difference(seam)
     if coast.IsEmpty():
         return []
-    near = coast.Buffer(COAST_EDGE_DEG)
+    near = coast.Buffer(EDGE_NEAR_COAST_DEG)
     out = []
     for part, drval1 in deep:
         for piece in line_parts(part.Boundary().Difference(seam).Intersection(near)):
