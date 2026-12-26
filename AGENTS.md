@@ -246,7 +246,10 @@ the index and the docs say so.
 - `odc/index.py`: the published index, coverage and the retirement ledger.
 - `odc/publish_check.py`: the check a build passes before publishing: every
   built unit has all zooms, land or depth areas and at least half the size
-  it replaces, and few published units leave the region.
+  it replaces, few published units leave the region, and every S-101 cell
+  reads whole and portrays without errors in tile57 (MIT, a reader apart
+  from ours and GDAL's), built at a fixed commit by
+  `.github/scripts/build-tile57.sh` and cached.
 - `schema/open-data-index.schema.json` and `docs/index-format.md`: the
   index contract. `docs/pipeline.md`: pipeline notes and measurements.
 - `builder/Dockerfile`: the build runtime, the charts-toolbox image
