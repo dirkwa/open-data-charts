@@ -10,10 +10,14 @@ TILE57_COMMIT=90e86ced593fb99a289e9a6d24738678f789bc30 # v0.4.0
 ZIG_VERSION=0.16.0
 ZIG_SHA256=70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
 
+# The repository's generic User-Agent (odc.shom.USER_AGENT) on every request.
+USER_AGENT='open-data-charts/0.1 (+https://github.com/dirkwa/open-data-charts)'
+export GIT_HTTP_USER_AGENT="$USER_AGENT"
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 zig="zig-x86_64-linux-$ZIG_VERSION"
-curl -fsSL --retry 3 -o "$work/$zig.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/$zig.tar.xz"
+curl -fsSL --retry 3 --user-agent "$USER_AGENT" -o "$work/$zig.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/$zig.tar.xz"
 echo "$ZIG_SHA256  $work/$zig.tar.xz" | sha256sum -c -
 tar -xJf "$work/$zig.tar.xz" -C "$work"
 
