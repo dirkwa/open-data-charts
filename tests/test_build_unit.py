@@ -18,16 +18,19 @@ from odc.build_unit import (  # noqa: E402
     OSM_REEF_EDGE_SRC,
     OSM_SRC,
     QUALITY_ORDER,
+    REEF_DEPTH_CAP_M,
     SOUNDING_MINZOOM,
     anchoring_areas_giving_way,
     bbox_polygon,
     build_reefs,
     build_soundings,
+    chart_grid,
     deep_water,
     depth_quality,
     dilate_disk,
     linestring,
     model_soundings,
+    multipolygon,
     navigator_areas_standing,
     osm_bridges,
     osm_marine,
@@ -35,6 +38,8 @@ from odc.build_unit import (  # noqa: E402
     osm_water_structures,
     prepare_dem,
     reads_chart_soundings,
+    reef_depth_caps,
+    reef_submerging_water,
     sounding_squares,
     submerge_reefs,
     thin_soundings,
@@ -739,30 +744,67 @@ def test_a_reef_flat_is_charted_under_water_where_the_depths_show_water():
         (flat, {'WATLEV': '4', 'NATSUR': '14', 'INFORM': 'reef flat'}, None),
         (flat.Clone(), {'WATLEV': '3', 'INFORM': 'patch reef'}, None),
     ]
-
-    def depth_area(x, drval1, **attrs):
-        ring = [[x, -22.26], [x + 0.001, -22.26], [x + 0.001, -22.258], [x, -22.258], [x, -22.26]]
-        geom = ogr.CreateGeometryFromJson(json.dumps({'type': 'Polygon', 'coordinates': [ring]}))
-        return (geom, {'DRVAL1': drval1, **attrs}, None)
-
-    depare = [
-        depth_area(166.38, 0.0),  # shallow water over the reef's western half stays drying
-        depth_area(166.381, 2.0),
-        depth_area(166.38, 2.0, INFORM='satellite'),  # satellite depths do not count
-    ]
-    out = sorted((a['INFORM'], a['WATLEV'], round(g.GetArea() * 1e6, 3)) for g, a, _ in submerge_reefs(reefs, depare))
+    # Water over the reef's eastern half, and some away from it.
+    east = [[166.381, -22.26], [166.382, -22.26], [166.382, -22.258], [166.381, -22.258], [166.381, -22.26]]
+    wet = multipolygon(
+        [
+            ogr.CreateGeometryFromJson(json.dumps({'type': 'Polygon', 'coordinates': [east]})),
+            ogr.CreateGeometryFromJson(json.dumps(square(166.39, -22.26))),
+        ]
+    )
+    out = sorted((a['INFORM'], a['WATLEV'], round(g.GetArea() * 1e6, 3)) for g, a, _ in submerge_reefs(reefs, wet))
     assert out == [('patch reef', '3', 4.0), ('reef flat', '3', 2.0), ('reef flat', '4', 2.0)]
-    assert submerge_reefs(reefs[:1], depare[:1]) == reefs[:1]
+    assert submerge_reefs(reefs[:1], None) == reefs[:1]
     # A flat cut into pieces smaller than MIN_AREA_DEG2 keeps them all, and the
-    # flats after it still meet every depth area.
+    # flats after it still meet every wet area.
     small = ogr.CreateGeometryFromJson(json.dumps(square(166.38095, -22.2595, 0.0001)))
-    kept = submerge_reefs([(small, {'WATLEV': '4'}, None), reefs[0]], depare)
+    kept = submerge_reefs([(small, {'WATLEV': '4'}, None), reefs[0]], wet)
     assert sorted((a['WATLEV'], round(g.GetArea() * 1e8, 3)) for g, a, _ in kept) == [
         ('3', 0.5),
         ('3', 200.0),
         ('4', 0.5),
         ('4', 200.0),
     ]
+
+
+def test_only_fine_depths_show_water_over_a_reef_flat():
+    gt = (166.38, GRID_STEP, 0.0, -22.26, 0.0, -GRID_STEP)
+    depth = np.full((4, 6), 10.0, dtype=np.float32)
+    depth[:, 5] = np.nan  # no depth
+    depth[3, :] = 1.5  # too shallow to submerge a reef
+    sources = np.full(depth.shape, QUALITY_ORDER.index('model'), dtype=np.uint8)
+    sources[:, 0] = QUALITY_ORDER.index('multibeam')
+    sources[:, 1] = QUALITY_ORDER.index('survey-recent')
+    sources[:, 2] = QUALITY_ORDER.index('survey-old')
+    sources[:, 3] = QUALITY_ORDER.index('chart')
+    sources[:, 5] = QUALITY_ORDER.index('multibeam')
+    wet = reef_submerging_water(depth, sources, gt)
+    # The multibeam and recent survey columns, down to the shallow row.
+    x0, x1, y0, y1 = wet.GetEnvelope()
+    assert (x0, x1) == pytest.approx((166.38, 166.38 + 2 * GRID_STEP))
+    assert (y0, y1) == pytest.approx((-22.26 - 3 * GRID_STEP, -22.26))
+    assert wet.GetArea() == pytest.approx(6 * GRID_STEP**2)
+    assert reef_submerging_water(depth, np.full(depth.shape, QUALITY_ORDER.index('model'), np.uint8), gt).IsEmpty()
+
+
+def test_reef_depth_caps_follow_the_water_level():
+    bbox = (166.38, -22.264, 166.384, -22.26)
+    dry = ogr.CreateGeometryFromJson(json.dumps(square(166.38, -22.264, 0.002)))
+    under = ogr.CreateGeometryFromJson(json.dumps(square(166.381, -22.264, 0.002)))
+    point = ogr.CreateGeometryFromWkt('POINT (166.383 -22.261)')
+    caps = reef_depth_caps(
+        [(dry, {'WATLEV': '4'}, None), (under, {'WATLEV': '3'}, None), (point, {'WATLEV': '3'}, None)], bbox
+    )
+    ncols, nrows, gt = chart_grid(bbox)
+    assert caps.shape == (nrows, ncols)
+
+    def at(x, y):
+        return caps[int((gt[3] - y) / GRID_STEP), int((x - gt[0]) / GRID_STEP)]
+
+    assert at(166.3805, -22.2635) == 0.0  # drying only
+    assert at(166.3815, -22.2635) == 0.0  # both: the shallower cap
+    assert at(166.3825, -22.2635) == REEF_DEPTH_CAP_M['3']
+    assert np.isnan(at(166.3835, -22.2605))  # no reef area there
 
 
 def test_enumerated_attributes_are_numbers_and_lists_strings_whatever_the_source_gave(tmp_path):
