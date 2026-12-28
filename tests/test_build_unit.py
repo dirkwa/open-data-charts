@@ -767,6 +767,15 @@ def test_a_reef_flat_is_charted_under_water_where_the_depths_show_water():
     ]
 
 
+def test_any_depth_shows_water_over_an_osm_reef_whose_level_is_a_guess():
+    flat = ogr.CreateGeometryFromJson(json.dumps(square(166.38, -22.26, 0.002)))
+    mapped = (flat, {'WATLEV': '4', 'INFORM': 'reef flat'}, None)
+    osm_reef = (flat.Clone(), {'WATLEV': '4', 'INFORM': OSM_SRC, 'NATSUR': '14'}, None)
+    coarse = ogr.CreateGeometryFromJson(json.dumps(square(166.38, -22.26, 0.002)))
+    out = sorted((a['INFORM'], a['WATLEV']) for _, a, _ in submerge_reefs([mapped, osm_reef], None, coarse))
+    assert out == [(OSM_SRC, '3'), ('reef flat', '4')]
+
+
 def test_only_fine_depths_show_water_over_a_reef_flat():
     gt = (166.38, GRID_STEP, 0.0, -22.26, 0.0, -GRID_STEP)
     depth = np.full((4, 6), 10.0, dtype=np.float32)
