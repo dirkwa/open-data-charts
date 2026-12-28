@@ -11,6 +11,7 @@ from odc.build_unit import (  # noqa: E402
     CONTOUR_WINDOW_CELLS,
     ETOPO_PIXEL_DEG,
     GRID_STEP,
+    GUESSED_REEF_SUBMERGING_SOURCES,
     LAND_SOURCE,
     MODEL_HOLE,
     MODEL_INFORM,
@@ -765,6 +766,30 @@ def test_a_reef_flat_is_charted_under_water_where_the_depths_show_water():
         ('4', 0.5),
         ('4', 200.0),
     ]
+
+
+def test_any_depth_shows_water_over_an_osm_reef_whose_level_is_a_guess():
+    flat = ogr.CreateGeometryFromJson(json.dumps(square(166.38, -22.26, 0.002)))
+    mapped = (flat, {'WATLEV': '4', 'INFORM': 'reef flat'}, None)
+    osm_reef = (flat.Clone(), {'WATLEV': '4', 'INFORM': OSM_SRC, 'NATSUR': '14'}, None)
+    coarse = ogr.CreateGeometryFromJson(json.dumps(square(166.38, -22.26, 0.002)))
+    out = sorted((a['INFORM'], a['WATLEV']) for _, a, _ in submerge_reefs([mapped, osm_reef], None, coarse))
+    assert out == [(OSM_SRC, '3'), ('reef flat', '4')]
+
+
+def test_any_depth_but_a_satellite_shows_water_over_a_guessed_reef():
+    gt = (166.38, GRID_STEP, 0.0, -22.26, 0.0, -GRID_STEP)
+    categories = ('model', 'survey-old', 'model-coarse', 'chart', 'satellite', 'none')
+    depth = np.full((3, len(categories)), 2.0, dtype=np.float32)
+    depth[1, :] = 1.9  # too shallow
+    depth[2, :] = np.nan  # no depth
+    sources = np.tile(np.array([QUALITY_ORDER.index(c) for c in categories], np.uint8), (3, 1))
+    wet = reef_submerging_water(depth, sources, gt, GUESSED_REEF_SUBMERGING_SOURCES)
+    # The first row's model, old survey, coarse model and chart cells.
+    x0, x1, y0, y1 = wet.GetEnvelope()
+    assert (x0, x1) == pytest.approx((166.38, 166.38 + 4 * GRID_STEP))
+    assert (y0, y1) == pytest.approx((-22.26 - GRID_STEP, -22.26))
+    assert wet.GetArea() == pytest.approx(4 * GRID_STEP**2)
 
 
 def test_only_fine_depths_show_water_over_a_reef_flat():

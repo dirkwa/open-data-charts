@@ -30,7 +30,9 @@ map has them. Both are traced from satellite images, so their outlines are
 approximate: a reef flat is charted as covering and uncovering except where
 a multibeam or recent survey shows 2 m of water or more over it, which is
 charted as a reef always under water. A model or an old survey is too coarse
-to tell: its cells straddle the reef edge and read the deep water beside it.
+to tell: its cells straddle the reef edge and read the deep water beside it. An
+OpenStreetMap reef the maps lack rarely says whether it dries, so any
+survey or model showing 2 m of water or more over it charts it under water.
 The S-102 depths over a reef are no deeper than the reef is charted: 0 m
 where it covers and uncovers, 2 m where it is always under water. In the units charted for their land or model, water that the
 atlas's satellite-derived bathymetry covers and no survey or model does is
