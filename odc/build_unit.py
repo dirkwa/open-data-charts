@@ -594,9 +594,10 @@ def build_depth_grid(dem_filled, bbox, work, survey_depth, deep=None, inland=Non
     return out, from_survey, from_deep
 
 
-def write_s102_grids(depth_grid, land_cells, from_survey, sources, unit, out_dir):
+def write_s102_grids(depth_grid, land_cells, from_survey, sources, unit, out_dir, caps=None):
     """The unit's depths (metres, down positive, in whole decimetres) for its
-    S-102 surfaces, land left out, each with where its depth comes from
+    S-102 surfaces, land left out, no deeper than `caps` (reef_depth_caps, or
+    None), each with where its depth comes from
     (depth_sources): one grid over the unit on S102_STEP nodes and, on the
     chart grid itself, one per z12 tile where surveys give depths. odc.s102
     turns each into a surface."""
@@ -607,8 +608,11 @@ def write_s102_grids(depth_grid, land_cells, from_survey, sources, unit, out_dir
     water = (z != NODATA) & ~land_cells
     # Rounded down to the decimetre, never deeper: noise below it would make the surfaces five times larger.
     decimetres = np.floor(-z.astype(np.float64) / S102_DEPTH_STEP_M + 1e-6)  # 2.5 stays 2.5
-    depth = np.where(water, decimetres * S102_DEPTH_STEP_M, NODATA).astype(np.float32)
+    depth = decimetres * S102_DEPTH_STEP_M
     del decimetres
+    if caps is not None:
+        depth = np.fmin(depth, caps)
+    depth = np.where(water, depth, NODATA).astype(np.float32)
     del z
     src = mem_raster(depth, gt)
     source = mem_raster(np.where(water, sources, NODATA).astype(np.float32), gt)
@@ -1828,25 +1832,54 @@ def reef_item(part, watlev, inform):
 
 # A reef flat mapped from satellite imagery is charted as drying only where
 # the depths do not show water at least this deep: its outline is
-# approximate, and a survey or model sees the water over it.
+# approximate, and a fine survey sees the water over it.
 REEF_UNDER_WATER_M = 2.0
+# The depth sources fine enough to show water over a mapped reef flat. A model
+# cell or an old survey's interpolated sounding straddles the reef edge and
+# takes its depth from the deep side, so they leave the flat drying.
+REEF_SUBMERGING_SOURCES = ('multibeam', 'survey-recent')
+# Where a reef is charted at a water level, its S-102 depths are no deeper than
+# the depth area s101 charts it as.
+REEF_DEPTH_CAP_M = {'4': 0.0, '3': REEF_UNDER_WATER_M}
 
 
-def submerge_reefs(reefs, depare):
+def cell_polygons(cells, gt):
+    """The footprints of the cells set in `cells` (on the geotransform `gt`)."""
+    union = ogr.Geometry(ogr.wkbMultiPolygon)
+    if not cells.any():
+        return union
+    mds = mem_raster(cells.astype(np.uint8), gt, gdal.GDT_Byte, None)
+    band = mds.GetRasterBand(1)
+    mem = ogr.GetDriverByName('MEM').CreateDataSource('c')
+    layer = mem.CreateLayer('c', None, ogr.wkbPolygon)
+    layer.CreateField(ogr.FieldDefn('v', ogr.OFTInteger))
+    gdal.Polygonize(band, band, layer, 0)
+    for feat in layer:
+        union.AddGeometry(feat.GetGeometryRef().Clone())
+    return union.UnaryUnion()
+
+
+def reef_submerging_water(depth, sources, gt):
+    """The water at least REEF_UNDER_WATER_M deep whose depth comes from a
+    REEF_SUBMERGING_SOURCES source, as polygons. `depth` is in metres, down
+    positive (NaN without a depth); `sources` are depth_sources' S-102 sources,
+    the least reliable one reaching each cell."""
+    fine = np.isin(sources, [QUALITY_ORDER.index(c) for c in REEF_SUBMERGING_SOURCES])
+    with np.errstate(invalid='ignore'):
+        deep = depth >= REEF_UNDER_WATER_M
+    return cell_polygons(fine & deep, gt)
+
+
+def submerge_reefs(reefs, wet):
     """Reef areas charted as covers and uncovers, always under water (WATLEV 3)
-    where a depth area from the surveys or models holds REEF_UNDER_WATER_M or
-    more. Satellite depth bands (with INFORM) do not count."""
-    wet = [
-        (geom, geom.GetEnvelope())
-        for geom, attrs, *_ in depare
-        if 'INFORM' not in attrs and attrs.get('DRVAL1', -1) >= REEF_UNDER_WATER_M
-    ]
+    where they lie in `wet` (reef_submerging_water; None: nowhere)."""
+    wet_parts = [] if wet is None else [(part, part.GetEnvelope()) for part in polygon_parts(wet)]
     out = []
     for geom, attrs, extra in reefs:
         if attrs.get('WATLEV') != '4' or geom.GetDimension() != 2:
             out.append((geom, attrs, extra))
             continue
-        under = multipolygon([geom.Intersection(part) for part in overlapping(wet, geom)]).UnionCascaded()
+        under = multipolygon([geom.Intersection(part) for part in overlapping(wet_parts, geom)]).UnionCascaded()
         if under is None or under.IsEmpty():
             out.append((geom, attrs, extra))
             continue
@@ -1856,6 +1889,20 @@ def submerge_reefs(reefs, depare):
         out += [(p, {**attrs, 'WATLEV': '4'}, extra) for p in polygon_parts(dry)]
         out += [(p, {**attrs, 'WATLEV': '3'}, extra) for p in polygon_parts(under.MakeValid())]
     return out
+
+
+def reef_depth_caps(reefs, bbox):
+    """The deepest depth (metres) the S-102 surfaces may give in each chart grid
+    cell a reef area touches (REEF_DEPTH_CAP_M by its water level), NaN
+    elsewhere."""
+    ncols, nrows, _ = chart_grid(bbox)
+    caps = np.full((nrows, ncols), np.nan, np.float32)
+    for watlev, cap in sorted(REEF_DEPTH_CAP_M.items(), key=lambda item: -item[1]):
+        areas = [g for g, a, _ in reefs if a.get('WATLEV') == watlev and g.GetDimension() == 2]
+        if areas:
+            # Shallowest last, so a cell two reef levels touch keeps the shallower cap.
+            caps[land_mask(multipolygon(areas).UnionCascaded(), bbox, all_touched=True)] = cap
+    return caps
 
 
 REEF_MATCH_DEG = 0.0005  # ~50 m: an OSM outline this close to a mapped reef is that reef
@@ -2338,12 +2385,13 @@ def survey_inputs(leves_dir, surveys_json, box):
     return out
 
 
-def computed_depths(args, box, unit, land, inland, water, charted=None, coast_water=None):
+def computed_depths(args, box, unit, land, inland, water, charted=None, coast_water=None, reefs=()):
     """Depth areas, contours and soundings computed from the surveys and the
-    bathymetric models, with the unit's depth quality. Depth areas and
-    contours are cut to water, whose coast is coast_water's (None: water's);
-    the cells of charted (a mask, or None) count as charted in the quality,
-    ahead of the models."""
+    bathymetric models, with the unit's depth quality, and the reefs charted
+    under water where fine depths show water over them (submerge_reefs).
+    Depth areas and contours are cut to water, whose coast is coast_water's
+    (None: water's); the cells of charted (a mask, or None) count as charted
+    in the quality, ahead of the models."""
     step('DEM: clip + fill near-shore gaps')
     clipped, filled = prepare_dem(args.dem, args.bbox, args.work)
 
@@ -2371,11 +2419,21 @@ def computed_depths(args, box, unit, land, inland, water, charted=None, coast_wa
     )
     del in_sdb
     del from_model, from_deep
+    if reefs:
+        step('Reefs under fine depths')
+        ds = gdal.Open(depth_grid)
+        z = ds.ReadAsArray()
+        depth = np.where(z != NODATA, -z.astype(np.float32), np.nan)
+        del z
+        reefs = submerge_reefs(reefs, reef_submerging_water(depth, sources, ds.GetGeoTransform()))
+        del depth, ds
+    reefs = list(reefs)
     # Depths read from a chart (a charted area, or HIS's chart soundings) are no surface of ours.
     # The survey ranks decide, not the published share, which rounds a few cells away.
     if args.s102_dir and charted is None and not reads_chart_soundings(entries, rank, box, unit):
         step('S-102 grids')
-        write_s102_grids(depth_grid, land_cells, from_survey, sources, unit, args.s102_dir)
+        caps = reef_depth_caps(reefs, args.bbox) if reefs else None
+        write_s102_grids(depth_grid, land_cells, from_survey, sources, unit, args.s102_dir, caps)
     del sources
     step('Soundings')
     model = model_soundings(
@@ -2404,7 +2462,7 @@ def computed_depths(args, box, unit, land, inland, water, charted=None, coast_wa
         depth_layers['UNSARE'] = [(g, a, None) for g, a in unsare]
     if soundings:
         depth_layers['SOUNDG'] = soundings
-    return quality, entries, used, depth_layers, land_cells
+    return quality, entries, used, depth_layers, land_cells, reefs
 
 
 def chart_cover(areas):
@@ -2502,6 +2560,10 @@ def main():
         if solid:  # moles, breakwaters, fixed piers are land on a chart
             land = land.Union(multipolygon(solid).UnaryUnion()).MakeValid()
     water = bbox_geom.Difference(land) if not land.IsEmpty() else bbox_geom
+    reefs = []
+    if args.nc_reefs or args.aca_reefs or osm_reefs:
+        step('Reefs')
+        reefs = build_reefs(args.nc_reefs, args.aca_reefs, osm_reefs, tiled_parts(land, args.bbox), bbox_geom)
 
     if args.chart:
         land_cells = land_mask(land, args.bbox)
@@ -2516,7 +2578,7 @@ def main():
             step('Bathymetric model beyond the charts')
             charted = chart_cover(areas)
             rest = multipolygon([p for p, _, _ in unsare]).UnaryUnion()
-            quality, entries, used, model_layers, _ = computed_depths(
+            quality, entries, used, model_layers, _, reefs = computed_depths(
                 args,
                 box,
                 unit,
@@ -2525,6 +2587,7 @@ def main():
                 rest,
                 land_mask(charted, args.bbox) if charted is not None else None,
                 coast_water=water,
+                reefs=reefs,
             )
             for objl, items in model_layers.items():
                 depth_layers.setdefault(objl, []).extend(items)
@@ -2533,7 +2596,9 @@ def main():
             if unsare:
                 depth_layers.setdefault('UNSARE', []).extend(unsare)
     else:
-        quality, entries, used, depth_layers, land_cells = computed_depths(args, box, unit, land, inland, water)
+        quality, entries, used, depth_layers, land_cells, reefs = computed_depths(
+            args, box, unit, land, inland, water, reefs=reefs
+        )
 
     step('Shom WFS objects')
     layers = wfs_features(args.wfs, attributes, classes, land, bbox_geom)
@@ -2701,11 +2766,8 @@ def main():
     if args.nc_structures:
         step('OBLIC coastal structures')
         layers.setdefault('SLCONS', []).extend(oblic_structures(args.nc_structures, bbox_geom))
-    if args.nc_reefs or args.aca_reefs or osm_reefs:
-        step('Reefs')
-        land_index = tiled_parts(land, args.bbox)
-        reefs = build_reefs(args.nc_reefs, args.aca_reefs, osm_reefs, land_index, bbox_geom)
-        layers.setdefault('OBSTRN', []).extend(submerge_reefs(reefs, layers.get('DEPARE', [])))
+    if reefs:
+        layers.setdefault('OBSTRN', []).extend(reefs)
     if args.aca_benthic:
         step('Allen Coral Atlas bottom types')
         found = seabed_areas(args.aca_benthic, bbox_geom, tiled_parts(land, args.bbox))

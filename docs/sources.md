@@ -28,8 +28,11 @@ coastal structures, and the tropical regions the Allen Coral Atlas's reef
 map, which charts reef flats, crests and shallow lagoons where no finer reef
 map has them. Both are traced from satellite images, so their outlines are
 approximate: a reef flat is charted as covering and uncovering except where
-a survey or model shows 2 m of water or more over it, which is charted as a
-reef always under water. In the units charted for their land or model, water that the
+a multibeam or recent survey shows 2 m of water or more over it, which is
+charted as a reef always under water. A model or an old survey is too coarse
+to tell: its cells straddle the reef edge and read the deep water beside it.
+The S-102 depths over a reef are no deeper than the reef is charted: 0 m
+where it covers and uncovers, 2 m where it is always under water. In the units charted for their land or model, water that the
 atlas's satellite-derived bathymetry covers and no survey or model does is
 charted in coarse depth bands (0-2, 2-5 and over 5 m) without soundings or
 contours. The bands are set shallower than the satellite reads: against

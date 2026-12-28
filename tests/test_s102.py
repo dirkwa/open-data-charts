@@ -256,3 +256,31 @@ def test_the_grids_become_one_zip_of_s102_surfaces_on_the_regions_datum(tmp_path
             tile_lat(tile[1], S102_DETAIL_ZOOM),
         )
     ]
+
+
+def test_reef_caps_keep_the_depths_no_deeper_than_the_reef_is_charted(tmp_path):
+    rows, cols = fine_shape()
+    z = np.full((rows, cols), -15.0, dtype=np.float32)
+    caps = np.full((rows, cols), np.nan, dtype=np.float32)
+    caps[0:10, 0:10] = 0.0  # drying reef
+    caps[20:30, 20:30] = 2.0  # reef always under water
+    z[24:26, 24:26] = -1.0  # shallower than its cap: kept
+    out = str(tmp_path / 'grids')
+    write_s102_grids(
+        depth_grid(tmp_path, z), np.zeros((rows, cols), dtype=bool), None, sources((rows, cols)), A, out, caps
+    )
+
+    ds = gdal.Open(os.path.join(out, s102.grid_file(9, A.x, A.y)))
+    west, _, _, north, _, _ = ds.GetGeoTransform()
+    minx, _, _, maxy = A.bounds
+    depth = ds.GetRasterBand(1).ReadAsArray()
+
+    def node(row, col):
+        x = minx + (col + 0.5) * FINE
+        y = maxy - (row + 0.5) * FINE
+        return int((north - y) // S102_STEP), int((x - west) // S102_STEP)
+
+    assert depth[node(5, 5)] == 0.0
+    assert depth[node(21, 21)] == 2.0
+    assert depth[node(25, 25)] == 1.0
+    assert depth[node(50, 50)] == 15.0
