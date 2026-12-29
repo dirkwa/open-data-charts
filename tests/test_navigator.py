@@ -151,7 +151,8 @@ def test_anchoring_rule_is_the_first_sentence_naming_anchoring_with_its_exceptio
     )
     assert (
         navigator.anchoring_rule(
-            'a) No person shall anchor a vessel; b) except a vessel used by an employee; or c) one with a permit. Diving.'
+            'a) No person shall anchor a vessel; b) except a vessel used by an employee; '
+            'or c) one with a permit. Diving.'
         )
         == 'a) No person shall anchor a vessel; b) except a vessel used by an employee; or c) one with a permit.'
     )
