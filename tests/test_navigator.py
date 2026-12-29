@@ -145,9 +145,15 @@ def test_restricted_anchoring_adds_nothing_where_the_site_already_closes_anchori
     assert entry['properties']['RESTRN'] == '7'
 
 
-def test_anchoring_rule_is_the_first_sentence_naming_anchoring():
+def test_anchoring_rule_is_the_first_sentence_naming_anchoring_with_its_exceptions():
     assert navigator.anchoring_rule('No fishing. Anchoring of vessels 80 m and over is prohibited; no jet skis.') == (
-        'Anchoring of vessels 80 m and over is prohibited;'
+        'Anchoring of vessels 80 m and over is prohibited; no jet skis.'
+    )
+    assert (
+        navigator.anchoring_rule(
+            'a) No person shall anchor a vessel; b) except a vessel used by an employee; or c) one with a permit. Diving.'
+        )
+        == 'a) No person shall anchor a vessel; b) except a vessel used by an employee; or c) one with a permit.'
     )
     assert navigator.anchoring_rule('Speed limit 5 knots.') is None
     assert navigator.anchoring_rule(None) is None

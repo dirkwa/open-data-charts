@@ -139,7 +139,8 @@ def restrictions(raw):
 
 
 ANCHOR = re.compile(r'\banchor', re.IGNORECASE)
-SENTENCE_END = re.compile(r'(?<=[.;])\s+|\n+')
+# A rule's exceptions often follow a semicolon, so only a full stop ends it.
+SENTENCE_END = re.compile(r'(?<=\.)\s+|\n+')
 MAX_RULE = 240
 
 
