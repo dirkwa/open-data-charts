@@ -5,14 +5,19 @@ to anchoring, entry, transit or stopping, charted as restricted areas (RESARE)
 with those restrictions, and every site with its regulations for the S-122
 marine protected areas (odc.s122).
 
-Navigator's `restricted` codes are left out: it gives them to anything with
-conditions attached, traffic separation schemes and whole Natura 2000 sites
-among them, and charting those buries the chart.
+Navigator's `restricted` codes are left out, except for anchoring: it gives
+them to anything with conditions attached, traffic separation schemes and whole
+Natura 2000 sites among them, and charting those buries the chart. An area
+where anchoring is only restricted is charted from RESTRICTED_MINZOOM, with the
+sentence of its regulations that names anchoring, so that a boat the condition
+applies to (masted vessels, outside designated anchorages) is warned and others
+can read that it does not.
 """
 
 import hashlib
 import json
 import os
+import re
 import tempfile
 
 from osgeo import ogr
@@ -24,6 +29,11 @@ RELEASES = 'https://github.com/dirkwa/restricted-areas-data/releases'
 MANIFEST = f'{RELEASES}/latest/download/manifest.json'
 SOURCE = 'ProtectedSeas Navigator (CC BY 4.0)'
 PROHIBITED = 'prohibited'
+RESTRICTED = 'restricted'
+ANCHORING_RESTRICTED = 2
+# Thousands of areas restrict anchoring on conditions most boats never meet;
+# drawn on the overview they would cover the coast.
+RESTRICTED_MINZOOM = 12
 # Navigator activity -> the S-57 restriction (RESTRN) its prohibition is.
 # Navigator codes speed `prohibited` as no transit at all.
 RESTRN = {'anchoring': 1, 'entry': 7, 'speed': 7, 'stopping': 25}
@@ -122,7 +132,25 @@ def fetch(bounds):
 
 def restrictions(raw):
     levels = json.loads(raw) if isinstance(raw, str) else raw or {}
-    return sorted({code for activity, code in RESTRN.items() if levels.get(activity) == PROHIBITED})
+    codes = {code for activity, code in RESTRN.items() if levels.get(activity) == PROHIBITED}
+    if levels.get('anchoring') == RESTRICTED and ANCHORING_RESTRICTED not in closes(codes):
+        codes.add(ANCHORING_RESTRICTED)
+    return sorted(codes)
+
+
+ANCHOR = re.compile(r'\banchor', re.IGNORECASE)
+# A rule's exceptions often follow a semicolon, so only a full stop ends it.
+SENTENCE_END = re.compile(r'(?<=\.)\s+|\n+')
+MAX_RULE = 240
+
+
+def anchoring_rule(summary):
+    """The first sentence of a site's regulations that names anchoring, if any."""
+    for sentence in SENTENCE_END.split(summary or ''):
+        sentence = sentence.strip(' -\t')
+        if ANCHOR.search(sentence):
+            return sentence if len(sentence) <= MAX_RULE else sentence[: MAX_RULE - 1].rstrip() + '…'
+    return None
 
 
 def areas(features):
@@ -138,9 +166,13 @@ def areas(features):
         if name:
             props['OBJNAM'] = name
         season = (p.get('season') or '').strip()
+        only_restricted = codes == [ANCHORING_RESTRICTED]
+        rule = anchoring_rule(p.get('summary')) if only_restricted else None
         props['INFORM'] = '; '.join(
-            part for part in (p.get('designation'), season if season != YEAR_ROUND else '', SOURCE) if part
+            part for part in (p.get('designation'), season if season != YEAR_ROUND else '', rule, SOURCE) if part
         )
+        if only_restricted:
+            props['_minzoom'] = RESTRICTED_MINZOOM
         out.append(
             {
                 'type': 'Feature',
