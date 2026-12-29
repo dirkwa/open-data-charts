@@ -184,7 +184,12 @@ verified marine area regulations, CC BY 4.0) closes to anchoring, entry,
 transit or stopping, read from the regional extracts dirkwa/restricted-areas-data
 publishes (odc.navigator): restricted areas with those restrictions (`RESTRN`
 1, 7, 25), cut to the water. Navigator's `restricted` codes are not charted,
-as it gives them to anything with conditions attached. A charted area that
+as it gives them to anything with conditions attached, except for anchoring:
+an area where anchoring is only restricted (to some vessels, or outside
+designated anchorages) is charted with anchoring restricted (`RESTRN` 2) from
+zoom 12, with the sentence of its regulations that names anchoring in
+`INFORM`, so that a reader can tell whether the condition applies to them. An
+OpenSeaMap area restricting anchoring stands beside those. A charted area that
 closes the water to as much (Shom's, a chart's, an authority's) stands over
 Navigator's, and an OpenSeaMap area restricting anchoring alone gives way to
 Navigator's like to an authority's. Boundaries Navigator may not pass on

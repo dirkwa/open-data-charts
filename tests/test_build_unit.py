@@ -1013,6 +1013,13 @@ def test_an_osm_area_restricting_anchoring_alone_gives_way_and_one_closing_more_
     assert kept[1][0].Area() == pytest.approx(0.16)
 
 
+def test_an_osm_anchoring_area_stands_beside_an_area_drawn_only_from_a_zoom_of_its_own():
+    park = (bbox_polygon(0.4, 0.4, 0.6, 0.6), {'RESTRN': '2', '_minzoom': 12}, 'navigator-A.0')
+    anchoring = (bbox_polygon(0.3, 0.3, 0.7, 0.7), {'RESTRN': '2'}, 'osm-1')
+    [(geom, _, _)] = anchoring_areas_giving_way([anchoring], [park])
+    assert geom.Area() == pytest.approx(0.16)
+
+
 def test_a_self_crossing_osm_anchoring_area_keeps_its_part_beside_the_area():
     park = (bbox_polygon(0.0, 0.0, 0.4, 1.0), {'RESTRN': '1'}, 'gbrmpa-1')
     bowtie = ogr.CreateGeometryFromWkt('POLYGON ((0.2 0.2, 0.8 0.8, 0.8 0.2, 0.2 0.8, 0.2 0.2))')

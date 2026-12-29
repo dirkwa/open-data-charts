@@ -808,8 +808,11 @@ def anchoring_areas_giving_way(osm_areas, areas):
     """osm_areas with those restricting anchoring alone cut to the water no
     area among areas closes to as much: an OSM area that closes more, entry
     or fishing, stands as mapped beside it, and so does one forbidding
-    anchoring where an area only restricts it."""
-    closing = [(geom, attrs, navigator.closes(restrn_codes(attrs))) for geom, attrs, _ in areas]
+    anchoring where an area only restricts it. An area drawn only from a
+    zoom of its own covers nothing, or the OSM area would vanish below it."""
+    closing = [
+        (geom, attrs, navigator.closes(restrn_codes(attrs))) for geom, attrs, _ in areas if '_minzoom' not in attrs
+    ]
     covers = {}
     kept = []
     for geom, attrs, ident in osm_areas:

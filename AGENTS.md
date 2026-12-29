@@ -120,7 +120,9 @@ the index and the docs say so.
   dirkwa/restricted-areas-data: the areas closing the water to anchoring,
   entry, transit or stopping, as restricted areas (`RESARE` with `RESTRN` 1,
   7, 25) cut to the water, giving way to a charted area that closes it to as
-  much (`navigator.geojsonseq`). Navigator's `restricted` codes are left out.
+  much (`navigator.geojsonseq`). Navigator's `restricted` codes are left out,
+  except anchoring: an area only restricting it is `RESTRN` 2 from zoom 12,
+  its `INFORM` carrying the sentence of its regulations that names anchoring.
   Every protected area (categories 1, 2 and 12), with its regulations, also
   goes to `navigator-sites.geojsonseq` for `odc/s122.py`, which maps them as
   ProtectedSeas' own S-122 encoding does.
