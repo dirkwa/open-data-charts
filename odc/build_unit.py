@@ -1837,10 +1837,16 @@ def reef_item(part, watlev, inform):
 # the depths do not show water at least this deep: its outline is
 # approximate, and a fine survey sees the water over it.
 REEF_UNDER_WATER_M = 2.0
-# The depth sources fine enough to show water over a mapped reef flat. A model
-# cell or an old survey's interpolated sounding straddles the reef edge and
-# takes its depth from the deep side, so they leave the flat drying.
+# The depth sources fine enough to show water over a reef map's flat, and over
+# the Allen Coral Atlas's crests and microatolls. A model cell or an old
+# survey's interpolated sounding straddles the reef edge and takes its depth
+# from the deep side, so they leave the reef drying.
 REEF_SUBMERGING_SOURCES = ('multibeam', 'survey-recent')
+# The atlas's reef flats are classed by machine from satellite images, not
+# mapped reef by reef, and can cover whole bays an old survey sounded deep, so
+# an old survey shows water over them too. A model cell still does not.
+ATLAS_REEF_SUBMERGING_SOURCES = REEF_SUBMERGING_SOURCES + ('survey-old',)
+ATLAS_REEF_FLATS = frozenset(f'{name}: {ACA_SRC}' for name in ACA_WATLEV if name.endswith('Reef Flat'))
 # An OSM reef's water level is a guess (OSM_REEF_WATLEV), so any depth but a
 # satellite's shows water over it.
 GUESSED_REEF_SUBMERGING_SOURCES = tuple(c for c in QUALITY_ORDER if c not in ('satellite', 'none'))
@@ -1876,21 +1882,30 @@ def reef_submerging_water(depth, sources, gt, categories=REEF_SUBMERGING_SOURCES
     return cell_polygons(taken & deep, gt)
 
 
-def submerge_reefs(reefs, wet, guessed_wet=None):
+def submerge_reefs(reefs, wet, guessed_wet=None, atlas_wet=None):
     """Reef areas charted as covers and uncovers, always under water (WATLEV 3)
     where they lie in `wet` (reef_submerging_water; None: nowhere), or, for an
-    OSM reef whose level is a guess, in `guessed_wet`."""
+    OSM reef whose level is a guess, in `guessed_wet`, or, for an Allen Coral
+    Atlas reef flat (ATLAS_REEF_FLATS), in `atlas_wet`."""
 
     def index(geom):
         return [] if geom is None else [(part, part.GetEnvelope()) for part in polygon_parts(geom)]
 
-    wet_parts, guessed_parts = index(wet), index(guessed_wet)
+    wet_parts, guessed_parts, atlas_parts = index(wet), index(guessed_wet), index(atlas_wet)
+
+    def water_for(inform):
+        if inform == OSM_SRC:
+            return guessed_parts
+        if inform in ATLAS_REEF_FLATS:
+            return atlas_parts
+        return wet_parts
+
     out = []
     for geom, attrs, extra in reefs:
         if attrs.get('WATLEV') != '4' or geom.GetDimension() != 2:
             out.append((geom, attrs, extra))
             continue
-        parts = guessed_parts if attrs.get('INFORM') == OSM_SRC else wet_parts
+        parts = water_for(attrs.get('INFORM') or '')
         under = multipolygon([geom.Intersection(part) for part in overlapping(parts, geom)]).UnionCascaded()
         if under is None or under.IsEmpty():
             out.append((geom, attrs, extra))
@@ -2442,6 +2457,7 @@ def computed_depths(args, box, unit, land, inland, water, charted=None, coast_wa
             reefs,
             reef_submerging_water(depth, sources, gt),
             reef_submerging_water(depth, sources, gt, GUESSED_REEF_SUBMERGING_SOURCES),
+            reef_submerging_water(depth, sources, gt, ATLAS_REEF_SUBMERGING_SOURCES),
         )
         del depth, ds
     reefs = list(reefs)
