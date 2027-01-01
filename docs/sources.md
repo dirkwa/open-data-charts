@@ -30,8 +30,12 @@ map has them. Both are traced from satellite images, so their outlines are
 approximate: a reef flat is charted as covering and uncovering except where
 a multibeam or recent survey shows 2 m of water or more over it, which is
 charted as a reef always under water. A model or an old survey is too coarse
-to tell: its cells straddle the reef edge and read the deep water beside it. An
-OpenStreetMap reef the maps lack rarely says whether it dries, so any
+to tell: its cells straddle the reef edge and read the deep water beside it.
+The atlas's reef flats are the exception: classed by machine rather than
+mapped reef by reef, they can cover whole bays an old survey sounded deep, so
+an old survey showing 2 m or more charts them under water too (its crests and
+microatolls keep the rule). An OpenStreetMap reef the maps lack rarely says
+whether it dries, so any
 survey or model showing 2 m of water or more over it charts it under water.
 The S-102 depths over a reef are no deeper than the reef is charted: 0 m
 where it covers and uncovers, 2 m where it is always under water. In the units charted for their land or model, water that the

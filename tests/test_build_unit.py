@@ -8,6 +8,8 @@ from osgeo import ogr  # noqa: E402
 
 from odc import osm, seamarks  # noqa: E402
 from odc.build_unit import (  # noqa: E402
+    ACA_SRC,
+    ATLAS_REEF_SUBMERGING_SOURCES,
     CONTOUR_WINDOW_CELLS,
     ETOPO_PIXEL_DEG,
     GRID_STEP,
@@ -810,6 +812,34 @@ def test_only_fine_depths_show_water_over_a_reef_flat():
     assert (y0, y1) == pytest.approx((-22.26 - 3 * GRID_STEP, -22.26))
     assert wet.GetArea() == pytest.approx(6 * GRID_STEP**2)
     assert reef_submerging_water(depth, np.full(depth.shape, QUALITY_ORDER.index('model'), np.uint8), gt).IsEmpty()
+
+
+def test_an_old_survey_shows_water_over_an_atlas_reef_flat_and_a_model_does_not():
+    gt = (166.38, GRID_STEP, 0.0, -22.26, 0.0, -GRID_STEP)
+    categories = ('multibeam', 'survey-recent', 'survey-old', 'chart', 'model', 'model-coarse', 'satellite')
+    depth = np.full((2, len(categories)), 8.0, dtype=np.float32)
+    depth[1, :] = 1.5  # too shallow
+    sources = np.tile(np.array([QUALITY_ORDER.index(c) for c in categories], np.uint8), (2, 1))
+    wet = reef_submerging_water(depth, sources, gt, ATLAS_REEF_SUBMERGING_SOURCES)
+    # The first row's multibeam, recent and old survey cells.
+    x0, x1, y0, y1 = wet.GetEnvelope()
+    assert (x0, x1) == pytest.approx((166.38, 166.38 + 3 * GRID_STEP), abs=1e-9)
+    assert (y0, y1) == pytest.approx((-22.26 - GRID_STEP, -22.26), abs=1e-9)
+    assert wet.GetArea() == pytest.approx(3 * GRID_STEP**2)
+
+
+def test_an_atlas_reef_flat_takes_the_atlas_water_and_a_crest_or_mapped_flat_does_not():
+    flat = ogr.CreateGeometryFromJson(json.dumps(square(166.38, -22.26, 0.002)))
+    mapped = (flat, {'WATLEV': '4', 'NATSUR': '14', 'INFORM': 'reef flat'}, None)
+    atlas = (flat.Clone(), {'WATLEV': '4', 'NATSUR': '14', 'INFORM': f'Outer Reef Flat: {ACA_SRC}'}, None)
+    crest = (flat.Clone(), {'WATLEV': '4', 'NATSUR': '14', 'INFORM': f'Reef Crest: {ACA_SRC}'}, None)
+    old_survey = ogr.CreateGeometryFromJson(json.dumps(square(166.38, -22.26, 0.002)))
+    reefs = [mapped, atlas, crest]
+    out = sorted((a['INFORM'], a['WATLEV']) for _, a, _ in submerge_reefs(reefs, None, None, old_survey))
+    assert out == [(f'Outer Reef Flat: {ACA_SRC}', '3'), (f'Reef Crest: {ACA_SRC}', '4'), ('reef flat', '4')]
+    # Without the atlas water an atlas flat stays drying, as under the fine depths alone.
+    out = sorted((a['INFORM'], a['WATLEV']) for _, a, _ in submerge_reefs(reefs, None))
+    assert out == [(f'Outer Reef Flat: {ACA_SRC}', '4'), (f'Reef Crest: {ACA_SRC}', '4'), ('reef flat', '4')]
 
 
 def test_reef_depth_caps_follow_the_water_level():
