@@ -9,6 +9,22 @@ next to the index as `open-data-index.schema.json`). Consumers fetch it with
 `If-None-Match` (Pages sends an ETag) and keep the last good copy for offline
 use.
 
+Most of the index is the dataset lists of the units' S-100 zips, more
+than a consumer with little memory can parse. So the same deployment
+writes two smaller files beside it:
+
+- `open-data-index-slim.json`: the index without the `cells`, `surfaces`
+  and `datasets` lists of `s101Cells`, `s102Tiles` and `s122`. Each zip
+  keeps its other fields. Its schema, `open-data-index-slim.schema.json`,
+  is served beside it and is the index schema without those lists.
+- `open-data-index/<region>.json`: the index with only the region's units,
+  in full.
+
+A consumer reads the slim index, and the region files of the units whose
+S-100 datasets it takes. While Pages deploys, or with a cached slim index,
+a region file can list another version of a unit: then refresh the slim
+index and try again, rather than mix the two.
+
 **Not for navigation.** Every unit, this index and every consumer UI must
 say so.
 

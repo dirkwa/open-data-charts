@@ -63,7 +63,7 @@ jobs:
       - name: Download the published site
         run: |
           mkdir -p old
-          for f in open-data-index.json retired.json coverage.geojson open-data-index.schema.json; do
+          for f in open-data-index.json open-data-index-slim.json retired.json coverage.geojson open-data-index.schema.json open-data-index-slim.schema.json; do
             status=$(curl -sSL --retry 3 -o "old/$f" -w '%{http_code}' "$PAGES_URL/$f")
             case "$status" in
               200) ;;
@@ -156,9 +156,8 @@ jobs:
             odc-builder python3 -m odc.index overview "overviews/$OVERVIEW.json" work/overview.mbtiles old released.json site
           # Pages serves the whole site from this artifact: carry over what an overview does not change.
           if [ -f old/coverage.geojson ]; then cp old/coverage.geojson site/; fi
-          cp schema/open-data-index.schema.json site/
           changed=false
-          for f in open-data-index.json retired.json coverage.geojson open-data-index.schema.json; do
+          for f in open-data-index.json open-data-index-slim.json retired.json coverage.geojson open-data-index.schema.json open-data-index-slim.schema.json; do
             cmp -s "site/$f" "old/$f" || changed=true
           done
           echo "changed=$changed" >> "$GITHUB_OUTPUT"

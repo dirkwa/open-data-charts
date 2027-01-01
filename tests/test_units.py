@@ -1,3 +1,4 @@
+import copy
 import json
 import math
 import pathlib
@@ -63,6 +64,33 @@ def test_unchanged_index_keeps_generated_time():
     second, changed = index.build_index(REGION, plan, '/nonexistent', first, '2026-11-17')
     assert not changed
     assert second['generated'] == first['generated']
+
+
+def test_the_slim_index_leaves_out_the_s100_lists_the_region_files_keep(tmp_path):
+    zip_ = {'url': 'https://x/u.s102.zip', 'size': 1, 'sha256': 'f' * 64, 'verticalDatum': 23}
+    a = {'id': A.id, 'region': 'test', 'version': 'aaaa', 's102Tiles': {**zip_, 'surfaces': [{'dataset': 'd'}]}}
+    b = {'id': B.id, 'region': 'other', 'version': 'bbbb'}
+    full = copy.deepcopy([a, b])  # fails the test if write_index changes its input
+    regions = [{'id': 'test'}, {'id': 'other'}, {'id': 'empty'}]
+    index.write_index(str(tmp_path), {'schemaVersion': 1, 'regions': regions, 'units': [a, b]})
+    slim = json.loads((tmp_path / 'open-data-index-slim.json').read_text())
+    assert slim['units'] == [{**full[0], 's102Tiles': zip_}, full[1]]
+    for region, expected in (('test', [full[0]]), ('other', [full[1]]), ('empty', [])):
+        assert json.loads((tmp_path / 'open-data-index' / f'{region}.json').read_text())['units'] == expected
+
+
+def test_the_slim_schema_is_the_index_schema_without_the_s100_lists(tmp_path):
+    full = index.load(index.SCHEMA)
+    index.write_index(str(tmp_path), {'schemaVersion': 1, 'regions': [], 'units': []})
+    assert json.loads((tmp_path / 'open-data-index.schema.json').read_text()) == full
+    slim = json.loads((tmp_path / 'open-data-index-slim.schema.json').read_text())
+    for key, lists in index.S100_LISTS.items():
+        zip_ = full['$defs']['unit']['properties'][key]
+        assert lists in zip_['required'] and lists in zip_['properties']
+        zip_['required'].remove(lists)
+        del zip_['properties'][lists]
+    assert slim['$defs'] == full['$defs']
+    assert slim['properties'] == full['properties'] and slim['required'] == full['required']
 
 
 def test_replaced_assets_are_deleted_14_days_after_the_served_index_dropped_them():

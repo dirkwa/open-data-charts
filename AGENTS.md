@@ -247,7 +247,8 @@ the index and the docs say so.
 - `odc/run_unit.py`: builds and tiles the units of one CI job.
 - `odc/overview.py` and `overviews/<id>.json`: a sea's overview chart,
   zooms 4 to 8, made from the z9 tiles of its regions' published units.
-- `odc/index.py`: the published index, coverage and the retirement ledger.
+- `odc/index.py`: the published index with the slim index and region files,
+  coverage and the retirement ledger.
 - `odc/publish_check.py`: the check a build passes before publishing: every
   built unit has all zooms, land or depth areas and at least half the size
   it replaces, few published units leave the region, and every S-101 cell
