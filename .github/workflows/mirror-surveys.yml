@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Make sure the draft releases exist
         run: |
           for tag in "$MIRROR_TAG" "$MIRROR_TAG"-{0..9} "$MIRROR_TAG"-{a..f}; do
@@ -75,7 +75,7 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Download and reduce
         run: |
           mkdir -p reduced && chmod 777 reduced
@@ -107,7 +107,7 @@ jobs:
           name: mirror-plan
           path: work
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Write the mirror index
         id: index
         run: |
@@ -116,7 +116,7 @@ jobs:
           # the run, or the guard against a short discovery has nothing to compare.
           old=-
           if jq -e 'any(.[]; .name == "mirror-index.json")' assets.json >/dev/null; then
-            gh release download "$MIRROR_TAG" -p mirror-index.json -D old
+            bash .github/scripts/retry.sh gh release download "$MIRROR_TAG" -p mirror-index.json -D old --clobber
             old=old/mirror-index.json
           fi
           mkdir -p out && chmod 777 out

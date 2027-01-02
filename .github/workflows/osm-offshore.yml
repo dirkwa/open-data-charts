@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Make sure the release exists
         run: |
           gh release view "$RELEASE" >/dev/null 2>&1 ||

@@ -71,10 +71,10 @@ jobs:
           echo "region=$region" >> "$GITHUB_OUTPUT"
           echo "REGION=$region" >> "$GITHUB_ENV"
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Download the mirror index and the published site
         run: |
-          gh release download "$MIRROR_TAG" -p mirror-index.json -p footprints.geojson -D mirror
+          bash .github/scripts/retry.sh gh release download "$MIRROR_TAG" -p mirror-index.json -p footprints.geojson -D mirror --clobber
           # Only a 404 means the site has no such file yet; any other failure
           # stops the run, or it would plan and publish from empty state.
           mkdir -p old
@@ -145,7 +145,7 @@ jobs:
         with:
           name: unit-inputs
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Download the surveys these units read
         run: |
           units=$(jq -r ".batches[${{ matrix.batch }}].units[]" plan.json)
@@ -158,7 +158,7 @@ jobs:
           done < survey-assets.txt
           for tag in "${!patterns[@]}"; do
             # shellcheck disable=SC2086 # asset names hold no spaces
-            gh release download "$tag" ${patterns[$tag]} -D surveys
+            bash .github/scripts/retry.sh gh release download "$tag" ${patterns[$tag]} -D surveys --clobber
           done
       - name: Build and tile
         env:
@@ -170,6 +170,9 @@ jobs:
             odc-builder python3 -m odc.s101_catalogue fc/S-101_FC.xml
           docker run --rm -v "$PWD:/src" -w /src -e PYTHONPATH=/src -e ODC_S101_FC=/src/fc/S-101_FC.xml \
             odc-builder python3 -m odc.run_unit inputs surveys mirror/mirror-index.json plan.json built $units
+      # docker run would pull it on its own, with no second attempt.
+      - name: Pull GDAL's full image
+        run: bash .github/scripts/retry.sh docker pull "$GDAL_FULL"
       # The builder's GDAL has no HDF5; GDAL's full image writes S-102.
       - name: Write the S-102 surfaces
         run: |
@@ -210,7 +213,7 @@ jobs:
           path: built
           merge-multiple: true
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Restore tile57
         id: tile57
         if: needs.plan.outputs.build != '0'

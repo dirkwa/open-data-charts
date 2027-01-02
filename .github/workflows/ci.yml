@@ -25,6 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Unit tests
         run: docker run --rm -v "$PWD:/src" -w /src --user "$(id -u)" odc-builder python3 -m pytest -q -p no:cacheprovider
