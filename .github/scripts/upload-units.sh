@@ -25,7 +25,7 @@ for file in "$@"; do
   if [ -z "${released[$name]+set}" ]; then
     new+=("$file")
   elif [ "${released[$name]}" != "sha256:$(sha256sum "$file" | cut -d' ' -f1)" ]; then
-    gh release download "$RELEASE" --pattern "$name" --dir "$(dirname "$file")" --clobber
+    bash "$(dirname "$0")/retry.sh" gh release download "$RELEASE" --pattern "$name" --dir "$(dirname "$file")" --clobber
   fi
 done
 if [ ${#new[@]} -gt 0 ]; then

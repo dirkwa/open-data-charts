@@ -59,7 +59,7 @@ jobs:
           echo "overview=$overview" >> "$GITHUB_OUTPUT"
           echo "OVERVIEW=$overview" >> "$GITHUB_ENV"
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Download the published site
         run: |
           mkdir -p old
@@ -127,7 +127,7 @@ jobs:
         with:
           name: overview
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Upload the overview
         id: upload
         run: |
@@ -142,7 +142,7 @@ jobs:
           # A released version is never replaced: an index may already list
           # it, so a retry indexes the released file rather than a new one.
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qxF "$asset"; then
-            gh release download "$tag" --pattern "$asset" --output work/overview.mbtiles --clobber
+            bash .github/scripts/retry.sh gh release download "$tag" --pattern "$asset" --output work/overview.mbtiles --clobber
           else
             cp work/overview.mbtiles "$asset"
             gh release upload "$tag" "$asset"

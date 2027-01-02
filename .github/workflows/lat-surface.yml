@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the builder image
-        run: docker build -f builder/Dockerfile -t odc-builder .
+        run: bash .github/scripts/retry.sh docker build -f builder/Dockerfile -t odc-builder .
       - name: Download EOT20 and TICON-3
         run: |
           sudo mkdir -p /mnt/tides && sudo chown "$USER" /mnt/tides
