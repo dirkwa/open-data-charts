@@ -1319,3 +1319,28 @@ def test_an_anchor_berth_point_stays_where_its_area_is_charted_only_closer_in(tm
     write_layers(tmp_path / 'gj', {'ACHBRT': [area, point(cx, cy, {'OBJNAM': 'A1'}, minzoom=11)]})
     content = s101.read_unit(str(tmp_path / 'gj'), unit, fc)
     assert [(s.lon, s.lat) for s in content.spots if s.code == 'AnchorBerth'] == [(cx, cy)]
+
+
+def test_cut_keeps_an_area_whose_outline_doubles_back_within_a_cell_unit():
+    from osgeo import ogr
+
+    # A reef depth area from New Caledonia, reduced to what still makes GEOS's
+    # snap rounding fail: its outline doubles back by less than 1e-7 degrees.
+    reef = ogr.CreateGeometryFromWkt(
+        'POLYGON ((166.6324996 -22.6122127, 166.6287716 -22.6128415, 166.63125 -22.6117716, '
+        '166.63130316186798 -22.61182476186799, 166.63126435 -22.611785950000005, '
+        '166.6304140823219 -22.610835032339864, 166.6324996 -22.6122127), '
+        '(166.6313167111276 -22.61183831112758, 166.6312957760018 -22.611754523998222, '
+        '166.63126435 -22.611785949999994, 166.6313167111276 -22.61183831112758))'
+    )
+    assert reef.IsValid()
+    with pytest.raises(RuntimeError):
+        reef.SetPrecision(1 / s101.CMF_XY)
+    box = s101.box_polygon(166.6, -22.7, 166.7, -22.6)
+
+    geom = s101.cut(reef, box)
+
+    assert geom.GetDimension() == 2
+    assert geom.IsValid()
+    # Rounding moves each edge by at most half a cell unit.
+    assert geom.SymDifference(reef).GetArea() < reef.Boundary().Length() / s101.CMF_XY / 2

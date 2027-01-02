@@ -33,7 +33,7 @@ from datetime import date
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from odc import build_unit, s101_overview
+from odc import build_unit, s101_overview, seamarks
 from odc.grid import GRID_STEP, MAX_ZOOM, UNIT_ZOOM, Unit, mercator_pixel, tile_lat, tile_lon
 from odc.shom import USER_AGENT
 from odc.tile import TILES_ONLY
@@ -1461,9 +1461,20 @@ def cut(geom, box):
     """The geometry inside the box, on the cells' integer coordinates, or None."""
     geom = geom.Intersection(box)
     if geom is not None and not geom.IsEmpty():
-        # Snapping can make a valid ring touch itself.
-        geom = geom.SetPrecision(1 / CMF_XY)
+        geom = on_cell_grid(geom)
     return None if geom is None or geom.IsEmpty() else geom
+
+
+def on_cell_grid(geom):
+    # Snapping can make a valid ring touch itself, which snap rounding
+    # repairs. GEOS's snap rounding fails on some valid rings that double back
+    # on themselves by less than a cell unit; those are rounded vertex by
+    # vertex and repaired, which keeps the same area.
+    try:
+        return geom.SetPrecision(1 / CMF_XY)
+    except RuntimeError:
+        rounded = valid(geom.SetPrecision(1 / CMF_XY, ogr.GEOS_PREC_NO_TOPO))
+        return seamarks.parts_of_dimension(rounded, geom.GetDimension())
 
 
 def read_unit(geojson_dir, unit, catalogue):
