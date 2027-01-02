@@ -11,12 +11,14 @@ mirror-index.json and footprints.geojson. <released.json> lists the asset
 names in the region's release now. Writes open-data-index.json,
 coverage.geojson, retired.json (asset name -> region and the time the
 served index stopped listing it) and delete-assets.json (the region's retired assets past the
-grace period).
+grace period). It also writes the slim index and the region files
+(docs/index-format.md).
 """
 
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import zipfile
@@ -350,6 +352,46 @@ def write(path, value):
         json.dump(value, fh, indent=1, ensure_ascii=False)
 
 
+S100_LISTS = {'s101Cells': 'cells', 's102Tiles': 'surfaces', 's122': 'datasets'}
+SCHEMA = os.path.join(os.path.dirname(__file__), '..', 'schema', 'open-data-index.schema.json')
+
+
+def slim(unit):
+    zips = {key: {k: v for k, v in unit[key].items() if k != lists} for key, lists in S100_LISTS.items() if key in unit}
+    return {**unit, **zips}
+
+
+def slim_schema(schema):
+    unit = schema['$defs']['unit']
+    zips = {}
+    for key, lists in S100_LISTS.items():
+        zip_ = unit['properties'][key]
+        zips[key] = {
+            **zip_,
+            'required': [r for r in zip_['required'] if r != lists],
+            'properties': {k: v for k, v in zip_['properties'].items() if k != lists},
+        }
+    return {
+        **schema,
+        '$id': schema['$id'].replace('.schema.json', '-slim.schema.json'),
+        'title': f'{schema["title"]}, slim',
+        'description': f'The index without the lists of its S-100 zips. {schema["description"]}',
+        '$defs': {**schema['$defs'], 'unit': {**unit, 'properties': {**unit['properties'], **zips}}},
+    }
+
+
+def write_index(out, index):
+    write(os.path.join(out, 'open-data-index.json'), index)
+    write(os.path.join(out, 'open-data-index-slim.json'), {**index, 'units': [slim(u) for u in index['units']]})
+    shutil.copyfile(SCHEMA, os.path.join(out, 'open-data-index.schema.json'))
+    write(os.path.join(out, 'open-data-index-slim.schema.json'), slim_schema(load(SCHEMA)))
+    os.makedirs(os.path.join(out, 'open-data-index'), exist_ok=True)
+    # A region without units still gets its file: a cached slim index may list its old units.
+    for region in {r['id'] for r in index['regions']} | {u['region'] for u in index['units']}:
+        units = [u for u in index['units'] if u['region'] == region]
+        write(os.path.join(out, 'open-data-index', f'{region}.json'), {**index, 'units': units})
+
+
 def main_overview(overview_path, mbtiles, old_dir, released_path, out):
     overview = load(overview_path)
     old = load(os.path.join(old_dir, 'open-data-index.json'))
@@ -364,7 +406,7 @@ def main_overview(overview_path, mbtiles, old_dir, released_path, out):
         set(load(released_path)),
     )
     os.makedirs(out, exist_ok=True)
-    write(os.path.join(out, 'open-data-index.json'), index)
+    write_index(out, index)
     write(os.path.join(out, 'retired.json'), retired)
     write(os.path.join(out, 'delete-assets.json'), delete)
     print(f'overview {overview["id"]}: changed={changed}, {len(delete)} assets to delete')
@@ -392,7 +434,7 @@ def main():
         set(load(released_path)),
     )
     os.makedirs(out, exist_ok=True)
-    write(os.path.join(out, 'open-data-index.json'), index)
+    write_index(out, index)
     old_coverage = load(os.path.join(old_dir, 'coverage.geojson'))
     write(os.path.join(out, 'coverage.geojson'), coverage(region, mirror_dir, old_coverage))
     write(os.path.join(out, 'retired.json'), retired)
